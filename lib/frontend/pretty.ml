@@ -4,18 +4,20 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   match e.desc with
   | Lit (LInt n) -> Format.fprintf ppf "%ld" n
   | Lit (LBool b) -> Format.fprintf ppf "%b" b
-  | Lit (LString s) -> Format.pp_print_string ppf (Token.escaped_string s)
+  | Lit (LString s) -> Format.pp_print_string ppf (String_lit.to_source s)
   | Var x -> Format.pp_print_string ppf x
   | Unary (op, e) ->
-      Format.fprintf ppf "(%s%a)" (Ast.string_of_unop op) pp_expr e
+      Format.fprintf ppf "(%s%a)" (Ast_printer.string_of_unop op) pp_expr e
   | Binary (op, l, r) ->
-      Format.fprintf ppf "(%a %s %a)" pp_expr l (Ast.string_of_binop op) pp_expr
-        r
+      Format.fprintf ppf "(%a %s %a)" pp_expr l
+        (Ast_printer.string_of_binop op)
+        pp_expr r
   | Cond (c, a, b) ->
       Format.fprintf ppf "(%a ? %a : %a)" pp_expr c pp_expr a pp_expr b
 
 let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
-  Format.fprintf ppf "%s %s" (Ast.string_of_ty d.vty)
+  Format.fprintf ppf "%s %s"
+    (Ast_printer.string_of_ty d.vty)
     (String.concat ", " (Nonempty.to_list (Nonempty.map fst d.names)));
   Format.pp_print_string ppf ";"
 

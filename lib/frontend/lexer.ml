@@ -140,12 +140,33 @@ let scan_string (lx : t) : Token.t =
   loop ();
   Token.STRING (Buffer.contents b)
 
+let keyword_or_ident : string -> Token.t = function
+  | "true" -> TRUE
+  | "false" -> FALSE
+  | "int" -> KW_INT
+  | "bool" -> KW_BOOL
+  | "String" -> KW_STRING
+  | "if" -> KW_IF
+  | "else" -> KW_ELSE
+  | "while" -> KW_WHILE
+  | "break" -> KW_BREAK
+  | "return" -> KW_RETURN
+  | "class" -> KW_CLASS
+  | "extends" -> KW_EXTENDS
+  | "this" -> KW_THIS
+  | "super" -> KW_SUPER
+  | "new" -> KW_NEW
+  | "null" -> KW_NULL
+  | "instanceof" -> KW_INSTANCEOF
+  | "void" -> KW_VOID
+  | s -> IDENT s
+
 let scan_ident (lx : t) : Token.t =
   let start = lx.pos in
   while (not (at_end lx)) && is_ident_char (cur lx) do
     advance lx
   done;
-  Token.keyword_or_ident (String.sub lx.src start (lx.pos - start))
+  keyword_or_ident (String.sub lx.src start (lx.pos - start))
 
 let scan (lx : t) : Token.t * Loc.t =
   skip_trivia lx;

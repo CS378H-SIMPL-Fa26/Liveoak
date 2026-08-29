@@ -34,13 +34,57 @@ let with_diagnostics ~(file : string) (f : unit -> 'a) : 'a =
       Format.eprintf "%a@." (Diag.pp ~file) d;
       exit 1
 
+let pp_token (ppf : Format.formatter) : Token.t -> unit = function
+  | INT n -> Format.fprintf ppf "INT %ld" n
+  | STRING s -> Format.fprintf ppf "STRING %s" (String_lit.to_source s)
+  | IDENT s -> Format.fprintf ppf "IDENT %s" s
+  | TRUE -> Format.pp_print_string ppf "TRUE"
+  | FALSE -> Format.pp_print_string ppf "FALSE"
+  | KW_INT -> Format.pp_print_string ppf "KW_INT"
+  | KW_BOOL -> Format.pp_print_string ppf "KW_BOOL"
+  | KW_STRING -> Format.pp_print_string ppf "KW_STRING"
+  | KW_IF -> Format.pp_print_string ppf "KW_IF"
+  | KW_ELSE -> Format.pp_print_string ppf "KW_ELSE"
+  | KW_WHILE -> Format.pp_print_string ppf "KW_WHILE"
+  | KW_BREAK -> Format.pp_print_string ppf "KW_BREAK"
+  | KW_RETURN -> Format.pp_print_string ppf "KW_RETURN"
+  | KW_CLASS -> Format.pp_print_string ppf "KW_CLASS"
+  | KW_EXTENDS -> Format.pp_print_string ppf "KW_EXTENDS"
+  | KW_THIS -> Format.pp_print_string ppf "KW_THIS"
+  | KW_SUPER -> Format.pp_print_string ppf "KW_SUPER"
+  | KW_NEW -> Format.pp_print_string ppf "KW_NEW"
+  | KW_NULL -> Format.pp_print_string ppf "KW_NULL"
+  | KW_INSTANCEOF -> Format.pp_print_string ppf "KW_INSTANCEOF"
+  | KW_VOID -> Format.pp_print_string ppf "KW_VOID"
+  | LBRACE -> Format.pp_print_string ppf "LBRACE"
+  | RBRACE -> Format.pp_print_string ppf "RBRACE"
+  | LPAREN -> Format.pp_print_string ppf "LPAREN"
+  | RPAREN -> Format.pp_print_string ppf "RPAREN"
+  | SEMI -> Format.pp_print_string ppf "SEMI"
+  | COMMA -> Format.pp_print_string ppf "COMMA"
+  | QUESTION -> Format.pp_print_string ppf "QUESTION"
+  | COLON -> Format.pp_print_string ppf "COLON"
+  | PLUS -> Format.pp_print_string ppf "PLUS"
+  | MINUS -> Format.pp_print_string ppf "MINUS"
+  | STAR -> Format.pp_print_string ppf "STAR"
+  | SLASH -> Format.pp_print_string ppf "SLASH"
+  | PERCENT -> Format.pp_print_string ppf "PERCENT"
+  | AMP -> Format.pp_print_string ppf "AMP"
+  | BAR -> Format.pp_print_string ppf "BAR"
+  | LT -> Format.pp_print_string ppf "LT"
+  | GT -> Format.pp_print_string ppf "GT"
+  | EQ -> Format.pp_print_string ppf "EQ"
+  | TILDE -> Format.pp_print_string ppf "TILDE"
+  | BANG -> Format.pp_print_string ppf "BANG"
+  | EOF -> Format.pp_print_string ppf "EOF"
+
 let cmd_lex (file : string option) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       let lx = Lexer.of_string src in
       let rec loop () =
         let tok, loc = Lexer.next lx in
-        Format.printf "%d\t%a@." loc Token.pp tok;
+        Format.printf "%d\t%a@." loc pp_token tok;
         if tok <> Token.EOF then loop ()
       in
       loop ())
@@ -50,11 +94,50 @@ let parse ~(file : string) (src : string) : Ast.t =
 
 let cmd_parse (file : string option) : unit =
   let name, src = read_input file in
-  Format.printf "%a@." Ast.dump (parse ~file:name src)
+  Format.printf "%a@." Ast_printer.dump (parse ~file:name src)
 
 let cmd_print (file : string option) : unit =
   let name, src = read_input file in
   print_string (Pretty.to_string (parse ~file:name src))
+
+let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
+  let desc =
+    match e.desc with
+    | (Ast.Lit _ | Ast.Var _) as k -> k
+    | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
+    | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
+    | Cond (c, a, b) ->
+        Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
+  in
+  { desc; eloc = Loc.dummy }
+
+let erase_locs_var_decl (d : Ast.var_decl) : Ast.var_decl =
+  {
+    vty = d.vty;
+    names = Nonempty.map (fun (n, _) -> (n, Loc.dummy)) d.names;
+    dloc = Loc.dummy;
+  }
+
+let erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
+  let desc =
+    match s.desc with
+    | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
+    | Skip -> Skip
+  in
+  { desc; sloc = Loc.dummy }
+
+let erase_locs_block (b : Ast.block) : Ast.block =
+  {
+    bdecls = List.map erase_locs_var_decl b.bdecls;
+    stmts = Nonempty.map erase_locs_stmt b.stmts;
+  }
+
+let erase_locs (Ast.Program { decls; block } : Ast.t) : Ast.t =
+  Program
+    {
+      decls = List.map erase_locs_var_decl decls;
+      block = erase_locs_block block;
+    }
 
 let cmd_roundtrip (file : string option) : unit =
   let name, src = read_input file in
@@ -70,10 +153,10 @@ let cmd_roundtrip (file : string option) : unit =
           (Diag.pp ~file:"<pretty>") d printed;
         exit 1
   in
-  if Ast.erase_locs ast1 <> Ast.erase_locs ast2 then (
+  if erase_locs ast1 <> erase_locs ast2 then (
     Format.eprintf
       "roundtrip: ASTs differ@.--- original ---@.%a@.--- reparsed ---@.%a@."
-      Ast.dump ast1 Ast.dump ast2;
+      Ast_printer.dump ast1 Ast_printer.dump ast2;
     exit 1)
 
 let dump_of_flags (values : string list) : Pass.dump =

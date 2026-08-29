@@ -22,4 +22,4 @@ let run (Ast.Program { decls; block } as program : Ast.t) : Ast.t =
 
 let pass : (Ast.t, Ast.t) Pass.t =
   Pass.make ~name:"wellformed" ~sentinel:Error_code.E_WELL_FORMEDNESS_OTHER
-    ~pp:Ast.dump ~pp_in:Ast.dump run
+    ~pp:Ast_printer.dump ~pp_in:Ast_printer.dump run
