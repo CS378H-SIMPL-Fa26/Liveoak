@@ -84,7 +84,7 @@ let cmd_lex (file : string option) : unit =
       let lx = Lexer.of_string src in
       let rec loop () =
         let tok, loc = Lexer.next lx in
-        Format.printf "%d\t%a@." loc pp_token tok;
+        Format.printf "%a\t%a@." Loc.pp loc pp_token tok;
         if tok <> Token.EOF then loop ()
       in
       loop ())

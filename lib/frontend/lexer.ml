@@ -10,7 +10,9 @@ type t = {
 let of_string (src : string) : t = { src; pos = 0; line = 1; lookahead = [] }
 
 let error : t -> ('a, Format.formatter, unit, 'b) format4 -> 'a =
- fun lx fmt -> Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:lx.line fmt
+ fun lx fmt ->
+  Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:(Loc.of_line lx.line)
+    fmt
 
 let is_digit (c : char) : bool = c >= '0' && c <= '9'
 let is_alpha (c : char) : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
@@ -81,27 +83,27 @@ let scan_unicode_escape (lx : t) : Uchar.t =
     if String.length stripped > 6 then -1 else int_of_string ("0x" ^ stripped)
   in
   if not (Uchar.is_valid value) then
-    Diag.errorf ~code:Error_code.E_INVALID_UNICODE_ESCAPE ~loc:lx.line
-      "\\u{%s} is not a Unicode scalar value" digits;
+    Diag.errorf ~code:Error_code.E_INVALID_UNICODE_ESCAPE
+      ~loc:(Loc.of_line lx.line) "\\u{%s} is not a Unicode scalar value" digits;
   Uchar.of_int value
 
 let scan_string (lx : t) : Token.t =
-  let start_line = lx.line in
+  let start_loc = Loc.of_line lx.line in
   let b = Buffer.create 16 in
   advance lx (* opening quote *);
   let rec loop () =
     if at_end lx then
-      Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_line
+      Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_loc
         "unterminated string literal";
     match cur lx with
     | '"' -> advance lx
     | '\n' ->
-        Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_line
+        Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_loc
           "string literal may not span source lines"
     | '\\' ->
         advance lx;
         if at_end lx then
-          Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_line
+          Diag.errorf ~code:Error_code.E_PARSE_PHASE_OTHER ~loc:start_loc
             "unterminated string literal";
         (match cur lx with
         | '"' ->
@@ -170,7 +172,7 @@ let scan_ident (lx : t) : Token.t =
 
 let scan (lx : t) : Token.t * Loc.t =
   skip_trivia lx;
-  let loc = lx.line in
+  let loc = Loc.of_line lx.line in
   if at_end lx then (Token.EOF, loc)
   else
     let tok =

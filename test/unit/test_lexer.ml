@@ -5,7 +5,7 @@ let lex_first src = fst (Lexer.next (Lexer.of_string src))
 
 let fails_with code src =
   match Diag.protect (fun () -> lex_first src) with
-  | Error d -> d.code = code
+  | Error d -> Diag.code d = code
   | Ok _ -> false
 
 let () =
@@ -51,6 +51,6 @@ let () =
   let lx = Lexer.of_string "a // c\n\nb" in
   let _, l1 = Lexer.next lx in
   let _, l2 = Lexer.next lx in
-  assert (l1 = 1 && l2 = 3);
+  assert (l1 = Loc.of_line 1 && l2 = Loc.of_line 3);
 
   print_endline "test_lexer: all assertions passed"

@@ -10,8 +10,8 @@ let check_scope (decls : Ast.var_decl list) : unit =
           match Hashtbl.find_opt seen name with
           | Some first_loc ->
               Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc
-                "variable '%s' is already declared in this scope (line %d)" name
-                first_loc
+                "variable '%s' is already declared in this scope (line %a)" name
+                Loc.pp first_loc
           | None -> Hashtbl.add seen name loc)
         d.names)
     decls
