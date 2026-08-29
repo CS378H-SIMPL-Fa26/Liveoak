@@ -1,0 +1,5 @@
+bool p;
+int x;
+{
+    if (p) x = 1; else x = 2;
+}

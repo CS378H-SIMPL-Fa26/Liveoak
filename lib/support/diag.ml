@@ -16,6 +16,7 @@ let code_name : Error_code.t -> string = function
   | E_PARSE_PHASE_OTHER -> "E_PARSE_PHASE_OTHER"
   | E_INVALID_UNICODE_ESCAPE -> "E_INVALID_UNICODE_ESCAPE"
   | E_RESERVED_KEYWORD_AS_IDENTIFIER -> "E_RESERVED_KEYWORD_AS_IDENTIFIER"
+  | E_BREAK_OUTSIDE_LOOP -> "E_BREAK_OUTSIDE_LOOP"
   | E_WELL_FORMEDNESS_OTHER -> "E_WELL_FORMEDNESS_OTHER"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit

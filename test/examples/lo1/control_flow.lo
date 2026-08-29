@@ -1,0 +1,27 @@
+// LO-1 kitchen sink: if/else, while, break, nested blocks with decls.
+int i, n;
+bool done;
+{
+    int total;
+    i = 0;
+    n = 10;
+    total = 0;
+    done = false;
+    while ((i < n)) {
+        int step;
+        step = 1;
+        total = (total + i);
+        if ((total > 100)) {
+            done = true;
+            break;
+        } else {
+            ;
+        }
+        i = (i + step);
+    }
+    if (done) {
+        total = 0;
+    } else {
+        total = (total + 1);
+    }
+}

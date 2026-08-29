@@ -194,11 +194,31 @@ let var_decls (lx : Lexer.t) : Ast.var_decl list =
   in
   loop []
 
-let stmt (lx : Lexer.t) : Ast.stmt =
+let rec stmt (lx : Lexer.t) : Ast.stmt =
   match Lexer.peek lx with
   | Token.SEMI, loc ->
       skip lx;
       mk_stmt ~loc Skip
+  | Token.KW_IF, loc ->
+      skip lx;
+      expect lx Token.LPAREN;
+      let cond = expr lx in
+      expect lx Token.RPAREN;
+      let then_ = block lx in
+      expect lx Token.KW_ELSE;
+      let else_ = block lx in
+      mk_stmt ~loc (If (cond, then_, else_))
+  | Token.KW_WHILE, loc ->
+      skip lx;
+      expect lx Token.LPAREN;
+      let cond = expr lx in
+      expect lx Token.RPAREN;
+      let body = block lx in
+      mk_stmt ~loc (While (cond, body))
+  | Token.KW_BREAK, loc ->
+      skip lx;
+      expect lx Token.SEMI;
+      mk_stmt ~loc Break
   | Token.IDENT _, loc ->
       let x, _ = ident lx in
       expect lx Token.EQ;
@@ -207,7 +227,7 @@ let stmt (lx : Lexer.t) : Ast.stmt =
       mk_stmt ~loc (Assign (x, e))
   | t, loc -> syntax_error ~loc "expected a statement but found %s" (describe t)
 
-let block (lx : Lexer.t) : Ast.block =
+and block (lx : Lexer.t) : Ast.block =
   expect lx Token.LBRACE;
   let bdecls = var_decls lx in
   (match Lexer.peek lx with

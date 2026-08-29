@@ -52,6 +52,26 @@ compilation artifact:
   <stdin>:2: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 1)
   [1]
 
+LO-1 well-formedness. A break needs an enclosing while; an if alone is not
+a loop, but a break in an if inside a while is fine (the valid corpus has
+one). Block decls hoist to the body, so a nested decl can still collide.
+
+  $ liveoakc check examples/lo1/control_flow.lo
+
+  $ liveoakc check examples/lo1/nested_loops.lo
+
+  $ liveoakc check examples/lo1-errors/break_outside_loop.lo
+  examples/lo1-errors/break_outside_loop.lo:4: error[E_BREAK_OUTSIDE_LOOP]: 'break' has no enclosing 'while' loop
+  [1]
+
+  $ liveoakc check examples/lo1-errors/break_in_if.lo
+  examples/lo1-errors/break_in_if.lo:5: error[E_BREAK_OUTSIDE_LOOP]: 'break' has no enclosing 'while' loop
+  [1]
+
+  $ liveoakc check examples/lo1-errors/nested_duplicate_decl.lo
+  examples/lo1-errors/nested_duplicate_decl.lo:5: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 2)
+  [1]
+
 --stop-after halts the pipeline, so a duplicate is not reached:
 
   $ liveoakc check --stop-after=parse examples/lo0-errors/duplicate_decl.lo

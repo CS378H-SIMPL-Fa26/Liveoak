@@ -26,8 +26,15 @@ type var_decl = {
 }
 
 type stmt = { desc : stmt_kind; sloc : Loc.t }
-and stmt_kind = Assign of string * expr | Skip
 
-type block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
+and stmt_kind =
+  | Assign of string * expr
+  | If of expr * block * block
+  | While of expr * block
+  | Break
+  | Skip
+
+and block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
+
 type body = { decls : var_decl list; block : block }
 type t = Program of body

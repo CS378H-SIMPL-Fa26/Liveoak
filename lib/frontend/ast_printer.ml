@@ -40,13 +40,19 @@ let dump_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
   Nonempty.iter (fun (n, _) -> Format.fprintf ppf " %s" n) d.names;
   Format.fprintf ppf ")@]"
 
-let dump_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
+let rec dump_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   match s.desc with
   | Assign (x, e) ->
       Format.fprintf ppf "@[<hv 2>(assign %s@ %a)@]" x dump_expr e
+  | If (c, then_, else_) ->
+      Format.fprintf ppf "@[<v 2>(if@ %a@ %a@ %a)@]" dump_expr c dump_block
+        then_ dump_block else_
+  | While (c, body) ->
+      Format.fprintf ppf "@[<v 2>(while@ %a@ %a)@]" dump_expr c dump_block body
+  | Break -> Format.fprintf ppf "(break)"
   | Skip -> Format.fprintf ppf "(skip)"
 
-let dump_block (ppf : Format.formatter) (b : Ast.block) : unit =
+and dump_block (ppf : Format.formatter) (b : Ast.block) : unit =
   Format.fprintf ppf "@[<v 2>(block";
   List.iter (fun d -> Format.fprintf ppf "@ %a" dump_var_decl d) b.bdecls;
   Nonempty.iter (fun s -> Format.fprintf ppf "@ %a" dump_stmt s) b.stmts;

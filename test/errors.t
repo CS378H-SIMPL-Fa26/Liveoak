@@ -66,6 +66,16 @@ Syntax errors:
   examples/lo0-errors/empty_input.lo:1: error[E_PARSE_PHASE_OTHER]: expected '{' but found end of input
   [1]
 
+LO-1 syntax errors: else is mandatory, and if/while arms must be blocks.
+
+  $ liveoakc parse examples/lo1-errors/missing_else.lo
+  examples/lo1-errors/missing_else.lo:6: error[E_PARSE_PHASE_OTHER]: expected keyword 'else' but found '}'
+  [1]
+
+  $ liveoakc parse examples/lo1-errors/if_no_block.lo
+  examples/lo1-errors/if_no_block.lo:4: error[E_PARSE_PHASE_OTHER]: expected '{' but found identifier 'x'
+  [1]
+
 Usage errors exit 2:
 
   $ liveoakc frobnicate 2>/dev/null

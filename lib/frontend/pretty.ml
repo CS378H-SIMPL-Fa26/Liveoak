@@ -21,16 +21,24 @@ let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
     (String.concat ", " (Nonempty.to_list (Nonempty.map fst d.names)));
   Format.pp_print_string ppf ";"
 
-let pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
+let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   match s.desc with
   | Assign (x, e) -> Format.fprintf ppf "%s = %a;" x pp_expr e
+  | If (c, then_, else_) ->
+      Format.fprintf ppf "@[<v 4>if (%a) {%a@]@,@[<v 4>} else {%a@]@,}" pp_expr
+        c pp_block_items then_ pp_block_items else_
+  | While (c, body) ->
+      Format.fprintf ppf "@[<v 4>while (%a) {%a@]@,}" pp_expr c pp_block_items
+        body
+  | Break -> Format.pp_print_string ppf "break;"
   | Skip -> Format.pp_print_string ppf ";"
 
-let pp_block (ppf : Format.formatter) (b : Ast.block) : unit =
-  Format.fprintf ppf "@[<v 4>{";
+and pp_block_items (ppf : Format.formatter) (b : Ast.block) : unit =
   List.iter (fun d -> Format.fprintf ppf "@,%a" pp_var_decl d) b.bdecls;
-  Nonempty.iter (fun s -> Format.fprintf ppf "@,%a" pp_stmt s) b.stmts;
-  Format.fprintf ppf "@]@,}"
+  Nonempty.iter (fun s -> Format.fprintf ppf "@,%a" pp_stmt s) b.stmts
+
+let pp_block (ppf : Format.formatter) (b : Ast.block) : unit =
+  Format.fprintf ppf "@[<v 4>{%a@]@,}" pp_block_items b
 
 let pp (ppf : Format.formatter) (Ast.Program { decls; block } : Ast.t) : unit =
   Format.fprintf ppf "@[<v>";

@@ -26,6 +26,64 @@ AST s-expression dumps over the valid corpus.
           (cond (binary > (var y) (int 0)) (int 1) (int 2))
           (cond (binary < (var y) (int 0)) (int 3) (int 4))))))
 
+LO-1 structured control flow: if/else, while, break, nested block decls.
+
+  $ liveoakc parse examples/lo1/control_flow.lo
+  (program
+    (decl int i n)
+    (decl bool done)
+    (block
+      (decl int total)
+      (assign i (int 0))
+      (assign n (int 10))
+      (assign total (int 0))
+      (assign done (bool false))
+      (while
+        (binary < (var i) (var n))
+        (block
+          (decl int step)
+          (assign step (int 1))
+          (assign total (binary + (var total) (var i)))
+          (if
+            (binary > (var total) (int 100))
+            (block
+              (assign done (bool true))
+              (break))
+            (block
+              (skip)))
+          (assign i (binary + (var i) (var step)))))
+      (if
+        (var done)
+        (block
+          (assign total (int 0)))
+        (block
+          (assign total (binary + (var total) (int 1)))))))
+
+  $ liveoakc parse examples/lo1/nested_loops.lo
+  (program
+    (decl int i j)
+    (block
+      (assign i (int 0))
+      (while
+        (bool true)
+        (block
+          (decl int limit)
+          (assign limit (int 3))
+          (assign j (int 0))
+          (while
+            (binary < (var j) (var limit))
+            (block
+              (assign j (binary + (var j) (int 1)))
+              (break)))
+          (assign i (binary + (var i) (int 1)))
+          (if
+            (binary > (var i) (var limit))
+            (block
+              (break))
+            (block
+              (skip)))))
+      (assign i (var limit))))
+
 Grouping parens produce no AST node: `((((x))))` is just a var.
 
   $ liveoakc parse examples/lo0/grouping.lo

@@ -118,15 +118,19 @@ let erase_locs_var_decl (d : Ast.var_decl) : Ast.var_decl =
     dloc = Loc.dummy;
   }
 
-let erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
+let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
   let desc =
     match s.desc with
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
+    | If (c, then_, else_) ->
+        If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
+    | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
+    | Break -> Break
     | Skip -> Skip
   in
   { desc; sloc = Loc.dummy }
 
-let erase_locs_block (b : Ast.block) : Ast.block =
+and erase_locs_block (b : Ast.block) : Ast.block =
   {
     bdecls = List.map erase_locs_var_decl b.bdecls;
     stmts = Nonempty.map erase_locs_stmt b.stmts;
