@@ -1,0 +1,8 @@
+int outer;
+{
+    int inner, deeper;
+    bool local;
+    outer = 1;
+    inner = 2;
+    local = false;
+}

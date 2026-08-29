@@ -1,0 +1,15 @@
+// every LO0 construct in one program
+int i, j, k;
+bool p, q;
+String s, t;
+{
+    int local;
+    String u;
+    ;
+    local = ((i + j) * (k - (~1)));
+    p = ((i < j) & ((j > k) | (!q)));
+    q = ((s = t) ? ((local % 2) = 0) : false);
+    u = ((s + ("-" * 3)) + (~t));
+    s = "done\n";
+    ;
+}
