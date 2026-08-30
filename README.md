@@ -1,5 +1,9 @@
 # LiveOak
 
+## Install
+
+Run `opam install . --deps-only` to get the exact OCaml/compiler switch
+
 ## Layout (WIP)
 
 - `lib/support/`: library `liveoak_support`, the kernel every layer sees;
