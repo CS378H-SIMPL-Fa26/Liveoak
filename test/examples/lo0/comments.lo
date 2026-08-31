@@ -1,0 +1,8 @@
+// leading comment
+int x; // trailing comment
+{
+    // a comment on its own line
+    x = 1; // after a statement
+    // s = "not code";
+}
+// final comment, no newline after brace above

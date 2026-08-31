@@ -1,0 +1,22 @@
+// break binds to the innermost while; hoisted inner decl stays visible after
+// its block closes (flat per-body scoping).
+int i, j;
+{
+    i = 0;
+    while (true) {
+        int limit;
+        limit = 3;
+        j = 0;
+        while ((j < limit)) {
+            j = (j + 1);
+            break;
+        }
+        i = (i + 1);
+        if ((i > limit)) {
+            break;
+        } else {
+            ;
+        }
+    }
+    i = limit;
+}

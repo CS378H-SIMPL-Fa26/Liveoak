@@ -1,0 +1,8 @@
+// Flat per-body scoping: the decl inside the while hoists and collides.
+int x;
+{
+    while (true) {
+        bool x;
+        break;
+    }
+}

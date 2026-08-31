@@ -1,0 +1,60 @@
+# LiveOak
+
+## Install
+
+Run `opam install . --deps-only` to get the exact OCaml/compiler switch
+
+## Layout (WIP)
+
+- `lib/support/`: library `liveoak_support`, the kernel every layer sees;
+  depends on nothing in this project.
+  - `pass`: named-pass framework (`--dump-after` / `--dump-on-error` /
+    `--stop-after`).
+  - `diag` / `error_code`: diagnostics carrying the official conformance
+    error codes; exceptions inside the libraries, `result` at the boundary.
+  - `loc`, `nonempty`.
+- `lib/frontend/`: library `liveoak_frontend`; depends on `support` only.
+  - `lexer`; pull-based (tokens on demand), line-only locations,
+    `peek`/`peek2` lookahead.
+  - `parser`: recursive descent; produces the surface `Ast`.
+  - `ast` — surface AST, s-expression `dump`, `erase_locs`.
+  - `pretty` — re-emits valid LO0 source (round-trips through the parser).
+  - `wellformed` — the well-formedness phase (`Ast -> Ast`); one module per
+    phase of the error-code.
+- `bin/main.ml` — the `liveoakc` CLI; the only place the whole pipeline is
+  assembled.
+- `test/` — cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
+  unit-test binary for lexer edge cases. Will be ripped out and rewritten as we support LO-2 and above.
+
+Thought is pipeline stages get separate AST modules (nanopass-style).
+
+## Usage
+
+```
+dune exec liveoakc -- <command> [FILE]     # FILE omitted or '-' = stdin
+
+lex        dump tokens, one LINE<TAB>TOKEN per line
+parse      print the AST as s-expressions
+print      pretty-print back to LO0 source
+roundtrip  parse -> print -> parse; silent iff ASTs match
+check      run the pipeline (parse, well-formedness)
+           [--dump-after=PASS ...] [--stop-after=PASS]
+```
+
+Exit codes: `0` ok, `1` compile error (diagnostic on stderr as
+`file:line: error[E_CODE]: message`), `2` usage.
+
+## Developing
+
+```
+dune build            # build everything
+dune runtest          # cram + unit tests
+dune promote          # accept updated cram goldens after reviewing the diff
+dune fmt              # ocamlformat
+```
+
+Adding a valid program under `test/examples/lo0/` automatically extends the
+round-trip test; error cases live in `test/examples/lo0-errors/` with goldens
+in `test/errors.t`. We will revisit after parsing LO-2.
+
+

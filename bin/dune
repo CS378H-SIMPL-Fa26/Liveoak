@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (public_name liveoakc)
+ (package liveoak)
+ (libraries liveoak_support liveoak_frontend))

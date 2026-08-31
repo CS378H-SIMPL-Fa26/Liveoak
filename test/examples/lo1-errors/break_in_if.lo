@@ -1,0 +1,9 @@
+// An if is not a loop: break here has no enclosing while.
+bool p;
+{
+    if (p) {
+        break;
+    } else {
+        ;
+    }
+}

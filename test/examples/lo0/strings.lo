@@ -1,0 +1,12 @@
+String s;
+{
+    s = "";
+    s = "plain";
+    s = "tab\there";
+    s = "newline\nhere";
+    s = "return\rhere";
+    s = "quote\"here";
+    s = "backslash\\here";
+    s = "H is \u{48}, smiley is \u{1F600}";
+    s = "raw unicode: héllo wörld ✓";
+}
