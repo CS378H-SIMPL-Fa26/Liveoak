@@ -51,7 +51,7 @@ Syntax errors:
   [1]
 
   $ liveoakc parse examples/lo0-errors/keyword_as_ident.lo
-  examples/lo0-errors/keyword_as_ident.lo:1: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as an identifier
+  examples/lo0-errors/keyword_as_ident.lo:2: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as an identifier
   [1]
 
   $ liveoakc parse examples/lo0-errors/unparenthesized_chain.lo
@@ -59,14 +59,10 @@ Syntax errors:
   [1]
 
   $ liveoakc parse examples/lo0-errors/trailing_garbage.lo
-  examples/lo0-errors/trailing_garbage.lo:2: error[E_PARSE_PHASE_OTHER]: expected end of input but found identifier 'extra'
+  examples/lo0-errors/trailing_garbage.lo:2: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'extra'
   [1]
 
-  $ liveoakc parse examples/lo0-errors/empty_input.lo
-  examples/lo0-errors/empty_input.lo:1: error[E_PARSE_PHASE_OTHER]: expected '{' but found end of input
-  [1]
-
-LO-1 syntax errors: else is mandatory, and if/while arms must be blocks.
+Else is mandatory, and if/while arms must be blocks.
 
   $ liveoakc parse examples/lo1-errors/missing_else.lo
   examples/lo1-errors/missing_else.lo:6: error[E_PARSE_PHASE_OTHER]: expected keyword 'else' but found '}'
@@ -74,6 +70,78 @@ LO-1 syntax errors: else is mandatory, and if/while arms must be blocks.
 
   $ liveoakc parse examples/lo1-errors/if_no_block.lo
   examples/lo1-errors/if_no_block.lo:4: error[E_PARSE_PHASE_OTHER]: expected '{' but found identifier 'x'
+  [1]
+
+An identifier cannot start a method declaration: a return type is required.
+
+  $ liveoakc parse examples/lo2-errors/test_19.lo
+  examples/lo2-errors/test_19.lo:3: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'main'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_26.lo
+  examples/lo2-errors/test_26.lo:3: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'main'
+  [1]
+
+A method name must be an identifier, not a number.
+
+  $ liveoakc parse examples/lo2-errors/test_1.lo
+  examples/lo2-errors/test_1.lo:4: error[E_PARSE_PHASE_OTHER]: expected an identifier but found an integer literal
+  [1]
+
+Formals must each carry a type, and the formal list has no parens of its own.
+
+  $ liveoakc parse examples/lo2-errors/test_17.lo
+  examples/lo2-errors/test_17.lo:3: error[E_PARSE_PHASE_OTHER]: expected a type but found '('
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_29.lo
+  examples/lo2-errors/test_29.lo:9: error[E_PARSE_PHASE_OTHER]: expected a type but found identifier 'b'
+  [1]
+
+A method body must contain at least one statement.
+
+  $ liveoakc parse examples/lo2-errors/test_25.lo
+  examples/lo2-errors/test_25.lo:5: error[E_PARSE_PHASE_OTHER]: a block must contain at least one statement
+  [1]
+
+Nothing but method declarations at the top level.
+
+  $ liveoakc parse examples/lo2-errors/test_27.lo
+  examples/lo2-errors/test_27.lo:11: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found '{'
+  [1]
+
+Malformed expressions.
+
+  $ liveoakc parse examples/lo2-errors/test_10.lo
+  examples/lo2-errors/test_10.lo:7: error[E_PARSE_PHASE_OTHER]: expected an expression but found ':'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_12.lo
+  examples/lo2-errors/test_12.lo:7: error[E_PARSE_PHASE_OTHER]: expected an expression but found ')'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_21.lo
+  examples/lo2-errors/test_21.lo:7: error[E_PARSE_PHASE_OTHER]: expected an expression but found '?'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_13.lo
+  examples/lo2-errors/test_13.lo:7: error[E_PARSE_PHASE_OTHER]: expected ';' but found '+'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_28.lo
+  examples/lo2-errors/test_28.lo:12: error[E_PARSE_PHASE_OTHER]: expected an expression but found '~'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_16.lo
+  examples/lo2-errors/test_16.lo:7: error[E_PARSE_PHASE_OTHER]: expected an expression but found '-'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_15.lo
+  examples/lo2-errors/test_15.lo:7: error[E_PARSE_PHASE_OTHER]: expected '?', a binary operator, or ')' but found '~'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_14.lo
+  examples/lo2-errors/test_14.lo:13: error[E_PARSE_PHASE_OTHER]: expected an expression but found ')'
+  [1]
+  $ liveoakc parse examples/lo2-errors/test_20.lo
+  examples/lo2-errors/test_20.lo:14: error[E_PARSE_PHASE_OTHER]: expected ';' but found ')'
+  [1]
+
+LO-2 has a call expression but no call statement.
+
+  $ liveoakc parse examples/lo2-errors/call_as_statement.lo
+  examples/lo2-errors/call_as_statement.lo:8: error[E_PARSE_PHASE_OTHER]: expected '=' but found '('
   [1]
 
 Usage errors exit 2:

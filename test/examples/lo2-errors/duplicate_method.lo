@@ -1,0 +1,13 @@
+// LO has no overloading: two methods may not share a name, even with
+// different formals.
+int twice(int a) {
+    return (a * 2);
+}
+
+String twice(String a) {
+    return (a * 2);
+}
+
+int main() {
+    return twice(21);
+}

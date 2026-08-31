@@ -1,10 +1,11 @@
-int i;
-bool b;
-String s;
-{
+int main() {
+    int i;
+    bool b;
+    String s;
     i = (~5);
     i = (~(~i));
     b = (!true);
     b = (!(!b));
     s = (~"reverse me");
+    return 0;
 }

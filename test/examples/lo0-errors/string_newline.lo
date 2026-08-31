@@ -1,2 +1,2 @@
-{ s = "spans
+int main() { s = "spans
 two lines"; }

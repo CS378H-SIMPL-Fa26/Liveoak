@@ -1,7 +1,7 @@
 // LO-1 kitchen sink: if/else, while, break, nested blocks with decls.
-int i, n;
-bool done;
-{
+int main() {
+    int i, n;
+    bool done;
     int total;
     i = 0;
     n = 10;
@@ -24,4 +24,5 @@ bool done;
     } else {
         total = (total + 1);
     }
+    return 0;
 }

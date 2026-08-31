@@ -1,8 +1,8 @@
-// every LO0 construct in one program
-int i, j, k;
-bool p, q;
-String s, t;
-{
+// every LO0 construct in one program, hosted in an LO2 main
+int main() {
+    int i, j, k;
+    bool p, q;
+    String s, t;
     int local;
     String u;
     ;
@@ -12,4 +12,5 @@ String s, t;
     u = ((s + ("-" * 3)) + (~t));
     s = "done\n";
     ;
+    return 0;
 }

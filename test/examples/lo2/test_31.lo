@@ -1,0 +1,17 @@
+// *Good testcase*
+// String Operations
+// main return value: 31
+// migrated 2026-06-03: int sentinel; success iff orig_main() == "The rain in Spain falls"
+// Author: Tyler Collins
+
+
+String orig_main() {
+    String a, b, c, d;
+    a = "The rain in Spain falls";
+    b = (~a);
+    return a;
+}
+
+int main() {
+    return ((orig_main() = "The rain in Spain falls") ? 31 : 0);
+}

@@ -1,25 +1,27 @@
 Pretty-printing re-emits valid LO0 source with canonical parentheses.
 
   $ liveoakc print examples/lo0/decls.lo
-  int a, b, c;
-  bool flag;
-  String name;
-  {
+  int main() {
+      int a, b, c;
+      bool flag;
+      String name;
       a = 0;
       flag = true;
       name = "liveoak";
+      return 0;
   }
 
   $ liveoakc print examples/lo0/grouping.lo
-  int x;
-  {
+  int main() {
+      int x;
       x = x;
       x = (x + x);
+      return 0;
   }
 
   $ liveoakc print examples/lo0/strings.lo
-  String s;
-  {
+  int main() {
+      String s;
       s = "";
       s = "plain";
       s = "tab\there";
@@ -29,14 +31,15 @@ Pretty-printing re-emits valid LO0 source with canonical parentheses.
       s = "backslash\\here";
       s = "H is H, smiley is 😀";
       s = "raw unicode: héllo wörld ✓";
+      return 0;
   }
 
 LO-1 control flow prints with braces on the statement's indent level.
 
   $ liveoakc print examples/lo1/control_flow.lo
-  int i, n;
-  bool done;
-  {
+  int main() {
+      int i, n;
+      bool done;
       int total;
       i = 0;
       n = 10;
@@ -59,6 +62,7 @@ LO-1 control flow prints with braces on the statement's indent level.
       } else {
           total = (total + 1);
       }
+      return 0;
   }
 
 Printing is idempotent: print . parse . print = print.
@@ -68,5 +72,27 @@ Printing is idempotent: print . parse . print = print.
   $ diff once twice
 
   $ liveoakc print examples/lo1/control_flow.lo > once
+  $ liveoakc print - < once > twice
+  $ diff once twice
+
+LO-2 methods print with a blank line between declarations; formals and
+actuals are comma-separated.
+
+  $ liveoakc print examples/lo2/test_30.lo
+  int main() {
+      return fact(5);
+  }
+  
+  int fact(int a) {
+      int b;
+      if ((a = 0)) {
+          b = 1;
+      } else {
+          b = (a * fact((a - 1)));
+      }
+      return b;
+  }
+
+  $ liveoakc print examples/lo2/test_30.lo > once
   $ liveoakc print - < once > twice
   $ diff once twice

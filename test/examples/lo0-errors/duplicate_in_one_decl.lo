@@ -1,2 +1,4 @@
-int y, y;
-{ ; }
+int main() {
+    int y, y;
+    ;
+}

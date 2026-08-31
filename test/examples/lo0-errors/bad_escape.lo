@@ -1,1 +1,1 @@
-{ s = "bad \q escape"; }
+int main() { s = "bad \q escape"; }

@@ -1,7 +1,7 @@
 // break binds to the innermost while; hoisted inner decl stays visible after
 // its block closes (flat per-body scoping).
-int i, j;
-{
+int main() {
+    int i, j;
     i = 0;
     while (true) {
         int limit;
@@ -19,4 +19,5 @@ int i, j;
         }
     }
     i = limit;
+    return 0;
 }

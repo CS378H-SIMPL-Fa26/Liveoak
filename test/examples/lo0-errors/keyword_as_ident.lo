@@ -1,2 +1,4 @@
-int while;
-{ ; }
+int main() {
+    int while;
+    ;
+}
