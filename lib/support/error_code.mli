@@ -3,4 +3,6 @@ type t =
   | E_INVALID_UNICODE_ESCAPE (* \u{...} not a Unicode scalar value *)
   | E_RESERVED_KEYWORD_AS_IDENTIFIER
   | E_BREAK_OUTSIDE_LOOP
+  | E_DUPLICATE_METHOD
+  | E_LOCAL_SHADOWS_FORMAL
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)

@@ -17,6 +17,8 @@ let code_name : Error_code.t -> string = function
   | E_INVALID_UNICODE_ESCAPE -> "E_INVALID_UNICODE_ESCAPE"
   | E_RESERVED_KEYWORD_AS_IDENTIFIER -> "E_RESERVED_KEYWORD_AS_IDENTIFIER"
   | E_BREAK_OUTSIDE_LOOP -> "E_BREAK_OUTSIDE_LOOP"
+  | E_DUPLICATE_METHOD -> "E_DUPLICATE_METHOD"
+  | E_LOCAL_SHADOWS_FORMAL -> "E_LOCAL_SHADOWS_FORMAL"
   | E_WELL_FORMEDNESS_OTHER -> "E_WELL_FORMEDNESS_OTHER"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit

@@ -15,6 +15,7 @@ type expr = { desc : expr_kind; eloc : Loc.t }
 and expr_kind =
   | Lit of lit
   | Var of string
+  | Call of string * expr list
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
@@ -32,9 +33,19 @@ and stmt_kind =
   | If of expr * block * block
   | While of expr * block
   | Break
+  | Return of expr
   | Skip
 
 and block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
 
-type body = { decls : var_decl list; block : block }
-type t = Program of body
+type formal = { fty : ty; fname : string; floc : Loc.t }
+
+type method_decl = {
+  ret : ty;
+  mname : string;
+  formals : formal list;
+  body : block;
+  mloc : Loc.t;
+}
+
+type t = Program of method_decl list
