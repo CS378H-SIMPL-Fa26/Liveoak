@@ -1,8 +1,14 @@
-int outer;
-{
-    int inner, deeper;
-    bool local;
+int main() {
+    int outer;
     outer = 1;
-    inner = 2;
-    local = false;
+    if ((outer > 0)) {
+        int inner, deeper;
+        bool local;
+        inner = 2;
+        deeper = (inner + outer);
+        local = false;
+    } else {
+        ;
+    }
+    return 0;
 }

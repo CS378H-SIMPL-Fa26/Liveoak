@@ -1,9 +1,10 @@
 // An if is not a loop: break here has no enclosing while.
-bool p;
-{
+int main() {
+    bool p;
     if (p) {
         break;
     } else {
         ;
     }
+    return 0;
 }

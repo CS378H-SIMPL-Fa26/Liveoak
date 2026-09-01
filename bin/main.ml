@@ -104,6 +104,7 @@ let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
   let desc =
     match e.desc with
     | (Ast.Lit _ | Ast.Var _) as k -> k
+    | Call (f, args) -> Ast.Call (f, List.map erase_locs_expr args)
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
@@ -126,6 +127,7 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
     | Break -> Break
+    | Return e -> Return (erase_locs_expr e)
     | Skip -> Skip
   in
   { desc; sloc = Loc.dummy }
@@ -136,12 +138,17 @@ and erase_locs_block (b : Ast.block) : Ast.block =
     stmts = Nonempty.map erase_locs_stmt b.stmts;
   }
 
-let erase_locs (Ast.Program { decls; block } : Ast.t) : Ast.t =
-  Program
-    {
-      decls = List.map erase_locs_var_decl decls;
-      block = erase_locs_block block;
-    }
+let erase_locs_method (m : Ast.method_decl) : Ast.method_decl =
+  {
+    m with
+    formals =
+      List.map (fun (f : Ast.formal) -> { f with floc = Loc.dummy }) m.formals;
+    body = erase_locs_block m.body;
+    mloc = Loc.dummy;
+  }
+
+let erase_locs (Ast.Program methods : Ast.t) : Ast.t =
+  Program (List.map erase_locs_method methods)
 
 let cmd_roundtrip (file : string option) : unit =
   let name, src = read_input file in

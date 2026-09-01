@@ -1,8 +1,9 @@
-int a, b, c;
-bool flag;
-String name;
-{
+int main() {
+    int a, b, c;
+    bool flag;
+    String name;
     a = 0;
     flag = true;
     name = "liveoak";
+    return 0;
 }

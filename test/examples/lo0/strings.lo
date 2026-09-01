@@ -1,5 +1,5 @@
-String s;
-{
+int main() {
+    String s;
     s = "";
     s = "plain";
     s = "tab\there";
@@ -9,4 +9,5 @@ String s;
     s = "backslash\\here";
     s = "H is \u{48}, smiley is \u{1F600}";
     s = "raw unicode: héllo wörld ✓";
+    return 0;
 }

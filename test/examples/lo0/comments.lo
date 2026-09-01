@@ -1,8 +1,9 @@
 // leading comment
-int x; // trailing comment
-{
+int main() { // trailing comment
+    int x;
     // a comment on its own line
     x = 1; // after a statement
     // s = "not code";
+    return 0;
 }
 // final comment, no newline after brace above

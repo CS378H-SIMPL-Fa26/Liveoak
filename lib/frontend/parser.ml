@@ -125,14 +125,35 @@ let rec expr (lx : Lexer.t) : Ast.expr =
   | Token.FALSE, loc ->
       skip lx;
       mk_expr ~loc (Lit (LBool false))
-  | Token.IDENT x, loc ->
+  | Token.IDENT x, loc -> (
       skip lx;
-      mk_expr ~loc (Var x)
+      match Lexer.peek lx with
+      | Token.LPAREN, _ ->
+          skip lx;
+          let args = actuals lx in
+          expect lx Token.RPAREN;
+          mk_expr ~loc (Call (x, args))
+      | _ -> mk_expr ~loc (Var x))
   | Token.LPAREN, lparen_loc ->
       skip lx;
       paren_expr lx lparen_loc
   | t, loc ->
       syntax_error ~loc "expected an expression but found %s" (describe t)
+
+(* The argument list of a call, without its parentheses; may be empty. *)
+and actuals (lx : Lexer.t) : Ast.expr list =
+  match Lexer.peek lx with
+  | Token.RPAREN, _ -> []
+  | _ ->
+      let first = expr lx in
+      let rec more acc =
+        match Lexer.peek lx with
+        | Token.COMMA, _ ->
+            skip lx;
+            more (expr lx :: acc)
+        | _ -> List.rev acc
+      in
+      first :: more []
 
 and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
   match Lexer.peek lx with
@@ -219,6 +240,11 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
       skip lx;
       expect lx Token.SEMI;
       mk_stmt ~loc Break
+  | Token.KW_RETURN, loc ->
+      skip lx;
+      let e = expr lx in
+      expect lx Token.SEMI;
+      mk_stmt ~loc (Return e)
   | Token.IDENT _, loc ->
       let x, _ = ident lx in
       expect lx Token.EQ;
@@ -244,15 +270,55 @@ and block (lx : Lexer.t) : Ast.block =
   expect lx Token.RBRACE;
   { bdecls; stmts = Nonempty.(first :: rest) }
 
-let body (lx : Lexer.t) : Ast.body =
-  let decls = var_decls lx in
-  let block = block lx in
-  { decls; block }
+let formals (lx : Lexer.t) : Ast.formal list =
+  let formal () : Ast.formal =
+    let tok, loc = Lexer.next lx in
+    let fty =
+      match ty_of_token tok with
+      | Some ty -> ty
+      | None -> syntax_error ~loc "expected a type but found %s" (describe tok)
+    in
+    let fname, floc = ident lx in
+    { Ast.fty; fname; floc }
+  in
+  match Lexer.peek lx with
+  | Token.RPAREN, _ -> []
+  | _ ->
+      let first = formal () in
+      let rec more acc =
+        match Lexer.peek lx with
+        | Token.COMMA, _ ->
+            skip lx;
+            more (formal () :: acc)
+        | _ -> List.rev acc
+      in
+      first :: more []
+
+let method_decl (lx : Lexer.t) : Ast.method_decl =
+  let tok, loc = Lexer.next lx in
+  let ret =
+    match ty_of_token tok with
+    | Some ty -> ty
+    | None ->
+        syntax_error ~loc "expected a method declaration but found %s"
+          (describe tok)
+  in
+  let mname, _ = ident lx in
+  expect lx Token.LPAREN;
+  let formals = formals lx in
+  expect lx Token.RPAREN;
+  let body = block lx in
+  { Ast.ret; mname; formals; body; mloc = loc }
 
 let parse (lx : Lexer.t) : Ast.t =
-  let b = body lx in
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.EOF, _ -> List.rev acc
+    | _ -> loop (method_decl lx :: acc)
+  in
+  let methods = loop [] in
   expect lx Token.EOF;
-  Program b
+  Program methods
 
 let pass : (Lexer.t, Ast.t) Pass.t =
   Pass.make ~name:"parse" ~sentinel:Error_code.E_PARSE_PHASE_OTHER

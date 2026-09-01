@@ -1,0 +1,10 @@
+// LO-2 has a call expression but no call statement: every call's result
+// must be used. The call-statement production arrives at LO-3.
+int poke() {
+    return 1;
+}
+
+int main() {
+    poke();
+    return 0;
+}

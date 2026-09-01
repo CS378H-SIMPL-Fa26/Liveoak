@@ -6,6 +6,14 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | Lit (LBool b) -> Format.fprintf ppf "%b" b
   | Lit (LString s) -> Format.pp_print_string ppf (String_lit.to_source s)
   | Var x -> Format.pp_print_string ppf x
+  | Call (f, args) ->
+      Format.fprintf ppf "%s(" f;
+      List.iteri
+        (fun i a ->
+          if i > 0 then Format.pp_print_string ppf ", ";
+          pp_expr ppf a)
+        args;
+      Format.pp_print_string ppf ")"
   | Unary (op, e) ->
       Format.fprintf ppf "(%s%a)" (Ast_printer.string_of_unop op) pp_expr e
   | Binary (op, l, r) ->
@@ -31,6 +39,7 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
       Format.fprintf ppf "@[<v 4>while (%a) {%a@]@,}" pp_expr c pp_block_items
         body
   | Break -> Format.pp_print_string ppf "break;"
+  | Return e -> Format.fprintf ppf "return %a;" pp_expr e
   | Skip -> Format.pp_print_string ppf ";"
 
 and pp_block_items (ppf : Format.formatter) (b : Ast.block) : unit =
@@ -40,9 +49,23 @@ and pp_block_items (ppf : Format.formatter) (b : Ast.block) : unit =
 let pp_block (ppf : Format.formatter) (b : Ast.block) : unit =
   Format.fprintf ppf "@[<v 4>{%a@]@,}" pp_block_items b
 
-let pp (ppf : Format.formatter) (Ast.Program { decls; block } : Ast.t) : unit =
+let pp_method (ppf : Format.formatter) (m : Ast.method_decl) : unit =
+  let formal (f : Ast.formal) =
+    Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
+  in
+  Format.fprintf ppf "@[<v 4>%s %s(%s) {%a@]@,}"
+    (Ast_printer.string_of_ty m.ret)
+    m.mname
+    (String.concat ", " (List.map formal m.formals))
+    pp_block_items m.body
+
+let pp (ppf : Format.formatter) (Ast.Program methods : Ast.t) : unit =
   Format.fprintf ppf "@[<v>";
-  List.iter (fun d -> Format.fprintf ppf "%a@," pp_var_decl d) decls;
-  Format.fprintf ppf "%a@]" pp_block block
+  List.iteri
+    (fun i m ->
+      if i > 0 then Format.fprintf ppf "@,@,";
+      pp_method ppf m)
+    methods;
+  Format.fprintf ppf "@]"
 
 let to_string (p : Ast.t) : string = Format.asprintf "%a@." pp p

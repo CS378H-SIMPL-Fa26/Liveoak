@@ -1,0 +1,16 @@
+// Formals share the body's flat namespace: a local may not redeclare one,
+// even from inside a nested block.
+int clamp(int n, int hi) {
+    if ((n > hi)) {
+        int hi;
+        hi = 0;
+        n = hi;
+    } else {
+        ;
+    }
+    return n;
+}
+
+int main() {
+    return clamp(3, 2);
+}

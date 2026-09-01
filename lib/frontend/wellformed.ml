@@ -11,22 +11,36 @@ let rec hoisted_decls (b : Ast.block) : Ast.var_decl list =
         match s.desc with
         | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
         | While (_, body) -> hoisted_decls body
-        | Assign _ | Break | Skip -> [])
+        | Assign _ | Break | Return _ | Skip -> [])
       (Nonempty.to_list b.stmts)
 
-(* No name may be declared twice in the same scope. *)
-let check_scope (decls : Ast.var_decl list) : unit =
+(* No name may be declared twice in the same scope. Formals share the body's
+   one namespace; a local colliding with a formal gets its specific code. *)
+let check_scope (formals : Ast.formal list) (decls : Ast.var_decl list) : unit =
   let seen = Hashtbl.create 16 in
+  List.iter
+    (fun (f : Ast.formal) ->
+      match Hashtbl.find_opt seen f.fname with
+      | Some (first_loc, _) ->
+          Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:f.floc
+            "formal parameter '%s' is already declared (line %a)" f.fname Loc.pp
+            first_loc
+      | None -> Hashtbl.add seen f.fname (f.floc, `Formal))
+    formals;
   List.iter
     (fun (d : Ast.var_decl) ->
       Nonempty.iter
         (fun (name, loc) ->
           match Hashtbl.find_opt seen name with
-          | Some first_loc ->
+          | Some (first_loc, `Formal) ->
+              Diag.errorf ~code:Error_code.E_LOCAL_SHADOWS_FORMAL ~loc
+                "variable '%s' redeclares a formal parameter (line %a)" name
+                Loc.pp first_loc
+          | Some (first_loc, `Local) ->
               Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc
                 "variable '%s' is already declared in this scope (line %a)" name
                 Loc.pp first_loc
-          | None -> Hashtbl.add seen name loc)
+          | None -> Hashtbl.add seen name (loc, `Local))
         d.names)
     decls
 
@@ -42,12 +56,27 @@ let rec check_breaks ~(in_loop : bool) (b : Ast.block) : unit =
           check_breaks ~in_loop then_;
           check_breaks ~in_loop else_
       | While (_, body) -> check_breaks ~in_loop:true body
-      | Assign _ | Skip -> ())
+      | Assign _ | Return _ | Skip -> ())
     b.stmts
 
-let run (Ast.Program { decls; block } as program : Ast.t) : Ast.t =
-  check_scope (decls @ hoisted_decls block);
-  check_breaks ~in_loop:false block;
+let check_method_names (methods : Ast.method_decl list) : unit =
+  let seen = Hashtbl.create 16 in
+  List.iter
+    (fun (m : Ast.method_decl) ->
+      match Hashtbl.find_opt seen m.mname with
+      | Some first_loc ->
+          Diag.errorf ~code:Error_code.E_DUPLICATE_METHOD ~loc:m.mloc
+            "method '%s' is already declared (line %a)" m.mname Loc.pp first_loc
+      | None -> Hashtbl.add seen m.mname m.mloc)
+    methods
+
+let run (Ast.Program methods as program : Ast.t) : Ast.t =
+  check_method_names methods;
+  List.iter
+    (fun (m : Ast.method_decl) ->
+      check_scope m.formals (hoisted_decls m.body);
+      check_breaks ~in_loop:false m.body)
+    methods;
   program
 
 let pass : (Ast.t, Ast.t) Pass.t =

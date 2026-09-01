@@ -25,6 +25,10 @@ let rec dump_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | Lit (LBool b) -> Format.fprintf ppf "(bool %b)" b
   | Lit (LString s) -> Format.fprintf ppf "(string %s)" (String_lit.to_source s)
   | Var x -> Format.fprintf ppf "(var %s)" x
+  | Call (f, args) ->
+      Format.fprintf ppf "@[<hv 2>(call %s" f;
+      List.iter (fun a -> Format.fprintf ppf "@ %a" dump_expr a) args;
+      Format.fprintf ppf ")@]"
   | Unary (op, e) ->
       Format.fprintf ppf "@[<hv 2>(unary %s@ %a)@]" (string_of_unop op)
         dump_expr e
@@ -50,6 +54,7 @@ let rec dump_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   | While (c, body) ->
       Format.fprintf ppf "@[<v 2>(while@ %a@ %a)@]" dump_expr c dump_block body
   | Break -> Format.fprintf ppf "(break)"
+  | Return e -> Format.fprintf ppf "@[<hv 2>(return@ %a)@]" dump_expr e
   | Skip -> Format.fprintf ppf "(skip)"
 
 and dump_block (ppf : Format.formatter) (b : Ast.block) : unit =
@@ -58,8 +63,16 @@ and dump_block (ppf : Format.formatter) (b : Ast.block) : unit =
   Nonempty.iter (fun s -> Format.fprintf ppf "@ %a" dump_stmt s) b.stmts;
   Format.fprintf ppf ")@]"
 
-let dump (ppf : Format.formatter) (Ast.Program { decls; block } : Ast.t) : unit
-    =
+let dump_method (ppf : Format.formatter) (m : Ast.method_decl) : unit =
+  Format.fprintf ppf "@[<v 2>@[<h>(method %s %s (formals" (string_of_ty m.ret)
+    m.mname;
+  List.iter
+    (fun (f : Ast.formal) ->
+      Format.fprintf ppf " (%s %s)" (string_of_ty f.fty) f.fname)
+    m.formals;
+  Format.fprintf ppf ")@]@ %a)@]" dump_block m.body
+
+let dump (ppf : Format.formatter) (Ast.Program methods : Ast.t) : unit =
   Format.fprintf ppf "@[<v 2>(program";
-  List.iter (fun d -> Format.fprintf ppf "@ %a" dump_var_decl d) decls;
-  Format.fprintf ppf "@ %a)@]" dump_block block
+  List.iter (fun m -> Format.fprintf ppf "@ %a" dump_method m) methods;
+  Format.fprintf ppf ")@]"

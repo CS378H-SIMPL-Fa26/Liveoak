@@ -1,5 +1,5 @@
-bool p;
-{
+int main() {
+    bool p;
     if (p) {
         ;
     }
