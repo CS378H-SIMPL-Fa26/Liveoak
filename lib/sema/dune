@@ -1,0 +1,3 @@
+(library
+ (name liveoak_sema)
+ (libraries liveoak_support liveoak_frontend))

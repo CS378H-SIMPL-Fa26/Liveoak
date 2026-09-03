@@ -14,16 +14,19 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     error codes; exceptions inside the libraries, `result` at the boundary.
   - `loc`, `nonempty`.
 - `lib/frontend/`: library `liveoak_frontend`; depends on `support` only.
+  Text in, surface `Ast` out.
   - `lexer`; pull-based (tokens on demand), line-only locations,
     `peek`/`peek2` lookahead.
   - `parser`: recursive descent; produces the surface `Ast`.
-  - `ast` — surface AST, s-expression `dump`, `erase_locs`.
-  - `pretty` — re-emits valid LO0 source (round-trips through the parser).
-  - `wellformed` — the well-formedness phase (`Ast -> Ast`); one module per
-    phase of the error-code.
-- `bin/main.ml` — the `liveoakc` CLI; the only place the whole pipeline is
+  - `ast`: surface AST, s-expression `dump`, `erase_locs`.
+  - `pretty`: re-emits valid LO0 source (round-trips through the parser).
+- `lib/sema/`: library `liveoak_sema`; depends on `support` and `frontend`
+  (for `Ast`), never on the lexer or parser. One module per phase of the
+  error-code taxonomy.
+  - `wellformed`: the well-formedness phase (`Ast -> Ast`).
+- `bin/main.ml`: the `liveoakc` CLI; the only place the whole pipeline is
   assembled.
-- `test/` — cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
+- `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
   unit-test binary for lexer edge cases. Will be ripped out and rewritten as we support LO-2 and above.
 
 Thought is pipeline stages get separate AST modules (nanopass-style).

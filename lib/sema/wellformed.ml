@@ -1,4 +1,5 @@
 open Liveoak_support
+open Liveoak_frontend
 
 (* A VarDecl in a nested block hoists to the
    enclosing body, so every declaration competes for the one namespace. The

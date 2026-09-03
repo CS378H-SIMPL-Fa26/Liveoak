@@ -1,5 +1,6 @@
 open Liveoak_support
 open Liveoak_frontend
+open Liveoak_sema
 
 let usage_exit () : 'a =
   prerr_endline
