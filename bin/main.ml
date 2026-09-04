@@ -10,7 +10,7 @@ let usage_exit () : 'a =
     \  parse      parse and print the AST as s-expressions\n\
     \  print      parse and pretty-print back to LO source\n\
     \  roundtrip  parse, pretty-print, re-parse; fail if the ASTs differ\n\
-    \  check      run the compiler pipeline\n\n\
+    \  check      run the compiler pipeline (parse, wellformed, resolve)\n\n\
      options (check):\n\
     \  --dump-after=PASS   print the IR after PASS (repeatable; 'all')\n\
     \  --dump-on-error     print a failing pass's input IR to stderr\n\
@@ -188,9 +188,10 @@ let cmd_check (file : string option) ~(dump_after : string list)
   in
   with_diagnostics ~file:name (fun () ->
       try
-        let (_ : Ast.t) =
+        let (_ : Ast.t * Symtab.t) =
           Lexer.of_string src |> Pass.apply ctx Parser.pass
           |> Pass.apply ctx Wellformed.pass
+          |> Pass.apply ctx Resolve.pass
         in
         ()
       with Pass.Stop -> ())

@@ -22,6 +22,12 @@ The check pipeline: parse then well-formedness checks.
     (method int main (formals)
       (block
         (return (int 0)))))
+  === after resolve ===
+  (symtab
+    (functions
+      (function main () int))
+    (scopes
+      (scope main)))
 
 Dumps are diagnostics and go to stderr; stdout stays reserved for the
 compilation artifact:
@@ -107,3 +113,60 @@ may not redeclare a formal, even from a nested block.
 Formals live in the callee's namespace only: two methods may reuse a name.
 
   $ printf 'int f(int a) { return a; }\nint g(int a) { return a; }' | liveoakc check -
+
+Name resolution binds every use to a formal or local and every call to a
+declared method.
+
+  $ liveoakc check --dump-after=resolve examples/lo2/use_before_def.lo
+  === after resolve ===
+  (symtab
+    (functions
+      (function main () int)
+      (function isEven (int) int)
+      (function isOdd (int) int))
+    (scopes
+      (scope main)
+      (scope isEven (formal 0 n int))
+      (scope isOdd (formal 0 n int))))
+
+A block-local hoists to the body: it is a slot of the body's scope and is
+readable after its block closes.
+
+  $ liveoakc check --dump-after=resolve examples/lo2/block_local_after_block.lo
+  === after resolve ===
+  (symtab
+    (functions
+      (function main () int))
+    (scopes
+      (scope main (local 0 b bool) (local 1 t int))))
+
+  $ liveoakc check examples/lo2-errors/undeclared_read.lo
+  examples/lo2-errors/undeclared_read.lo:6: error[E_UNKNOWN_VARIABLE]: variable 'b' is not declared
+  [1]
+
+  $ liveoakc check examples/lo2-errors/undeclared_assign.lo
+  examples/lo2-errors/undeclared_assign.lo:5: error[E_UNKNOWN_VARIABLE]: variable 'total' is not declared
+  [1]
+
+  $ liveoakc check examples/lo2-errors/test_9.lo
+  examples/lo2-errors/test_9.lo:9: error[E_UNKNOWN_METHOD]: method 'goo' is not declared
+  [1]
+
+  $ liveoakc check examples/lo2-errors/test_23.lo
+  examples/lo2-errors/test_23.lo:8: error[E_UNKNOWN_METHOD]: method 'foo' is not declared
+  [1]
+
+Methods and variables live in separate namespaces.
+
+  $ liveoakc check examples/lo2-errors/method_as_variable.lo
+  examples/lo2-errors/method_as_variable.lo:8: error[E_UNKNOWN_VARIABLE]: variable 'seven' is not declared
+  [1]
+
+  $ liveoakc check examples/lo2-errors/variable_as_method.lo
+  examples/lo2-errors/variable_as_method.lo:6: error[E_UNKNOWN_METHOD]: method 'f' is not declared
+  [1]
+
+Resolution stops before the well-formedness pass has run, so --stop-after
+never reaches it:
+
+  $ liveoakc check --stop-after=wellformed examples/lo2-errors/undeclared_read.lo

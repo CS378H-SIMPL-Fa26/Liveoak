@@ -24,6 +24,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   (for `Ast`), never on the lexer or parser. One module per phase of the
   error-code taxonomy.
   - `wellformed`: the well-formedness phase (`Ast -> Ast`).
+  - `resolve` / `symtab`: name resolution (`Ast -> Ast * Symtab.t`).
+  Thought is for type checker will bake bindings
+    into `Tast`, which could also live here.
 - `bin/main.ml`: the `liveoakc` CLI; the only place the whole pipeline is
   assembled.
 - `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
@@ -40,7 +43,7 @@ lex        dump tokens, one LINE<TAB>TOKEN per line
 parse      print the AST as s-expressions
 print      pretty-print back to LO0 source
 roundtrip  parse -> print -> parse; silent iff ASTs match
-check      run the pipeline (parse, well-formedness)
+check      run the pipeline (parse, well-formedness, name resolution)
            [--dump-after=PASS ...] [--stop-after=PASS]
 ```
 
