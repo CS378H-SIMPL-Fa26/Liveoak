@@ -1,18 +1,18 @@
-Type checking accepts the primitive and string operator overloads used by LO-2.
+The existing LO-2 corpus exercises valid primitive, Boolean, string, call,
+and conditional expressions.
 
-  $ printf 'String reverse(String s) { return (~s); }\nint main() { String s; s = (reverse("ab") + ("c" * 2)); return ((s = "bacc") ? 0 : 1); }\n' | liveoakc check -
-
-Boolean operators, nested calls, and conditionals type-check.
-
-  $ printf 'bool both(bool a, bool b) { return (a & b); }\nbool invert(bool b) { return (!b); }\nint main() { return (both(true, invert(false)) ? 0 : 1); }\n' | liveoakc check -
+  $ liveoakc check examples/lo2/test_33.lo
+  $ liveoakc check examples/lo2/test_34.lo
+  $ liveoakc check examples/lo2/test_35.lo
 
 Assignments require the value to have the variable's declared type.
 
   $ printf 'int main() { int x; x = true; return 0; }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: assignment to 'x' has type bool; expected int
+  <stdin>:1: error[E_ASSIGN_TYPE_MISMATCH]: assignment to 'x' has type bool; expected int
   [1]
 
-Conditions must be boolean.
+An if, while, or ternary condition must be Boolean. These contextual failures
+use the general type-mismatch code because no more specific code applies.
 
   $ printf 'int main() { if (1) { return 0; } else { return 1; } }\n' | liveoakc check -
   <stdin>:1: error[E_TYPE_MISMATCH]: if condition has type int; expected bool
@@ -22,74 +22,71 @@ Conditions must be boolean.
   <stdin>:1: error[E_TYPE_MISMATCH]: while condition has type String; expected bool
   [1]
 
-A return expression must agree with its method's declared result type.
-
-  $ printf 'bool answer() { return 42; }\nint main() { return 0; }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: return expression has type int; expected bool
+  $ printf 'int main() { return (1 ? 2 : 3); }\n' | liveoakc check -
+  <stdin>:1: error[E_TYPE_MISMATCH]: conditional condition has type int; expected bool
   [1]
 
-Operators reject unsupported operand combinations.
+Return expressions must agree with their methods' declared return types.
 
-  $ printf 'int main() { return (1 + "x"); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '+' cannot be applied to int and String
+  $ liveoakc check examples/lo2-errors/test_11.lo
+  examples/lo2-errors/test_11.lo:4: error[E_RETURN_TYPE_MISMATCH]: return expression has type bool; expected int
   [1]
 
-Arithmetic operators require integers.
+Binary operators reject unsupported operand combinations. Calls to methods
+declared later still have their resolved return types.
 
-  $ printf 'int main() { return (true - false); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '-' cannot be applied to bool and bool
+  $ liveoakc check examples/lo2-errors/test_3.lo
+  examples/lo2-errors/test_3.lo:4: error[E_BINOP_TYPE_MISMATCH]: operator '+' cannot be applied to bool and String
   [1]
 
-  $ printf 'int main() { return ("x" * "y"); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '*' cannot be applied to String and String
+  $ liveoakc check examples/lo2-errors/test_5.lo
+  examples/lo2-errors/test_5.lo:4: error[E_BINOP_TYPE_MISMATCH]: operator '*' cannot be applied to bool and String
   [1]
 
-Boolean operators require booleans.
-
-  $ printf 'bool main() { return (1 | 2); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '|' cannot be applied to int and int
+  $ liveoakc check examples/lo2-errors/test_7.lo
+  examples/lo2-errors/test_7.lo:7: error[E_BINOP_TYPE_MISMATCH]: operator '|' cannot be applied to int and int
   [1]
 
-Equality and ordering require compatible operand types.
-
-  $ printf 'bool main() { return (1 = true); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '=' cannot be applied to int and bool
+  $ liveoakc check examples/lo2-errors/test_8.lo
+  examples/lo2-errors/test_8.lo:4: error[E_BINOP_TYPE_MISMATCH]: operator '>' cannot be applied to bool and String
   [1]
 
-  $ printf 'bool main() { return ("one" < 2); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '<' cannot be applied to String and int
+  $ liveoakc check examples/lo2-errors/test_24.lo
+  examples/lo2-errors/test_24.lo:4: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to String and bool
   [1]
 
 Unary operators enforce their operand types.
 
   $ printf 'bool main() { return (!1); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operand of '!' has type int; expected bool
+  <stdin>:1: error[E_UNOP_TYPE_MISMATCH]: operand of '!' has type int; expected bool
   [1]
 
   $ printf 'int main() { return (~true); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: operator '~' cannot be applied to bool
+  <stdin>:1: error[E_UNOP_TYPE_MISMATCH]: operator '~' cannot be applied to bool
   [1]
 
-Calls require the right arity and argument types.
+Calls require the declared number of actual arguments.
 
-  $ printf 'int f(int x, bool b) { return x; }\nint main() { return f(1); }\n' | liveoakc check -
-  <stdin>:2: error[E_WRONG_ARGUMENT_COUNT]: method 'f' expects 2 arguments but received 1
+  $ liveoakc check examples/lo2-errors/test_2.lo
+  examples/lo2-errors/test_2.lo:5: error[E_ARITY_MISMATCH]: method 'xyz' expects 4 arguments but received 3
   [1]
 
-  $ printf 'int f() { return 0; }\nint main() { return f(1); }\n' | liveoakc check -
-  <stdin>:2: error[E_WRONG_ARGUMENT_COUNT]: method 'f' expects 0 arguments but received 1
+  $ liveoakc check examples/lo2-errors/test_4.lo
+  examples/lo2-errors/test_4.lo:5: error[E_ARITY_MISMATCH]: method 'xyz' expects 2 arguments but received 3
   [1]
 
-  $ printf 'int f(int x) { return x; }\nint main() { return f(false); }\n' | liveoakc check -
-  <stdin>:2: error[E_TYPE_MISMATCH]: argument 1 of method 'f' has type bool; expected int
+  $ liveoakc check examples/lo2-errors/test_6.lo
+  examples/lo2-errors/test_6.lo:8: error[E_ARITY_MISMATCH]: method 'foo' expects 1 argument but received 2
   [1]
 
-Both branches of a conditional expression must agree.
+Actual arguments must agree with their corresponding formal parameter types.
 
-  $ printf 'int main() { return (1 ? 2 : 3); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: conditional condition has type int; expected bool
+  $ liveoakc check examples/lo2-errors/test_22.lo
+  examples/lo2-errors/test_22.lo:5: error[E_ACTUAL_TYPE_MISMATCH]: argument 2 of method 'xyz' has type int; expected String
   [1]
+
+Both branches of a conditional expression must have the same type in LO-2.
 
   $ printf 'int main() { return (true ? 1 : false); }\n' | liveoakc check -
-  <stdin>:1: error[E_TYPE_MISMATCH]: conditional branches have different types: int and bool
+  <stdin>:1: error[E_CONDITIONAL_TYPE_MISMATCH]: conditional branches have different types: int and bool
   [1]
