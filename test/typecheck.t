@@ -5,6 +5,23 @@ and conditional expressions.
   $ liveoakc check examples/lo2/test_34.lo
   $ liveoakc check examples/lo2/test_35.lo
 
+The type-check pass constructs a new tree and annotates every expression,
+including nested calls and their arguments.
+
+  $ liveoakc check --dump-after=typecheck examples/lo2/test_35.lo
+  === after typecheck ===
+  (program
+    (method int foo (formals)
+      (block
+        (return (typed int (int 10)))))
+    (method int bar (formals (int a))
+      (block
+        (return
+          (typed int (binary + (typed int (var a)) (typed int (int 20)))))))
+    (method int main (formals)
+      (block
+        (return (typed int (call bar (typed int (call foo))))))))
+
 Assignments require the value to have the variable's declared type.
 
   $ printf 'int main() { int x; x = true; return 0; }\n' | liveoakc check -

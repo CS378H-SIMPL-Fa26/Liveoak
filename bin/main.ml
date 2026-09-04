@@ -188,7 +188,7 @@ let cmd_check (file : string option) ~(dump_after : string list)
   in
   with_diagnostics ~file:name (fun () ->
       try
-        let (_ : Ast.t * Symtab.t) =
+        let (_ : Typed_ast.t) =
           Lexer.of_string src |> Pass.apply ctx Parser.pass
           |> Pass.apply ctx Wellformed.pass
           |> Pass.apply ctx Resolve.pass

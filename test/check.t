@@ -32,7 +32,7 @@ The check pipeline: parse then well-formedness checks.
   (program
     (method int main (formals)
       (block
-        (return (int 0)))))
+        (return (typed int (int 0))))))
 
 Dumps are diagnostics and go to stderr; stdout stays reserved for the
 compilation artifact:
