@@ -1,0 +1,14 @@
+// the scope is the whole body, so a use may textually precede its declaration
+
+int main() {
+    bool b;
+    b = true;
+    t = 2;
+    if (b) {
+        int t;
+        t = 1;
+    } else {
+        ;
+    }
+    return t;
+}

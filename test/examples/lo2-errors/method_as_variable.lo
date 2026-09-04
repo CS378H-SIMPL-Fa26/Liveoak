@@ -1,0 +1,9 @@
+// methods and variables are separate namespaces: a method name is not a variable
+
+int seven() {
+    return 7;
+}
+
+int main() {
+    return seven;
+}

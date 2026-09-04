@@ -5,4 +5,8 @@ type t =
   | E_BREAK_OUTSIDE_LOOP
   | E_DUPLICATE_METHOD
   | E_LOCAL_SHADOWS_FORMAL
+  | E_DUPLICATE_LOCAL (* same local declared twice in one flat body scope *)
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)
+  | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
+  | E_UNKNOWN_METHOD
+  | E_NAME_RESOLUTION_OTHER (* name-resolution sentinel *)

@@ -1,0 +1,14 @@
+// a block-local hoists to the body and is in scope after the block closes
+
+int main() {
+    bool b;
+    b = true;
+    if (b) {
+        int t;
+        t = 1;
+    } else {
+        ;
+    }
+    t = 2;
+    return t;
+}

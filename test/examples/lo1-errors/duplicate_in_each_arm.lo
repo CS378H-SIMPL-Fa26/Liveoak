@@ -1,0 +1,14 @@
+// the two arms of an if share the body's one flat scope
+
+int main() {
+    bool b;
+    b = true;
+    if (b) {
+        int t;
+        t = 1;
+    } else {
+        int t;
+        t = 2;
+    }
+    return 0;
+}

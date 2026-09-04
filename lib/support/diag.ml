@@ -19,7 +19,11 @@ let code_name : Error_code.t -> string = function
   | E_BREAK_OUTSIDE_LOOP -> "E_BREAK_OUTSIDE_LOOP"
   | E_DUPLICATE_METHOD -> "E_DUPLICATE_METHOD"
   | E_LOCAL_SHADOWS_FORMAL -> "E_LOCAL_SHADOWS_FORMAL"
+  | E_DUPLICATE_LOCAL -> "E_DUPLICATE_LOCAL"
   | E_WELL_FORMEDNESS_OTHER -> "E_WELL_FORMEDNESS_OTHER"
+  | E_UNKNOWN_VARIABLE -> "E_UNKNOWN_VARIABLE"
+  | E_UNKNOWN_METHOD -> "E_UNKNOWN_METHOD"
+  | E_NAME_RESOLUTION_OTHER -> "E_NAME_RESOLUTION_OTHER"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit
     =
