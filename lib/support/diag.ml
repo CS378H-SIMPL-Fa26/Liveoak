@@ -24,6 +24,9 @@ let code_name : Error_code.t -> string = function
   | E_UNKNOWN_VARIABLE -> "E_UNKNOWN_VARIABLE"
   | E_UNKNOWN_METHOD -> "E_UNKNOWN_METHOD"
   | E_NAME_RESOLUTION_OTHER -> "E_NAME_RESOLUTION_OTHER"
+  | E_TYPE_MISMATCH -> "E_TYPE_MISMATCH"
+  | E_WRONG_ARGUMENT_COUNT -> "E_WRONG_ARGUMENT_COUNT"
+  | E_TYPE_CHECKING_OTHER -> "E_TYPE_CHECKING_OTHER"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit
     =

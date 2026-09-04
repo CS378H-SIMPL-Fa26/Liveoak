@@ -10,7 +10,7 @@ let usage_exit () : 'a =
     \  parse      parse and print the AST as s-expressions\n\
     \  print      parse and pretty-print back to LO source\n\
     \  roundtrip  parse, pretty-print, re-parse; fail if the ASTs differ\n\
-    \  check      run the compiler pipeline (parse, wellformed, resolve)\n\n\
+    \  check      run the compiler pipeline (parse, wellformed, resolve, typecheck)\n\n\
      options (check):\n\
     \  --dump-after=PASS   print the IR after PASS (repeatable; 'all')\n\
     \  --dump-on-error     print a failing pass's input IR to stderr\n\
@@ -192,6 +192,7 @@ let cmd_check (file : string option) ~(dump_after : string list)
           Lexer.of_string src |> Pass.apply ctx Parser.pass
           |> Pass.apply ctx Wellformed.pass
           |> Pass.apply ctx Resolve.pass
+          |> Pass.apply ctx Typecheck.pass
         in
         ()
       with Pass.Stop -> ())

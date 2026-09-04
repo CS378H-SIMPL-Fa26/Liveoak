@@ -10,3 +10,6 @@ type t =
   | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
   | E_UNKNOWN_METHOD
   | E_NAME_RESOLUTION_OTHER (* name-resolution sentinel *)
+  | E_TYPE_MISMATCH
+  | E_WRONG_ARGUMENT_COUNT
+  | E_TYPE_CHECKING_OTHER (* type-checking sentinel *)
