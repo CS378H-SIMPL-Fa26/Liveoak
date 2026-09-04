@@ -35,11 +35,11 @@ compilation artifact:
   $ liveoakc check --dump-after=all examples/lo0/minimal.lo 2>/dev/null
 
   $ liveoakc check examples/lo0-errors/duplicate_decl.lo
-  examples/lo0-errors/duplicate_decl.lo:3: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 2)
+  examples/lo0-errors/duplicate_decl.lo:3: error[E_DUPLICATE_LOCAL]: variable 'x' is already declared in this scope (line 2)
   [1]
 
   $ liveoakc check examples/lo0-errors/duplicate_in_one_decl.lo
-  examples/lo0-errors/duplicate_in_one_decl.lo:2: error[E_WELL_FORMEDNESS_OTHER]: variable 'y' is already declared in this scope (line 2)
+  examples/lo0-errors/duplicate_in_one_decl.lo:2: error[E_DUPLICATE_LOCAL]: variable 'y' is already declared in this scope (line 2)
   [1]
 
   $ liveoakc check --dump-on-error examples/lo0-errors/duplicate_decl.lo
@@ -50,7 +50,7 @@ compilation artifact:
         (decl int x y)
         (decl bool x)
         (skip))))
-  examples/lo0-errors/duplicate_decl.lo:3: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 2)
+  examples/lo0-errors/duplicate_decl.lo:3: error[E_DUPLICATE_LOCAL]: variable 'x' is already declared in this scope (line 2)
   [1]
 
   $ liveoakc check --dump-on-error examples/lo0-errors/empty_block.lo
@@ -59,7 +59,7 @@ compilation artifact:
   [1]
 
   $ printf 'int main() {\nint x;\nbool x; ; }' | liveoakc check -
-  <stdin>:3: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 2)
+  <stdin>:3: error[E_DUPLICATE_LOCAL]: variable 'x' is already declared in this scope (line 2)
   [1]
 
 well-formedness. A break needs an enclosing while; an if alone is not
@@ -77,8 +77,12 @@ a loop, but a break in an if inside a while is fine.
   examples/lo1-errors/break_in_if.lo:5: error[E_BREAK_OUTSIDE_LOOP]: 'break' has no enclosing 'while' loop
   [1]
 
+  $ liveoakc check examples/lo1-errors/duplicate_in_each_arm.lo
+  examples/lo1-errors/duplicate_in_each_arm.lo:10: error[E_DUPLICATE_LOCAL]: variable 't' is already declared in this scope (line 7)
+  [1]
+
   $ liveoakc check examples/lo1-errors/nested_duplicate_decl.lo
-  examples/lo1-errors/nested_duplicate_decl.lo:5: error[E_WELL_FORMEDNESS_OTHER]: variable 'x' is already declared in this scope (line 3)
+  examples/lo1-errors/nested_duplicate_decl.lo:5: error[E_DUPLICATE_LOCAL]: variable 'x' is already declared in this scope (line 3)
   [1]
 
 --stop-after halts the pipeline, so a duplicate is not reached:
@@ -131,6 +135,14 @@ declared method.
 
 A block-local hoists to the body: it is a slot of the body's scope and is
 readable after its block closes.
+
+  $ liveoakc check --dump-after=resolve examples/lo2/use_before_decl.lo
+  === after resolve ===
+  (symtab
+    (functions
+      (function main () int))
+    (scopes
+      (scope main (local 0 b bool) (local 1 t int))))
 
   $ liveoakc check --dump-after=resolve examples/lo2/block_local_after_block.lo
   === after resolve ===

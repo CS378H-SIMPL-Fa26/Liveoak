@@ -38,7 +38,7 @@ let check_scope (formals : Ast.formal list) (decls : Ast.var_decl list) : unit =
                 "variable '%s' redeclares a formal parameter (line %a)" name
                 Loc.pp first_loc
           | Some (first_loc, `Local) ->
-              Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc
+              Diag.errorf ~code:Error_code.E_DUPLICATE_LOCAL ~loc
                 "variable '%s' is already declared in this scope (line %a)" name
                 Loc.pp first_loc
           | None -> Hashtbl.add seen name (loc, `Local))
