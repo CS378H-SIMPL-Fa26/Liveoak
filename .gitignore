@@ -34,3 +34,8 @@ setup.log
 
 # Local OPAM switch
 _opam/
+
+# direnv / nix
+.direnv/
+result
+result-*
