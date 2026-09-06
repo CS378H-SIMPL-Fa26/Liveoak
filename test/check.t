@@ -31,6 +31,7 @@ The check pipeline: parse then well-formedness checks.
   === after typecheck ===
   (program
     (method int main (formals)
+      (locals)
       (block
         (return (typed int (int 0))))))
 
@@ -156,6 +157,18 @@ readable after its block closes.
       (function main () int))
     (scopes
       (scope main (local 0 b bool) (local 1 t int))))
+
+Formals and locals share one frame: locals are numbered after the formals.
+
+  $ printf 'int f(int a) { int x; x = a; return x; }\nint main() { return f(1); }' | liveoakc check --dump-after=resolve -
+  === after resolve ===
+  (symtab
+    (functions
+      (function f (int) int)
+      (function main () int))
+    (scopes
+      (scope f (formal 0 a int) (local 1 x int))
+      (scope main)))
 
   $ liveoakc check examples/lo2-errors/undeclared_read.lo
   examples/lo2-errors/undeclared_read.lo:6: error[E_UNKNOWN_VARIABLE]: variable 'b' is not declared

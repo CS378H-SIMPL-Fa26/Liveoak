@@ -12,15 +12,65 @@ including nested calls and their arguments.
   === after typecheck ===
   (program
     (method int foo (formals)
+      (locals)
       (block
         (return (typed int (int 10)))))
-    (method int bar (formals (int a))
+    (method int bar (formals (0 a int))
+      (locals)
       (block
         (return
-          (typed int (binary + (typed int (var a)) (typed int (int 20)))))))
+          (typed int (binary i+ (typed int (var 0 a)) (typed int (int 20)))))))
     (method int main (formals)
+      (locals)
       (block
         (return (typed int (call bar (typed int (call foo))))))))
+
+Variables carry their frame slot; declarations hoist into the method's
+locals, so a nested block holds statements only.
+
+  $ liveoakc check --dump-after=typecheck examples/lo2/use_before_decl.lo
+  === after typecheck ===
+  (program
+    (method int main (formals)
+      (locals (0 b bool) (1 t int))
+      (block
+        (assign 0 b (typed bool (bool true)))
+        (assign 1 t (typed int (int 2)))
+        (if
+          (typed bool (var 0 b))
+          (block
+            (assign 1 t (typed int (int 1))))
+          (block
+            (skip)))
+        (return (typed int (var 1 t))))))
+
+Overloaded operators resolve to monomorphic ones.
+
+  $ liveoakc check --dump-after=typecheck examples/lo2/string_ops.lo
+  === after typecheck ===
+  (program
+    (method int main (formals)
+      (locals (0 s String) (1 t String) (2 b bool))
+      (block
+        (assign 0 s
+          (typed String
+            (binary s* (typed String (string "ab")) (typed int (int 3)))))
+        (assign 1 t (typed String (unary s~ (typed String (var 0 s)))))
+        (assign 2 b
+          (typed bool
+            (binary &
+              (typed bool
+                (binary s< (typed String (var 0 s)) (typed String (var 1 t))))
+              (typed bool
+                (binary s=
+                  (typed String (var 0 s))
+                  (typed String (string "ababab")))))))
+        (return
+          (typed int
+            (cond
+              (typed bool (var 2 b))
+              (typed int (int 1))
+              (typed int (int 0))))))))
 
 Assignments require the value to have the variable's declared type.
 

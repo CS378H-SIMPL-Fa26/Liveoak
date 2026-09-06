@@ -19,60 +19,61 @@ let string_of_binop : Ast.binop -> string = function
 
 let string_of_unop : Ast.unop -> string = function Neg -> "~" | Not -> "!"
 
-let rec dump_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
+let sexp_of_lit : Ast.lit -> Sexp.t = function
+  | LInt n -> Sexp.list [ "int"; Int32.to_string n ] []
+  | LBool b -> Sexp.list [ "bool"; string_of_bool b ] []
+  | LString s -> Sexp.list [ "string"; String_lit.to_source s ] []
+
+let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
   match e.desc with
-  | Lit (LInt n) -> Format.fprintf ppf "(int %ld)" n
-  | Lit (LBool b) -> Format.fprintf ppf "(bool %b)" b
-  | Lit (LString s) -> Format.fprintf ppf "(string %s)" (String_lit.to_source s)
-  | Var x -> Format.fprintf ppf "(var %s)" x
-  | Call (f, args) ->
-      Format.fprintf ppf "@[<hv 2>(call %s" f;
-      List.iter (fun a -> Format.fprintf ppf "@ %a" dump_expr a) args;
-      Format.fprintf ppf ")@]"
-  | Unary (op, e) ->
-      Format.fprintf ppf "@[<hv 2>(unary %s@ %a)@]" (string_of_unop op)
-        dump_expr e
+  | Lit l -> sexp_of_lit l
+  | Var x -> Sexp.list [ "var"; x ] []
+  | Call (f, args) -> Sexp.list [ "call"; f ] (List.map sexp_of_expr args)
+  | Unary (op, e) -> Sexp.list [ "unary"; string_of_unop op ] [ sexp_of_expr e ]
   | Binary (op, l, r) ->
-      Format.fprintf ppf "@[<hv 2>(binary %s@ %a@ %a)@]" (string_of_binop op)
-        dump_expr l dump_expr r
+      Sexp.list
+        [ "binary"; string_of_binop op ]
+        [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
-      Format.fprintf ppf "@[<hv 2>(cond@ %a@ %a@ %a)@]" dump_expr c dump_expr a
-        dump_expr b
+      Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
 
-let dump_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
-  Format.fprintf ppf "@[<h>(decl %s" (string_of_ty d.vty);
-  Nonempty.iter (fun (n, _) -> Format.fprintf ppf " %s" n) d.names;
-  Format.fprintf ppf ")@]"
+let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
+  Sexp.list ~box:H
+    [ "decl"; string_of_ty d.vty ]
+    (List.map (fun (n, _) -> Sexp.Atom n) (Nonempty.to_list d.names))
 
-let rec dump_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
+let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   match s.desc with
-  | Assign (x, e) ->
-      Format.fprintf ppf "@[<hv 2>(assign %s@ %a)@]" x dump_expr e
+  | Assign (x, e) -> Sexp.list [ "assign"; x ] [ sexp_of_expr e ]
   | If (c, then_, else_) ->
-      Format.fprintf ppf "@[<v 2>(if@ %a@ %a@ %a)@]" dump_expr c dump_block
-        then_ dump_block else_
+      Sexp.list ~box:V [ "if" ]
+        [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]
   | While (c, body) ->
-      Format.fprintf ppf "@[<v 2>(while@ %a@ %a)@]" dump_expr c dump_block body
-  | Break -> Format.fprintf ppf "(break)"
-  | Return e -> Format.fprintf ppf "@[<hv 2>(return@ %a)@]" dump_expr e
-  | Skip -> Format.fprintf ppf "(skip)"
+      Sexp.list ~box:V [ "while" ] [ sexp_of_expr c; sexp_of_block body ]
+  | Break -> Sexp.list [ "break" ] []
+  | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
+  | Skip -> Sexp.list [ "skip" ] []
 
-and dump_block (ppf : Format.formatter) (b : Ast.block) : unit =
-  Format.fprintf ppf "@[<v 2>(block";
-  List.iter (fun d -> Format.fprintf ppf "@ %a" dump_var_decl d) b.bdecls;
-  Nonempty.iter (fun s -> Format.fprintf ppf "@ %a" dump_stmt s) b.stmts;
-  Format.fprintf ppf ")@]"
+and sexp_of_block (b : Ast.block) : Sexp.t =
+  Sexp.list ~box:V [ "block" ]
+    (List.map sexp_of_var_decl b.bdecls
+    @ List.map sexp_of_stmt (Nonempty.to_list b.stmts))
 
-let dump_method (ppf : Format.formatter) (m : Ast.method_decl) : unit =
-  Format.fprintf ppf "@[<v 2>@[<h>(method %s %s (formals" (string_of_ty m.ret)
-    m.mname;
-  List.iter
-    (fun (f : Ast.formal) ->
-      Format.fprintf ppf " (%s %s)" (string_of_ty f.fty) f.fname)
-    m.formals;
-  Format.fprintf ppf ")@]@ %a)@]" dump_block m.body
+let sexp_of_formal (f : Ast.formal) : Sexp.t =
+  Sexp.list ~box:H [ string_of_ty f.fty; f.fname ] []
+
+let sexp_of_method (m : Ast.method_decl) : Sexp.t =
+  let header =
+    Sexp.Seq
+      ( H,
+        [
+          Atom "method";
+          Atom (string_of_ty m.ret);
+          Atom m.mname;
+          Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal m.formals);
+        ] )
+  in
+  Sexp.List (V, [ header; sexp_of_block m.body ])
 
 let dump (ppf : Format.formatter) (Ast.Program methods : Ast.t) : unit =
-  Format.fprintf ppf "@[<v 2>(program";
-  List.iter (fun m -> Format.fprintf ppf "@ %a" dump_method m) methods;
-  Format.fprintf ppf ")@]"
+  Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_method methods))

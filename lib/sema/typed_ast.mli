@@ -1,48 +1,64 @@
-(** AST produced by type checking. Every expression carries its static type.
-    This is a separate tree; the frontend AST remains unchanged. *)
-
 open Liveoak_support
 open Liveoak_frontend
+
+type var = { name : string; slot : int; vty : Ast.ty; vloc : Loc.t }
+
+type binop =
+  | Iadd
+  | Isub
+  | Imul
+  | Idiv
+  | Imod  (** int, int -> int *)
+  | Ilt
+  | Igt
+  | Ieq  (** int, int -> bool *)
+  | Sconcat  (** String, String -> String *)
+  | Srepeat  (** String, int -> String *)
+  | Slt
+  | Sgt
+  | Seq  (** String, String -> bool *)
+  | Beq  (** bool, bool -> bool *)
+  | And
+  | Or  (** bool, bool -> bool *)
+
+type unop =
+  | Ineg  (** int -> int *)
+  | Srev  (** String -> String *)
+  | Not  (** bool -> bool *)
 
 type expr = { desc : expr_kind; ty : Ast.ty; eloc : Loc.t }
 
 and expr_kind =
   | Lit of Ast.lit
-  | Var of string
+  | Var of var
   | Call of string * expr list
-  | Unary of Ast.unop * expr
-  | Binary of Ast.binop * expr * expr
+  | Unary of unop * expr
+  | Binary of binop * expr * expr
   | Cond of expr * expr * expr
-
-type var_decl = {
-  vty : Ast.ty;
-  names : (string * Loc.t) Nonempty.t;
-  dloc : Loc.t;
-}
 
 type stmt = { desc : stmt_kind; sloc : Loc.t }
 
 and stmt_kind =
-  | Assign of string * expr
+  | Assign of var * expr
   | If of expr * block * block
   | While of expr * block
   | Break
   | Return of expr
   | Skip
 
-and block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
-
-type formal = { fty : Ast.ty; fname : string; floc : Loc.t }
+and block = stmt Nonempty.t
 
 type method_decl = {
   ret : Ast.ty;
   mname : string;
-  formals : formal list;
+  formals : var list;  (** slots [0 .. length formals - 1] *)
+  locals : var list;  (** the slots after the formals *)
   body : block;
   mloc : Loc.t;
 }
 
 type t = Program of method_decl list
 
+val string_of_binop : binop -> string
+val string_of_unop : unop -> string
 val dump : Format.formatter -> t -> unit
-
