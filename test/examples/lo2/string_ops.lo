@@ -1,0 +1,9 @@
+// Every string operator resolves to its own typed form.
+int main() {
+    String s, t;
+    bool b;
+    s = ("ab" * 3);
+    t = (~s);
+    b = ((s < t) & (s = "ababab"));
+    return (b ? 1 : 0);
+}

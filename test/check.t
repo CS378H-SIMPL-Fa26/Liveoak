@@ -31,6 +31,7 @@ The check pipeline: parse then well-formedness checks.
   === after typecheck ===
   (program
     (method int main (formals)
+      (locals)
       (block
         (return (typed int (int 0))))))
 

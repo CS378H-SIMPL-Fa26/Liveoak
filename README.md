@@ -26,8 +26,10 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   error-code taxonomy.
   - `wellformed`: the well-formedness phase (`Ast -> Ast`).
   - `resolve` / `symtab`: name resolution (`Ast -> Ast * Symtab.t`).
-  - `typecheck`: validates expressions, statements, calls, and return types
-    and constructs a fresh typed tree (`Ast * Symtab.t -> Typed_ast`).
+  - `typecheck` / `typed_ast`: type checking (`Ast * Symtab.t -> Typed_ast`).
+    The typed tree carries a type on every expression, a frame slot on every
+    variable, monomorphic operators, and per-method hoisted locals; the
+    symbol table is consumed here.
 - `bin/main.ml`: the `liveoakc` CLI; the only place the whole pipeline is
   assembled.
 - `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a

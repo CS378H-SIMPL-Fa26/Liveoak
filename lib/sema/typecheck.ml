@@ -3,6 +3,9 @@ open Liveoak_frontend
 
 let string_of_ty = Ast_printer.string_of_ty
 
+(* The one notion of type compatibility. LO-3 subtyping and null land here. *)
+let compatible ~(expected : Ast.ty) (actual : Ast.ty) : bool = actual = expected
+
 let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~(loc : Loc.t)
     ~(context : string) ~(expected : Ast.ty) ~(actual : Ast.ty) : 'a =
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
@@ -10,11 +13,16 @@ let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~(loc : Loc.t)
 
 let expect ?code ~(loc : Loc.t) ~(context : string) (expected : Ast.ty)
     (actual : Ast.ty) : unit =
-  if actual <> expected then mismatch ?code ~loc ~context ~expected ~actual
+  if not (compatible ~expected actual) then
+    mismatch ?code ~loc ~context ~expected ~actual
 
-let lookup_var (sc : Symtab.scope) ~(loc : Loc.t) (name : string) : Ast.ty =
+let var_of_binding (name : string) (b : Symtab.binding) : Typed_ast.var =
+  { name; slot = b.slot; vty = b.ty; vloc = b.loc }
+
+let lookup_var (sc : Symtab.scope) ~(loc : Loc.t) (name : string) :
+    Typed_ast.var =
   match Symtab.lookup_var sc name with
-  | Some binding -> binding.ty
+  | Some b -> var_of_binding name b
   | None ->
       Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc
         "internal error: unresolved variable '%s' reached type checking" name
@@ -27,32 +35,44 @@ let lookup_func (st : Symtab.t) ~(loc : Loc.t) (name : string) : Symtab.func_sig
       Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc
         "internal error: unresolved method '%s' reached type checking" name
 
-let invalid_operands ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
-    (right : Ast.ty) : 'a =
-  Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
-    "operator '%s' cannot be applied to %s and %s"
-    (Ast_printer.string_of_binop op) (string_of_ty left) (string_of_ty right)
-
-let infer_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
-    (right : Ast.ty) : Ast.ty =
+(* Operand types select the monomorphic operator and its result type. *)
+let resolve_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
+    (right : Ast.ty) : Typed_ast.binop * Ast.ty =
   match (op, left, right) with
-  | (Add, TInt, TInt)
-  | (Sub, TInt, TInt)
-  | (Mul, TInt, TInt)
-  | (Div, TInt, TInt)
-  | (Mod, TInt, TInt) ->
-      TInt
-  | Add, TString, TString | Mul, TString, TInt -> TString
-  | (And, TBool, TBool) | (Or, TBool, TBool) -> TBool
-  | (Lt, TInt, TInt)
-  | (Gt, TInt, TInt)
-  | (Lt, TString, TString)
-  | (Gt, TString, TString)
-  | (Eq, TInt, TInt)
-  | (Eq, TBool, TBool)
-  | (Eq, TString, TString) ->
-      TBool
-  | _ -> invalid_operands ~loc op left right
+  | Add, TInt, TInt -> (Iadd, TInt)
+  | Sub, TInt, TInt -> (Isub, TInt)
+  | Mul, TInt, TInt -> (Imul, TInt)
+  | Div, TInt, TInt -> (Idiv, TInt)
+  | Mod, TInt, TInt -> (Imod, TInt)
+  | Lt, TInt, TInt -> (Ilt, TBool)
+  | Gt, TInt, TInt -> (Igt, TBool)
+  | Eq, TInt, TInt -> (Ieq, TBool)
+  | Add, TString, TString -> (Sconcat, TString)
+  | Mul, TString, TInt -> (Srepeat, TString)
+  | Lt, TString, TString -> (Slt, TBool)
+  | Gt, TString, TString -> (Sgt, TBool)
+  | Eq, TString, TString -> (Seq, TBool)
+  | Eq, TBool, TBool -> (Beq, TBool)
+  | And, TBool, TBool -> (And, TBool)
+  | Or, TBool, TBool -> (Or, TBool)
+  | _ ->
+      Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
+        "operator '%s' cannot be applied to %s and %s"
+        (Ast_printer.string_of_binop op)
+        (string_of_ty left) (string_of_ty right)
+
+let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ast.ty) :
+    Typed_ast.unop * Ast.ty =
+  match (op, operand) with
+  | Neg, TInt -> (Ineg, TInt)
+  | Neg, TString -> (Srev, TString)
+  | Not, TBool -> (Not, TBool)
+  | Neg, actual ->
+      Diag.errorf ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
+        "operator '~' cannot be applied to %s" (string_of_ty actual)
+  | Not, actual ->
+      mismatch ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
+        ~context:"operand of '!'" ~expected:TBool ~actual
 
 let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
     Typed_ast.expr =
@@ -61,7 +81,9 @@ let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
     | Lit (LInt _ as literal) -> (Typed_ast.Lit literal, Ast.TInt)
     | Lit (LBool _ as literal) -> (Typed_ast.Lit literal, Ast.TBool)
     | Lit (LString _ as literal) -> (Typed_ast.Lit literal, Ast.TString)
-    | Var name -> (Typed_ast.Var name, lookup_var sc ~loc:e.eloc name)
+    | Var name ->
+        let v = lookup_var sc ~loc:e.eloc name in
+        (Typed_ast.Var v, v.vty)
     | Call (name, args) ->
         let signature = lookup_func st ~loc:e.eloc name in
         let args = List.map (check_expr st sc) args in
@@ -76,29 +98,19 @@ let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
         List.iteri
           (fun i (expected_ty, (actual : Typed_ast.expr)) ->
             expect ~code:Error_code.E_ACTUAL_TYPE_MISMATCH ~loc:actual.eloc
-              ~context:(Printf.sprintf "argument %d of method '%s'" (i + 1) name)
+              ~context:
+                (Printf.sprintf "argument %d of method '%s'" (i + 1) name)
               expected_ty actual.ty)
           (List.combine signature.formals args);
         (Typed_ast.Call (name, args), signature.ret)
-    | Unary (Neg, operand) ->
+    | Unary (op, operand) ->
         let operand = check_expr st sc operand in
-        let ty =
-          match operand.ty with
-          | (TInt | TString) as ty -> ty
-          | actual ->
-              Diag.errorf ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc:e.eloc
-                "operator '~' cannot be applied to %s" (string_of_ty actual)
-        in
-        (Typed_ast.Unary (Neg, operand), ty)
-    | Unary (Not, operand) ->
-        let operand = check_expr st sc operand in
-        expect ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc:e.eloc
-          ~context:"operand of '!'" TBool operand.ty;
-        (Typed_ast.Unary (Not, operand), TBool)
+        let op, ty = resolve_unary ~loc:e.eloc op operand.ty in
+        (Typed_ast.Unary (op, operand), ty)
     | Binary (op, left, right) ->
         let left = check_expr st sc left in
         let right = check_expr st sc right in
-        let ty = infer_binary ~loc:e.eloc op left.ty right.ty in
+        let op, ty = resolve_binary ~loc:e.eloc op left.ty right.ty in
         (Typed_ast.Binary (op, left, right), ty)
     | Cond (condition, yes, no) ->
         let condition = check_expr st sc condition in
@@ -106,7 +118,7 @@ let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
           condition.ty;
         let yes = check_expr st sc yes in
         let no = check_expr st sc no in
-        if yes.ty <> no.ty then
+        if not (compatible ~expected:yes.ty no.ty) then
           Diag.errorf ~code:Error_code.E_CONDITIONAL_TYPE_MISMATCH ~loc:e.eloc
             "conditional branches have different types: %s and %s"
             (string_of_ty yes.ty) (string_of_ty no.ty);
@@ -114,16 +126,17 @@ let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
   in
   { Typed_ast.desc; ty; eloc = e.eloc }
 
-let rec check_stmt (st : Symtab.t) (sc : Symtab.scope)
-    ~(return_ty : Ast.ty) (s : Ast.stmt) : Typed_ast.stmt =
+let rec check_stmt (st : Symtab.t) (sc : Symtab.scope) ~(return_ty : Ast.ty)
+    (s : Ast.stmt) : Typed_ast.stmt =
   let desc =
     match s.desc with
     | Assign (name, value) ->
-        let expected = lookup_var sc ~loc:s.sloc name in
+        let target = lookup_var sc ~loc:s.sloc name in
         let value = check_expr st sc value in
         expect ~code:Error_code.E_ASSIGN_TYPE_MISMATCH ~loc:s.sloc
-          ~context:(Printf.sprintf "assignment to '%s'" name) expected value.ty;
-        Typed_ast.Assign (name, value)
+          ~context:(Printf.sprintf "assignment to '%s'" name)
+          target.vty value.ty;
+        Typed_ast.Assign (target, value)
     | If (condition, yes, no) ->
         let condition = check_expr st sc condition in
         expect ~loc:condition.eloc ~context:"if condition" TBool condition.ty;
@@ -145,25 +158,24 @@ let rec check_stmt (st : Symtab.t) (sc : Symtab.scope)
   in
   { Typed_ast.desc; sloc = s.sloc }
 
+(* Declarations are already in the scope; only the statements remain. *)
 and check_block (st : Symtab.t) (sc : Symtab.scope) ~(return_ty : Ast.ty)
     (block : Ast.block) : Typed_ast.block =
-  let copy_decl (decl : Ast.var_decl) : Typed_ast.var_decl =
-    { vty = decl.vty; names = decl.names; dloc = decl.dloc }
-  in
-  {
-    bdecls = List.map copy_decl block.bdecls;
-    stmts = Nonempty.map (check_stmt st sc ~return_ty) block.stmts;
-  }
+  Nonempty.map (check_stmt st sc ~return_ty) block.stmts
 
 let check_method (st : Symtab.t) (m : Ast.method_decl) : Typed_ast.method_decl =
   let sc = Symtab.scope_of st (Symtab.key_of_method m) in
-  let copy_formal (formal : Ast.formal) : Typed_ast.formal =
-    { fty = formal.fty; fname = formal.fname; floc = formal.floc }
+  let formals, locals =
+    List.partition
+      (fun (_, (b : Symtab.binding)) -> b.kind = Formal)
+      (Symtab.vars sc)
   in
+  let vars = List.map (fun (name, b) -> var_of_binding name b) in
   {
     ret = m.ret;
     mname = m.mname;
-    formals = List.map copy_formal m.formals;
+    formals = vars formals;
+    locals = vars locals;
     body = check_block st sc ~return_ty:m.ret m.body;
     mloc = m.mloc;
   }
