@@ -25,8 +25,8 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   error-code taxonomy.
   - `wellformed`: the well-formedness phase (`Ast -> Ast`).
   - `resolve` / `symtab`: name resolution (`Ast -> Ast * Symtab.t`).
-  Thought is for type checker will bake bindings
-    into `Tast`, which could also live here.
+  - `typecheck`: validates expressions, statements, calls, and return types
+    and constructs a fresh typed tree (`Ast * Symtab.t -> Typed_ast`).
 - `bin/main.ml`: the `liveoakc` CLI; the only place the whole pipeline is
   assembled.
 - `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
@@ -62,5 +62,3 @@ dune fmt              # ocamlformat
 Adding a valid program under `test/examples/lo0/` automatically extends the
 round-trip test; error cases live in `test/examples/lo0-errors/` with goldens
 in `test/errors.t`. We will revisit after parsing LO-2.
-
-
