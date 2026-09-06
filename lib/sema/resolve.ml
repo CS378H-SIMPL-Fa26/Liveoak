@@ -14,26 +14,27 @@ let collect_funcs (methods : Ast.method_decl list) : Symtab.t =
 
 let check_ty (_ : Ast.ty) : unit = ()
 
+(* Slots are numbered across formals and hoisted locals as one frame. *)
 let scope_of_body (m : Ast.method_decl) : Symtab.scope =
-  let sc =
-    List.fold_left
-      (fun (sc, i) (f : Ast.formal) ->
-        check_ty f.fty;
-        ( Symtab.bind sc f.fname { kind = Formal i; ty = f.fty; loc = f.floc },
-          i + 1 ))
-      (Symtab.empty_scope, 0) m.formals
-    |> fst
+  let bind kind (sc, slot) (name, ty, loc) =
+    check_ty ty;
+    (Symtab.bind sc name { Symtab.kind; slot; ty; loc }, slot + 1)
   in
-  List.fold_left
-    (fun (sc, i) (d : Ast.var_decl) ->
-      check_ty d.vty;
-      List.fold_left
-        (fun (sc, i) (name, loc) ->
-          (Symtab.bind sc name { kind = Local i; ty = d.vty; loc }, i + 1))
-        (sc, i) (Nonempty.to_list d.names))
-    (sc, 0)
-    (Wellformed.hoisted_decls m.body)
-  |> fst
+  let formals =
+    List.map (fun (f : Ast.formal) -> (f.fname, f.fty, f.floc)) m.formals
+  in
+  let locals =
+    List.concat_map
+      (fun (d : Ast.var_decl) ->
+        List.map
+          (fun (name, loc) -> (name, d.vty, loc))
+          (Nonempty.to_list d.names))
+      (Wellformed.hoisted_decls m.body)
+  in
+  let acc =
+    List.fold_left (bind Symtab.Formal) (Symtab.empty_scope, 0) formals
+  in
+  fst (List.fold_left (bind Symtab.Local) acc locals)
 
 let resolve_var (sc : Symtab.scope) ~(loc : Loc.t) (name : string) : unit =
   if Option.is_none (Symtab.lookup_var sc name) then

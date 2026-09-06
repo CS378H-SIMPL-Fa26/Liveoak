@@ -1,8 +1,8 @@
 open Liveoak_support
 open Liveoak_frontend
 
-type var_kind = Formal of int | Local of int
-type binding = { kind : var_kind; ty : Ast.ty; loc : Loc.t }
+type var_kind = Formal | Local
+type binding = { kind : var_kind; slot : int; ty : Ast.ty; loc : Loc.t }
 type func_sig = { formals : Ast.ty list; ret : Ast.ty; floc : Loc.t }
 
 module SMap = Map.Make (String)
@@ -47,21 +47,19 @@ let bind (sc : scope) (name : string) (b : binding) : scope = SMap.add name b sc
 let lookup_var (sc : scope) (name : string) : binding option =
   SMap.find_opt name sc
 
-let sexp_of_binding ((name, b) : string * binding) : Sexp.t =
-  let kind, i =
-    match b.kind with Formal i -> ("formal", i) | Local i -> ("local", i)
-  in
-  Sexp.list [ kind; string_of_int i; name; Ast_printer.string_of_ty b.ty ] []
+let vars (sc : scope) : (string * binding) list =
+  List.sort
+    (fun (_, (a : binding)) (_, (b : binding)) -> compare a.slot b.slot)
+    (SMap.bindings sc)
 
-(* Bindings print in slot order, formals before locals. *)
+let sexp_of_binding ((name, b) : string * binding) : Sexp.t =
+  let kind = match b.kind with Formal -> "formal" | Local -> "local" in
+  Sexp.list
+    [ kind; string_of_int b.slot; name; Ast_printer.string_of_ty b.ty ]
+    []
+
 let sexp_of_scope ((key, sc) : body_key * scope) : Sexp.t =
-  let rank (_, (b : binding)) =
-    match b.kind with Formal i -> (0, i) | Local i -> (1, i)
-  in
-  let bs =
-    List.sort (fun a b -> compare (rank a) (rank b)) (SMap.bindings sc)
-  in
-  Sexp.list [ "scope"; key ] (List.map sexp_of_binding bs)
+  Sexp.list [ "scope"; key ] (List.map sexp_of_binding (vars sc))
 
 let sexp_of_func ((name, sg) : string * func_sig) : Sexp.t =
   let formals =
