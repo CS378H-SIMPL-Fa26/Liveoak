@@ -12,6 +12,7 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     `--stop-after`).
   - `diag` / `error_code`: diagnostics carrying the official conformance
     error codes; exceptions inside the libraries, `result` at the boundary.
+  - `sexp`: s-expression builder every IR `dump` renders through.
   - `loc`, `nonempty`.
 - `lib/frontend/`: library `liveoak_frontend`; depends on `support` only.
   Text in, surface `Ast` out.
