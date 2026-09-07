@@ -53,6 +53,9 @@
               ocamlPackages.ppx_variants_conv # derives Token.Variants.to_name
               ocamlPackages.ppx_let # [%map_open.Command] in bin/main.ml
               ocamlPackages.variantslib # runtime support for the above
+              ocamlPackages.ppx_sexp_conv # [@@deriving sexp_of] in design/ast.ml
+              ocamlPackages.sexplib0 # runtime support for the above
+              ocamlPackages.core_kernel # Nonempty_list in design/ast.ml
 
               # standalone tools, version-pinned by the project
               toolPackages.dune_3 # 3.23.1, dune-project needs >= 3.23

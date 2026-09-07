@@ -1,0 +1,10 @@
+(library
+ (name design)
+ (modules ast token lo_error lexer parser)
+ (libraries
+  base
+  core_kernel.nonempty_list
+  sexplib0
+  ppx_compare.runtime-lib)
+ (preprocess
+  (pps ppx_sexp_conv ppx_compare ppx_let)))
