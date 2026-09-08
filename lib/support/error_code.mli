@@ -6,6 +6,7 @@ type t =
   | E_DUPLICATE_METHOD
   | E_LOCAL_SHADOWS_FORMAL
   | E_DUPLICATE_LOCAL (* same local declared twice in one flat body scope *)
+  | E_RETURN_MISSING (* some control path reaches the end of a body *)
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)
   | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
   | E_UNKNOWN_METHOD
@@ -23,3 +24,6 @@ type t =
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
+  | E_NO_MAIN_METHOD
+  | E_MAIN_METHOD_SIGNATURE
+  | E_ENTRY_POINT_OTHER (* entry-point sentinel *)

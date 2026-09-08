@@ -192,6 +192,7 @@ let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
+  |> Pass.apply ctx Entrypoint.pass
 
 let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in

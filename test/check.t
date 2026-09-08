@@ -34,6 +34,12 @@ The check pipeline: parse then well-formedness checks.
       (locals)
       (block
         (return (typed int (int 0))))))
+  === after entrypoint ===
+  (program
+    (method int main (formals)
+      (locals)
+      (block
+        (return (typed int (int 0))))))
 
 Dumps are diagnostics and go to stderr; stdout stays reserved for the
 compilation artifact:
@@ -122,7 +128,7 @@ may not redeclare a formal, even from a nested block.
 
 Formals live in the callee's namespace only: two methods may reuse a name.
 
-  $ printf 'int f(int a) { return a; }\nint g(int a) { return a; }' | liveoakc check -
+  $ printf 'int f(int a) { return a; }\nint g(int a) { return a; }\nint main() { return 0; }' | liveoakc check -
 
 Name resolution binds every use to a formal or local and every call to a
 declared method.
