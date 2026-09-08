@@ -30,6 +30,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     The typed tree carries a type on every expression, a frame slot on every
     variable, monomorphic operators, and per-method hoisted locals; the
     symbol table is consumed here.
+- `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
+  with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
+  while statement execution propagates normal, break, and return control flow.
 - `bin/main.ml`: the `liveoakc` CLI; the only place the whole pipeline is
   assembled.
 - `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
@@ -46,11 +49,17 @@ lex        dump tokens, one LINE<TAB>TOKEN per line
 parse      print the AST as s-expressions
 print      pretty-print back to LO0 source
 roundtrip  parse -> print -> parse; silent iff ASTs match
-check      run the pipeline (parse, well-formedness, name resolution)
+check      run the pipeline (parse, well-formedness, name resolution, typecheck)
+           [--dump-after=PASS ...] [--stop-after=PASS]
+interpret  run the pipeline and execute the checked LO-2 program
            [--dump-after=PASS ...] [--stop-after=PASS]
 ```
 
-Exit codes: `0` ok, `1` compile error (diagnostic on stderr as
+For `interpret`, the program's signed 32-bit result is passed to the host as
+the process exit status (so the operating system may expose only its low eight
+bits). Runtime aborts print their specified message to stderr.
+
+Other exit codes: `0` ok, `1` compile error (diagnostic on stderr as
 `file:line: error[E_CODE]: message`), `2` usage.
 
 ## Developing
