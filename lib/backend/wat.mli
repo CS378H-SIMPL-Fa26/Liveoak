@@ -20,8 +20,14 @@ end
 
 module Stmt : sig
   type t
-
+  val create : Typed_ast.stmt -> t
   val sexp_of_t : t -> Sexp.t
+
+  module Block : sig
+    type nonrec t = t Nonempty.t
+    val create : Typed_ast.block -> t
+    val sexp_of_t : t -> Sexp.t list
+  end
 end
 
 module Method_decl : sig

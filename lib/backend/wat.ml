@@ -118,10 +118,80 @@ module Expr = struct
         runtime_call name (List.map (fun arg -> sexp_of_t (create arg)) args)
 end
 
-module Stmt = struct
+(* [Stmt] and [Block] reference one another and are thus mutually recursive *)
+module rec Stmt : sig
   type t
+  val create : Typed_ast.stmt -> t
+  val sexp_of_t : t -> Sexp.t
 
-  let sexp_of_t (_ : t) = failwith "statement generation is not implemented"
+  module Block : sig
+    type t = Stmt.t Nonempty.t
+    val create : Typed_ast.block -> t
+    val sexp_of_t : t -> Sexp.t list
+  end
+end = struct
+  type t = { desc : Typed_ast.stmt_kind }
+
+  let create ({desc ; sloc = _} : Typed_ast.stmt) =
+    {desc}
+
+  module Block = struct
+    type nonrec t = t Nonempty.t
+    let create  = Nonempty.map Stmt.create
+    let sexp_of_t t = Nonempty.to_list (Nonempty.map Stmt.sexp_of_t t)
+  end
+
+  let sexp_of_t ({desc} : t) =
+    match desc with
+    | Assign ({slot; _}, ast_expr) ->
+        let var_identifier = "$" ^ Int.to_string slot in
+        let expr_sexp = Expr.sexp_of_t (Expr.create ast_expr) in
+        Sexp.List [Sexp.Atom "local.set"; Sexp.Atom var_identifier; expr_sexp]
+    | If (cond, t_block, e_block) ->
+        let t_block_sexp = Block.sexp_of_t (Block.create t_block) in
+        let e_block_sexp = Block.sexp_of_t (Block.create e_block) in
+        Sexp.List [
+          Sexp.Atom "if";
+          Sexp.List [Sexp.Atom "result"; Sexp.Atom "i32"];
+          Expr.sexp_of_t (Expr.create cond);
+          Sexp.List (Sexp.Atom "then" :: t_block_sexp);
+          Sexp.List (Sexp.Atom "else" :: e_block_sexp);
+        ]
+    | While (cond, block) ->
+      let cond_sexp = Expr.sexp_of_t (Expr.create cond) in
+      let block_sexp = Block.sexp_of_t (Block.create block) in
+      Sexp.List [
+        Sexp.Atom "block";
+        Sexp.Atom "$break";
+        Sexp.List [Sexp.Atom "result"; Sexp.Atom "i32"];
+        Sexp.List ([
+          Sexp.Atom "loop";
+          Sexp.Atom "$loop";
+          Sexp.List [
+            (* if condition is false, branch to $break *)
+            Sexp.Atom "if";
+            Sexp.List [Sexp.Atom "i32.eqz"; cond_sexp];
+            Sexp.List [
+              Sexp.Atom "then";
+              Sexp.List [
+                Sexp.Atom "br";
+                Sexp.Atom "$break";
+                Sexp.List [ Sexp.Atom "i32.const"; Sexp.Atom "0" ]; (* default i32 return *)
+              ];
+            ];
+          ]
+        ]
+        @ block_sexp
+        @ [Sexp.List [Sexp.Atom "br"; Sexp.Atom "$loop"]])
+      ]
+    | Break -> Sexp.List [
+          Sexp.Atom "br";
+          Sexp.Atom "$break";
+          Sexp.List [Sexp.Atom "i32.const"; Sexp.Atom "0"] (* Default i32 return *)
+        ]
+    | Return expr ->
+      Sexp.List [Sexp.Atom "return"; Expr.sexp_of_t (Expr.create expr)]
+    | Skip -> Sexp.List [Sexp.Atom "nop"]
 end
 
 module Method_decl = struct
