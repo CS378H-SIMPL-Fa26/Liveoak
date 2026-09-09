@@ -102,18 +102,13 @@ let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
     | New (name, args) -> New (name, List.map erase_locs_expr args)
     | MethodCall (receiver, name, args) ->
         MethodCall
-          (erase_locs_receiver receiver, name, List.map erase_locs_expr args)
+          (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
         Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
   in
   { desc; eloc = Loc.dummy }
-
-and erase_locs_receiver = function
-  | Ast.RVar name -> Ast.RVar name
-  | RThis -> RThis
-  | RExpr expr -> RExpr (erase_locs_expr expr)
 
 let erase_locs_var_decl (d : Ast.var_decl) : Ast.var_decl =
   {
@@ -127,8 +122,7 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
     match s.desc with
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
     | CallStmt (receiver, name, args) ->
-        CallStmt
-          (erase_locs_receiver receiver, name, List.map erase_locs_expr args)
+        CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | ThisCtor args -> ThisCtor (List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)

@@ -146,7 +146,7 @@ let rec expr (lx : Lexer.t) : Ast.expr =
   | Token.IDENT x, loc -> (
       skip lx;
       match Lexer.peek lx with
-      | Token.DOT, _ -> method_call lx ~loc (RVar x)
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc (Var x))
       | Token.LPAREN, _ ->
           skip lx;
           let args = actuals lx in
@@ -156,11 +156,13 @@ let rec expr (lx : Lexer.t) : Ast.expr =
   | Token.KW_THIS, loc -> (
       skip lx;
       match Lexer.peek lx with
-      | Token.DOT, _ -> method_call lx ~loc RThis
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc This)
       | _ -> mk_expr ~loc This)
-  | Token.KW_NULL, loc ->
+  | Token.KW_NULL, loc -> (
       skip lx;
-      mk_expr ~loc Null
+      match Lexer.peek lx with
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc Null)
+      | _ -> mk_expr ~loc Null)
   | Token.KW_NEW, loc ->
       skip lx;
       let name, _ = ident lx in
@@ -172,7 +174,7 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       skip lx;
       let inner = paren_expr lx lparen_loc in
       match Lexer.peek lx with
-      | Token.DOT, _ -> method_call lx ~loc:lparen_loc (RExpr inner)
+      | Token.DOT, _ -> method_call lx inner
       | _ -> inner)
   | t, loc ->
       syntax_error ~loc "expected an expression but found %s" (describe t)
@@ -191,14 +193,17 @@ and actuals (lx : Lexer.t) : Ast.expr list =
       in
       first :: more []
 
-and method_call (lx : Lexer.t) ~(loc : Loc.t) (receiver : Ast.receiver) :
-    Ast.expr =
+and call_tail (lx : Lexer.t) : string * Ast.expr list =
   expect lx Token.DOT;
   let name, _ = ident lx in
   expect lx Token.LPAREN;
   let args = actuals lx in
   expect lx Token.RPAREN;
-  mk_expr ~loc (MethodCall (receiver, name, args))
+  (name, args)
+
+and method_call (lx : Lexer.t) (receiver : Ast.expr) : Ast.expr =
+  let name, args = call_tail lx in
+  mk_expr ~loc:receiver.eloc (MethodCall (receiver, name, args))
 
 and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
   match Lexer.peek lx with
@@ -291,7 +296,7 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
           let e = expr lx in
           expect lx Token.SEMI;
           mk_stmt ~loc (Assign (x, e))
-      | Token.DOT, _ -> call_stmt lx ~loc (RVar x)
+      | Token.DOT, _ -> call_stmt lx (mk_expr ~loc (Var x))
       | tok, found ->
           syntax_error ~loc:found "expected '=' or '.' but found %s"
             (describe tok))
@@ -304,27 +309,20 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
           expect lx Token.RPAREN;
           expect lx Token.SEMI;
           mk_stmt ~loc (ThisCtor args)
-      | Token.DOT, _ -> call_stmt lx ~loc RThis
+      | Token.DOT, _ -> call_stmt lx (mk_expr ~loc This)
       | tok, found ->
           syntax_error ~loc:found "expected '(' or '.' but found %s"
             (describe tok))
-  | Token.LPAREN, loc -> (
-      let call = expr lx in
-      expect lx Token.SEMI;
-      match call.desc with
-      | MethodCall (receiver, name, args) ->
-          mk_stmt ~loc (CallStmt (receiver, name, args))
-      | _ -> syntax_error ~loc "only a method call may be used as a statement")
+  | Token.LPAREN, loc ->
+      (* A parenthesized expression can only start a call statement. *)
+      skip lx;
+      call_stmt lx (paren_expr lx loc)
   | t, loc -> syntax_error ~loc "expected a statement but found %s" (describe t)
 
-and call_stmt (lx : Lexer.t) ~(loc : Loc.t) (receiver : Ast.receiver) : Ast.stmt
-    =
-  let call = method_call lx ~loc receiver in
+and call_stmt (lx : Lexer.t) (receiver : Ast.expr) : Ast.stmt =
+  let name, args = call_tail lx in
   expect lx Token.SEMI;
-  match call.desc with
-  | MethodCall (receiver, name, args) ->
-      mk_stmt ~loc (CallStmt (receiver, name, args))
-  | _ -> assert false
+  mk_stmt ~loc:receiver.eloc (CallStmt (receiver, name, args))
 
 and block (lx : Lexer.t) : Ast.block =
   expect lx Token.LBRACE;
@@ -425,7 +423,7 @@ let rec validate_lo3_expr (e : Ast.expr) : unit =
       syntax_error ~loc:e.eloc "LO-3 method calls require an object receiver"
   | New (_, values) -> args values
   | MethodCall (receiver, _, values) ->
-      validate_lo3_receiver receiver;
+      validate_lo3_expr receiver;
       args values
   | Unary (_, operand) -> validate_lo3_expr operand
   | Binary (_, left, right) ->
@@ -437,15 +435,11 @@ let rec validate_lo3_expr (e : Ast.expr) : unit =
       validate_lo3_expr no
   | Lit _ | Var _ | This | Null -> ()
 
-and validate_lo3_receiver = function
-  | Ast.RExpr expr -> validate_lo3_expr expr
-  | RVar _ | RThis -> ()
-
 let rec validate_lo3_stmt ~(constructor : bool) (s : Ast.stmt) : unit =
   match s.desc with
   | Assign (_, value) | Return value -> validate_lo3_expr value
   | CallStmt (receiver, _, args) ->
-      validate_lo3_receiver receiver;
+      validate_lo3_expr receiver;
       List.iter validate_lo3_expr args
   | ThisCtor args ->
       if not constructor then

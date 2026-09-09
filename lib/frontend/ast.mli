@@ -19,12 +19,10 @@ and expr_kind =
   | This
   | Null
   | New of string * expr list
-  | MethodCall of receiver * string * expr list
+  | MethodCall of expr * string * expr list  (** receiver, method, actuals *)
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
-
-and receiver = RVar of string | RThis | RExpr of expr
 
 type var_decl = {
   vty : ty;
@@ -36,7 +34,7 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 
 and stmt_kind =
   | Assign of string * expr
-  | CallStmt of receiver * string * expr list
+  | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
   | ThisCtor of expr list
   | If of expr * block * block
   | While of expr * block

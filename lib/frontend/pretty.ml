@@ -33,10 +33,11 @@ and pp_args ppf args =
     ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
     pp_expr ppf args
 
-and pp_receiver ppf = function
-  | Ast.RVar name -> Format.pp_print_string ppf name
-  | RThis -> Format.pp_print_string ppf "this"
-  | RExpr expr -> Format.fprintf ppf "(%a)" pp_expr expr
+(* ObjName is a variable, [this], or a parenthesized expression. *)
+and pp_receiver (ppf : Format.formatter) (e : Ast.expr) : unit =
+  match e.desc with
+  | Var _ | This | Null -> pp_expr ppf e
+  | _ -> Format.fprintf ppf "(%a)" pp_expr e
 
 let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
   Format.fprintf ppf "%s %s"
@@ -94,11 +95,14 @@ let pp_class ppf (c : Ast.class_decl) =
   | Some constructors ->
       Format.fprintf ppf " @[<v 2>[";
       List.iter
-        (fun constructor -> Format.fprintf ppf "@ %a" pp_constructor constructor)
+        (fun constructor ->
+          Format.fprintf ppf "@ %a" pp_constructor constructor)
         constructors;
       Format.fprintf ppf "@ ]@]");
   Format.fprintf ppf " @[<v 2>{";
-  List.iter (fun method_ -> Format.fprintf ppf "@ %a" pp_method method_) c.methods;
+  List.iter
+    (fun method_ -> Format.fprintf ppf "@ %a" pp_method method_)
+    c.methods;
   Format.fprintf ppf "@ }@]"
 
 let pp (ppf : Format.formatter) (program : Ast.t) : unit =

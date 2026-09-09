@@ -23,9 +23,9 @@ void calls may be statements.
         (method void print (formals (String name))
           (block
             (invoke-stmt
-              (receiver-var out)
+              (var out)
               print_string
-              (invoke (receiver-this) hello (var name)))))))
+              (invoke (this) hello (var name)))))))
     (class Main
       (fields
         (decl Greeter greeter))
@@ -36,11 +36,8 @@ void calls may be statements.
             (decl Greeter local)
             (assign local (new Greeter))
             (assign greeter (null))
-            (invoke-stmt (receiver-var local) print (string "LiveOak"))
-            (invoke-stmt
-              (receiver-expr (new Greeter (string "Hi, ")))
-              print
-              (string "LO-3"))
+            (invoke-stmt (var local) print (string "LiveOak"))
+            (invoke-stmt (new Greeter (string "Hi, ")) print (string "LO-3"))
             (return (int 0)))))))
 
 Classes may omit the constructor section. Their implicit constructor follows
@@ -103,4 +100,20 @@ Constructor delegation is valid only in constructor bodies.
 
   $ printf 'class Main () { int main() { this(); return 0; } }\n' | liveoakc parse -
   <stdin>:1: error[E_PARSE_PHASE_OTHER]: constructor delegation is only valid in a constructor
+  [1]
+
+The literal null is accepted as a receiver so the type checker can report
+E_NULL_LITERAL_RECEIVER; only a call may follow a parenthesized statement.
+
+  $ printf 'class Main () { int main() { return null.value(); } }\n' | liveoakc parse -
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (return (invoke (null) value)))))))
+  $ printf 'class Main () { int main() { (main); return 0; } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '.' but found ';'
   [1]
