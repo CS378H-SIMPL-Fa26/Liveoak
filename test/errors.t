@@ -158,3 +158,30 @@ is plain bad syntax; a keyword in type position is a reserved-keyword error.
   $ liveoakc parse examples/lo3-errors/test_13.lo
   examples/lo3-errors/test_13.lo:9: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as a type name
   [1]
+
+The remaining LO-3 invalid programs that fail before semantic analysis:
+keywords as identifiers, unparenthesized call chains, a missing ';', a
+call without 'new', a method outside any class, and a bad escape. (test_5,
+null as a receiver, parses and is left to the type checker.)
+
+  $ liveoakc parse examples/lo3-errors/test_1.lo
+  examples/lo3-errors/test_1.lo:8: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'this' cannot be used as an identifier
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_12.lo
+  examples/lo3-errors/test_12.lo:13: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as an identifier
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_2.lo
+  examples/lo3-errors/test_2.lo:8: error[E_PARSE_PHASE_OTHER]: expected ';' but found '.'
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_3.lo
+  examples/lo3-errors/test_3.lo:11: error[E_PARSE_PHASE_OTHER]: expected ';' but found keyword 'return'
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_4.lo
+  examples/lo3-errors/test_4.lo:19: error[E_PARSE_PHASE_OTHER]: expected '(' but found '{'
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_6.lo
+  examples/lo3-errors/test_6.lo:6: error[E_PARSE_PHASE_OTHER]: expected a class declaration but found keyword 'int'
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_19_invalid_unicode_escape.lo
+  examples/lo3-errors/test_19_invalid_unicode_escape.lo:10: error[E_INVALID_UNICODE_ESCAPE]: \u{D800} is not a Unicode scalar value
+  [1]
