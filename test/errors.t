@@ -59,7 +59,7 @@ Syntax errors:
   [1]
 
   $ liveoakc parse examples/lo0-errors/trailing_garbage.lo
-  examples/lo0-errors/trailing_garbage.lo:2: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'extra'
+  examples/lo0-errors/trailing_garbage.lo:3: error[E_PARSE_PHASE_OTHER]: expected an identifier but found end of input
   [1]
 
 Else is mandatory, and if/while arms must be blocks.
@@ -75,10 +75,10 @@ Else is mandatory, and if/while arms must be blocks.
 An identifier cannot start a method declaration: a return type is required.
 
   $ liveoakc parse examples/lo2-errors/test_19.lo
-  examples/lo2-errors/test_19.lo:3: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'main'
+  examples/lo2-errors/test_19.lo:3: error[E_PARSE_PHASE_OTHER]: expected an identifier but found '('
   [1]
   $ liveoakc parse examples/lo2-errors/test_26.lo
-  examples/lo2-errors/test_26.lo:3: error[E_PARSE_PHASE_OTHER]: expected a method declaration but found identifier 'main'
+  examples/lo2-errors/test_26.lo:3: error[E_PARSE_PHASE_OTHER]: expected an identifier but found '('
   [1]
 
 A method name must be an identifier, not a number.
@@ -93,7 +93,7 @@ Formals must each carry a type, and the formal list has no parens of its own.
   examples/lo2-errors/test_17.lo:3: error[E_PARSE_PHASE_OTHER]: expected a type but found '('
   [1]
   $ liveoakc parse examples/lo2-errors/test_29.lo
-  examples/lo2-errors/test_29.lo:9: error[E_PARSE_PHASE_OTHER]: expected a type but found identifier 'b'
+  examples/lo2-errors/test_29.lo:9: error[E_PARSE_PHASE_OTHER]: expected an identifier but found ','
   [1]
 
 A method body must contain at least one statement.
@@ -141,7 +141,7 @@ Malformed expressions.
 LO-2 has a call expression but no call statement.
 
   $ liveoakc parse examples/lo2-errors/call_as_statement.lo
-  examples/lo2-errors/call_as_statement.lo:8: error[E_PARSE_PHASE_OTHER]: expected '=' but found '('
+  examples/lo2-errors/call_as_statement.lo:8: error[E_PARSE_PHASE_OTHER]: expected '=' or '.' but found '('
   [1]
 
 Usage errors exit 2:

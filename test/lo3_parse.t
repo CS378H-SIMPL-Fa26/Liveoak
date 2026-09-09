@@ -78,16 +78,26 @@ Calls may be chained only by parenthesizing the intermediate call.
   <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected ';' but found '.'
   [1]
 
-The void type is restricted to method return types, so fields and formals
-cannot be void.
+The grammar's Type includes void, so void fields and formals parse; the
+well-formedness phase rejects them (E_FIELD_TYPED_VOID, E_FORMAL_TYPED_VOID).
 
   $ printf 'class Bad ( void field; ) {}\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected ')' but found keyword 'void'
-  [1]
+  (program
+    (class Bad
+      (fields
+        (decl void field))
+      (constructors)
+      (methods)))
 
   $ printf 'class Bad () { void use(void value) { ; } }\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected a type but found keyword 'void'
-  [1]
+  (program
+    (class Bad
+      (fields)
+      (constructors)
+      (methods
+        (method void use (formals (void value))
+          (block
+            (skip))))))
 
 Constructor delegation is valid only in constructor bodies.
 
