@@ -47,16 +47,30 @@ The parenthesized receiver form permits explicitly parenthesized call chains.
   $ liveoakc roundtrip examples/lo3/implicit_constructor.lo
   $ printf 'class Empty () {}\n' | liveoakc roundtrip -
 
-Explicit constructor brackets cannot be empty.
+A class is ( fields ) [ constructors ]? { methods }. A missing, misordered,
+or empty section is E_MALFORMED_CLASS_DECL; a constructor not named after
+its class is E_MALFORMED_CONSTRUCTOR.
 
   $ printf 'class Empty () [] {}\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: an explicit constructor section cannot be empty
+  <stdin>:1: error[E_MALFORMED_CLASS_DECL]: the constructor section of class 'Empty' must declare at least one constructor
+  [1]
+  $ printf 'class A { int main() { return 0; } }\n' | liveoakc parse -
+  <stdin>:1: error[E_MALFORMED_CLASS_DECL]: class 'A' must open its field section with '(' but found '{'
+  [1]
+  $ printf 'class A () [ A() { ; } ]\n' | liveoakc parse -
+  <stdin>:2: error[E_MALFORMED_CLASS_DECL]: class 'A' must open its method section with '{' but found end of input
+  [1]
+  $ printf 'class A () { } [ A() { ; } ]\n' | liveoakc parse -
+  <stdin>:1: error[E_MALFORMED_CLASS_DECL]: unexpected '[': class sections must appear in the order ( fields ) [ constructors ] { methods }
+  [1]
+  $ printf 'class A () [ B() { ; } ] {}\n' | liveoakc parse -
+  <stdin>:1: error[E_MALFORMED_CONSTRUCTOR]: constructor 'B' must be named after its class 'A'
   [1]
 
 LO-4 syntax remains rejected by the LO-3 parser.
 
   $ printf 'class Child extends Parent () {}\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '(' but found keyword 'extends'
+  <stdin>:1: error[E_MALFORMED_CLASS_DECL]: class 'Child' must open its field section with '(' but found keyword 'extends'
   [1]
 
   $ printf 'class Main () { int main() { return super; } }\n' | liveoakc parse -

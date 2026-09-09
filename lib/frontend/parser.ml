@@ -374,8 +374,12 @@ let method_decl (lx : Lexer.t) : Ast.method_decl =
   let body = block lx in
   { Ast.ret; mname; formals; body; mloc = loc }
 
-let constructor_decl (lx : Lexer.t) : Ast.constructor_decl =
+let constructor_decl (lx : Lexer.t) ~(class_name : string) :
+    Ast.constructor_decl =
   let ctor_name, ctor_loc = ident lx in
+  if ctor_name <> class_name then
+    Diag.errorf ~code:Error_code.E_MALFORMED_CONSTRUCTOR ~loc:ctor_loc
+      "constructor '%s' must be named after its class '%s'" ctor_name class_name;
   expect lx Token.LPAREN;
   let ctor_formals = formals lx in
   expect lx Token.RPAREN;
@@ -403,10 +407,23 @@ let constructor_decl (lx : Lexer.t) : Ast.constructor_decl =
     ctor_loc;
   }
 
+let malformed_class :
+    loc:Loc.t -> ('a, Format.formatter, unit, 'b) format4 -> 'a =
+ fun ~loc fmt -> Diag.errorf ~code:Error_code.E_MALFORMED_CLASS_DECL ~loc fmt
+
+let expect_section (lx : Lexer.t) ~(class_name : string) (open_ : Token.t)
+    ~(section : string) : unit =
+  match Lexer.peek lx with
+  | tok, _ when tok = open_ -> skip lx
+  | tok, loc ->
+      malformed_class ~loc
+        "class '%s' must open its %s section with %s but found %s" class_name
+        section (describe open_) (describe tok)
+
 let class_decl (lx : Lexer.t) : Ast.class_decl =
   let _, class_loc = Lexer.next lx in
   let class_name, _ = ident lx in
-  expect lx Token.LPAREN;
+  expect_section lx ~class_name Token.LPAREN ~section:"field";
   let fields = var_decls lx in
   expect lx Token.RPAREN;
   let constructors =
@@ -415,20 +432,23 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
         skip lx;
         (match Lexer.peek lx with
         | Token.RBRACKET, loc ->
-            syntax_error ~loc "an explicit constructor section cannot be empty"
+            malformed_class ~loc
+              "the constructor section of class '%s' must declare at least one \
+               constructor"
+              class_name
         | _ -> ());
-        let first = constructor_decl lx in
+        let first = constructor_decl lx ~class_name in
         let rec more acc =
           match Lexer.peek lx with
           | Token.RBRACKET, _ -> List.rev acc
-          | _ -> more (constructor_decl lx :: acc)
+          | _ -> more (constructor_decl lx ~class_name :: acc)
         in
         let rest = more [] in
         expect lx Token.RBRACKET;
         Some Nonempty.(first :: rest)
     | _ -> None
   in
-  expect lx Token.LBRACE;
+  expect_section lx ~class_name Token.LBRACE ~section:"method";
   let rec methods acc =
     match Lexer.peek lx with
     | Token.RBRACE, _ -> List.rev acc
@@ -482,6 +502,11 @@ let parse_classes (lx : Lexer.t) : Ast.t =
     match Lexer.peek lx with
     | Token.EOF, _ -> List.rev acc
     | Token.KW_CLASS, _ -> loop (class_decl lx :: acc)
+    | ((Token.LPAREN | LBRACKET | LBRACE) as tok), loc ->
+        malformed_class ~loc
+          "unexpected %s: class sections must appear in the order ( fields ) [ \
+           constructors ] { methods }"
+          (describe tok)
     | tok, loc ->
         syntax_error ~loc "expected a class declaration but found %s"
           (describe tok)

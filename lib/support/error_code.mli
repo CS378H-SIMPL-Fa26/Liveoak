@@ -2,6 +2,8 @@ type t =
   | E_PARSE_PHASE_OTHER (* parse-phase sentinel: any lex/parse failure below *)
   | E_INVALID_UNICODE_ESCAPE (* \u{...} not a Unicode scalar value *)
   | E_RESERVED_KEYWORD_AS_IDENTIFIER
+  | E_MALFORMED_CLASS_DECL (* class sections missing, misordered, or empty [] *)
+  | E_MALFORMED_CONSTRUCTOR (* constructor not named after its class *)
   | E_DELEGATION_NOT_FIRST_STATEMENT (* this(...) not the constructor prefix *)
   | E_BREAK_OUTSIDE_LOOP
   | E_DUPLICATE_METHOD
