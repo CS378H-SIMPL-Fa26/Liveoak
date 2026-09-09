@@ -148,3 +148,13 @@ Usage errors exit 1:
 
   $ liveoakc frobnicate 2>/dev/null
   [1]
+
+LO-3 conformance corpus, parse-phase failures. A formal-style field list
+is plain bad syntax; a keyword in type position is a reserved-keyword error.
+
+  $ liveoakc parse examples/lo3-errors/test_0.lo
+  examples/lo3-errors/test_0.lo:14: error[E_PARSE_PHASE_OTHER]: expected an identifier but found keyword 'int'
+  [1]
+  $ liveoakc parse examples/lo3-errors/test_13.lo
+  examples/lo3-errors/test_13.lo:9: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as a type name
+  [1]
