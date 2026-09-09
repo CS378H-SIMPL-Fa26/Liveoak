@@ -1,12 +1,12 @@
 AST s-expression dumps over the valid corpus.
 
-  $ liveoakc parse examples/lo0/minimal.lo
+  $ liveoakc parse -lo2 examples/lo0/minimal.lo
   (program
     (method int main (formals)
       (block
         (return (int 0)))))
 
-  $ liveoakc parse examples/lo0/decls.lo
+  $ liveoakc parse -lo2 examples/lo0/decls.lo
   (program
     (method int main (formals)
       (block
@@ -18,7 +18,7 @@ AST s-expression dumps over the valid corpus.
         (assign name (string "liveoak"))
         (return (int 0)))))
 
-  $ liveoakc parse examples/lo0/ternary.lo
+  $ liveoakc parse -lo2 examples/lo0/ternary.lo
   (program
     (method int main (formals)
       (block
@@ -33,7 +33,7 @@ AST s-expression dumps over the valid corpus.
 
 LO-1 structured control flow: if/else, while, break, nested block decls.
 
-  $ liveoakc parse examples/lo1/control_flow.lo
+  $ liveoakc parse -lo2 examples/lo1/control_flow.lo
   (program
     (method int main (formals)
       (block
@@ -66,7 +66,7 @@ LO-1 structured control flow: if/else, while, break, nested block decls.
             (assign total (binary + (var total) (int 1)))))
         (return (int 0)))))
 
-  $ liveoakc parse examples/lo1/nested_loops.lo
+  $ liveoakc parse -lo2 examples/lo1/nested_loops.lo
   (program
     (method int main (formals)
       (block
@@ -95,7 +95,7 @@ LO-1 structured control flow: if/else, while, break, nested block decls.
 
 Grouping parens produce no AST node: `((((x))))` is just a var.
 
-  $ liveoakc parse examples/lo0/grouping.lo
+  $ liveoakc parse -lo2 examples/lo0/grouping.lo
   (program
     (method int main (formals)
       (block
@@ -104,7 +104,7 @@ Grouping parens produce no AST node: `((((x))))` is just a var.
         (assign x (binary + (var x) (var x)))
         (return (int 0)))))
 
-  $ liveoakc parse examples/lo0/kitchen_sink.lo
+  $ liveoakc parse -lo2 examples/lo0/kitchen_sink.lo
   (program
     (method int main (formals)
       (block
@@ -138,7 +138,7 @@ Grouping parens produce no AST node: `((((x))))` is just a var.
 LO-2 methods: a program is method declarations; calls are expressions and
 return carries a value. From the conformance corpus.
 
-  $ liveoakc parse examples/lo2/test_30.lo
+  $ liveoakc parse -lo2 examples/lo2/test_30.lo
   (program
     (method int main (formals)
       (block
@@ -155,7 +155,7 @@ return carries a value. From the conformance corpus.
               (binary * (var a) (call fact (binary - (var a) (int 1)))))))
         (return (var b)))))
 
-  $ liveoakc parse examples/lo2/test_35.lo
+  $ liveoakc parse -lo2 examples/lo2/test_35.lo
   (program
     (method int foo (formals)
       (block
@@ -170,5 +170,5 @@ return carries a value. From the conformance corpus.
 The grammar admits a program with no methods; requiring an `int main()`
 is the entry-point phase's job.
 
-  $ printf '' | liveoakc parse -
+  $ printf '' | liveoakc parse -lo2 -
   (program)

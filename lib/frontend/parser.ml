@@ -473,31 +473,30 @@ let validate_lo3_class (class_ : Ast.class_decl) : unit =
     (fun (m : Ast.method_decl) -> validate_lo3_block ~constructor:false m.body)
     class_.methods
 
-let parse (lx : Lexer.t) : Ast.t =
-  match Lexer.peek lx with
-  | Token.KW_CLASS, _ ->
-      let rec loop acc =
-        match Lexer.peek lx with
-        | Token.EOF, _ -> List.rev acc
-        | Token.KW_CLASS, _ -> loop (class_decl lx :: acc)
-        | tok, loc ->
-            syntax_error ~loc "expected a class declaration but found %s"
-              (describe tok)
-      in
-      let classes = loop [] in
-      List.iter validate_lo3_class classes;
-      expect lx Token.EOF;
-      ClassProgram classes
-  | _ ->
-      let rec loop acc =
-        match Lexer.peek lx with
-        | Token.EOF, _ -> List.rev acc
-        | _ -> loop (method_decl lx :: acc)
-      in
-      let methods = loop [] in
-      expect lx Token.EOF;
-      Program methods
+let parse_classes (lx : Lexer.t) : Ast.t =
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.EOF, _ -> List.rev acc
+    | Token.KW_CLASS, _ -> loop (class_decl lx :: acc)
+    | tok, loc ->
+        syntax_error ~loc "expected a class declaration but found %s"
+          (describe tok)
+  in
+  let classes = loop [] in
+  List.iter validate_lo3_class classes;
+  expect lx Token.EOF;
+  ClassProgram classes
 
-let pass : (Lexer.t, Ast.t) Pass.t =
+let parse_methods (lx : Lexer.t) : Ast.t =
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.EOF, _ -> List.rev acc
+    | _ -> loop (method_decl lx :: acc)
+  in
+  let methods = loop [] in
+  expect lx Token.EOF;
+  Program methods
+
+let pass (entry : Lexer.t -> Ast.t) : (Lexer.t, Ast.t) Pass.t =
   Pass.make ~name:"parse" ~sentinel:Error_code.E_PARSE_PHASE_OTHER
-    ~pp:Ast_printer.dump parse
+    ~pp:Ast_printer.dump entry

@@ -1,6 +1,6 @@
 Pretty-printing re-emits valid LO0 source with canonical parentheses.
 
-  $ liveoakc print examples/lo0/decls.lo
+  $ liveoakc print -lo2 examples/lo0/decls.lo
   int main() {
       int a, b, c;
       bool flag;
@@ -11,7 +11,7 @@ Pretty-printing re-emits valid LO0 source with canonical parentheses.
       return 0;
   }
 
-  $ liveoakc print examples/lo0/grouping.lo
+  $ liveoakc print -lo2 examples/lo0/grouping.lo
   int main() {
       int x;
       x = x;
@@ -19,7 +19,7 @@ Pretty-printing re-emits valid LO0 source with canonical parentheses.
       return 0;
   }
 
-  $ liveoakc print examples/lo0/strings.lo
+  $ liveoakc print -lo2 examples/lo0/strings.lo
   int main() {
       String s;
       s = "";
@@ -36,7 +36,7 @@ Pretty-printing re-emits valid LO0 source with canonical parentheses.
 
 LO-1 control flow prints with braces on the statement's indent level.
 
-  $ liveoakc print examples/lo1/control_flow.lo
+  $ liveoakc print -lo2 examples/lo1/control_flow.lo
   int main() {
       int i, n;
       bool done;
@@ -67,18 +67,18 @@ LO-1 control flow prints with braces on the statement's indent level.
 
 Printing is idempotent: print . parse . print = print.
 
-  $ liveoakc print examples/lo0/kitchen_sink.lo > once
-  $ liveoakc print - < once > twice
+  $ liveoakc print -lo2 examples/lo0/kitchen_sink.lo > once
+  $ liveoakc print -lo2 - < once > twice
   $ diff once twice
 
-  $ liveoakc print examples/lo1/control_flow.lo > once
-  $ liveoakc print - < once > twice
+  $ liveoakc print -lo2 examples/lo1/control_flow.lo > once
+  $ liveoakc print -lo2 - < once > twice
   $ diff once twice
 
 LO-2 methods print with a blank line between declarations; formals and
 actuals are comma-separated.
 
-  $ liveoakc print examples/lo2/test_30.lo
+  $ liveoakc print -lo2 examples/lo2/test_30.lo
   int main() {
       return fact(5);
   }
@@ -93,6 +93,6 @@ actuals are comma-separated.
       return b;
   }
 
-  $ liveoakc print examples/lo2/test_30.lo > once
-  $ liveoakc print - < once > twice
+  $ liveoakc print -lo2 examples/lo2/test_30.lo > once
+  $ liveoakc print -lo2 - < once > twice
   $ diff once twice
