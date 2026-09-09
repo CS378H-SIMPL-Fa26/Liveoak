@@ -6,14 +6,7 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | Lit (LBool b) -> Format.fprintf ppf "%b" b
   | Lit (LString s) -> Format.pp_print_string ppf (String_lit.to_source s)
   | Var x -> Format.pp_print_string ppf x
-  | Call (f, args) ->
-      Format.fprintf ppf "%s(" f;
-      List.iteri
-        (fun i a ->
-          if i > 0 then Format.pp_print_string ppf ", ";
-          pp_expr ppf a)
-        args;
-      Format.pp_print_string ppf ")"
+  | Call (f, args) -> Format.fprintf ppf "%s(%a)" f pp_args args
   | This -> Format.pp_print_string ppf "this"
   | Null -> Format.pp_print_string ppf "null"
   | New (name, args) -> Format.fprintf ppf "new %s(%a)" name pp_args args
@@ -94,24 +87,33 @@ let pp_constructor ppf (c : Ast.constructor_decl) =
   pp_items ppf c.ctor_decls c.ctor_stmts;
   Format.fprintf ppf "@]@,}"
 
-let pp_class ppf (c : Ast.class_decl) =
-  Format.fprintf ppf "@[<v 2>class %s (" c.class_name;
-  List.iter (fun field -> Format.fprintf ppf "@ %a" pp_var_decl field) c.fields;
-  Format.fprintf ppf "@])";
-  (match c.constructors with
-  | None -> ()
-  | Some constructors ->
-      Format.fprintf ppf " @[<v 2>[";
-      Nonempty.iter
-        (fun constructor ->
-          Format.fprintf ppf "@ %a" pp_constructor constructor)
-        constructors;
-      Format.fprintf ppf "@ ]@]");
-  Format.fprintf ppf " @[<v 2>{";
-  List.iter
-    (fun method_ -> Format.fprintf ppf "@ %a" pp_method method_)
-    c.methods;
-  Format.fprintf ppf "@ }@]"
+let pp_class (ppf : Format.formatter) (c : Ast.class_decl) : unit =
+  (* Every section opener begins a line and its own box, so members indent
+     relative to the line rather than to the column the opener landed on. *)
+  let section :
+      'a. string -> (Format.formatter -> 'a -> unit) -> 'a list -> unit =
+   fun header pp_item items ->
+    Format.fprintf ppf "@[<v 4>%s" header;
+    List.iter (fun item -> Format.fprintf ppf "@,%a" pp_item item) items;
+    Format.fprintf ppf "@]@,"
+  in
+  let after_fields =
+    match c.fields with
+    | [] -> Printf.sprintf "class %s ()" c.class_name
+    | fields ->
+        section (Printf.sprintf "class %s (" c.class_name) pp_var_decl fields;
+        ")"
+  in
+  let after_constructors =
+    match c.constructors with
+    | None -> after_fields
+    | Some constructors ->
+        section (after_fields ^ " [") pp_constructor
+          (Nonempty.to_list constructors);
+        "]"
+  in
+  section (after_constructors ^ " {") pp_method c.methods;
+  Format.pp_print_string ppf "}"
 
 let pp (ppf : Format.formatter) (program : Ast.t) : unit =
   Format.fprintf ppf "@[<v>";

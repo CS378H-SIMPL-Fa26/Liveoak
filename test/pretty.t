@@ -96,3 +96,45 @@ actuals are comma-separated.
   $ liveoakc print -lo2 examples/lo2/test_30.lo > once
   $ liveoakc print -lo2 - < once > twice
   $ diff once twice
+
+LO-3 classes print one section opener per line, members indented beneath
+it; a class without fields keeps its empty parentheses on the header line.
+
+  $ liveoakc print examples/lo3/classes.lo
+  class Greeter (
+      String prefix;
+  ) [
+      Greeter() {
+          this("Hello, ");
+      }
+      Greeter(String value) {
+          prefix = value;
+      }
+  ] {
+      String hello(String name) {
+          return (prefix + name);
+      }
+      void print(String name) {
+          out.print_string(this.hello(name));
+      }
+  }
+  
+  class Main (
+      Greeter greeter;
+  ) {
+      int main() {
+          Greeter local;
+          local = new Greeter();
+          greeter = null;
+          local.print("LiveOak");
+          (new Greeter("Hi, ")).print("LO-3");
+          return 0;
+      }
+  }
+  $ liveoakc print examples/lo3/classes.lo > once
+  $ liveoakc print - < once > twice
+  $ diff once twice
+
+  $ printf 'class Empty () {}\n' | liveoakc print -
+  class Empty () {
+  }
