@@ -89,15 +89,18 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
   Sexp.List (V, [ header; sexp_of_block m.body ])
 
 let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
-  Sexp.list ~box:V [ "constructor"; c.cname ]
+  Sexp.list ~box:V
+    [ "constructor"; c.ctor_name ]
     [
-      Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.formals);
-      sexp_of_block c.body;
+      Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.ctor_formals);
+      sexp_of_block c.ctor_body;
     ]
 
 let sexp_of_class (c : Ast.class_decl) : Sexp.t =
-  let constructors = Option.value ~default:[] c.constructors in
-  Sexp.list ~box:V [ "class"; c.cname ]
+  let constructors =
+    Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
+  in
+  Sexp.list ~box:V [ "class"; c.class_name ]
     [
       Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
       Sexp.list ~box:V [ "constructors" ]

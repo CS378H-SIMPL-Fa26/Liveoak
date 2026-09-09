@@ -151,19 +151,22 @@ let erase_locs_method (m : Ast.method_decl) : Ast.method_decl =
 let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
   {
     c with
-    formals =
-      List.map (fun (f : Ast.formal) -> { f with floc = Loc.dummy }) c.formals;
-    body = erase_locs_block c.body;
-    cloc = Loc.dummy;
+    ctor_formals =
+      List.map
+        (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
+        c.ctor_formals;
+    ctor_body = erase_locs_block c.ctor_body;
+    ctor_loc = Loc.dummy;
   }
 
 let erase_locs_class (c : Ast.class_decl) : Ast.class_decl =
   {
     c with
     fields = List.map erase_locs_var_decl c.fields;
-    constructors = Option.map (List.map erase_locs_constructor) c.constructors;
+    constructors =
+      Option.map (Nonempty.map erase_locs_constructor) c.constructors;
     methods = List.map erase_locs_method c.methods;
-    cloc = Loc.dummy;
+    class_loc = Loc.dummy;
   }
 
 let erase_locs (program : Ast.t) : Ast.t =

@@ -82,19 +82,19 @@ let pp_constructor ppf (c : Ast.constructor_decl) =
   let formal (f : Ast.formal) =
     Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
   in
-  Format.fprintf ppf "@[<v 4>%s(%s) {%a@]@,}" c.cname
-    (String.concat ", " (List.map formal c.formals))
-    pp_block_items c.body
+  Format.fprintf ppf "@[<v 4>%s(%s) {%a@]@,}" c.ctor_name
+    (String.concat ", " (List.map formal c.ctor_formals))
+    pp_block_items c.ctor_body
 
 let pp_class ppf (c : Ast.class_decl) =
-  Format.fprintf ppf "@[<v 2>class %s (" c.cname;
+  Format.fprintf ppf "@[<v 2>class %s (" c.class_name;
   List.iter (fun field -> Format.fprintf ppf "@ %a" pp_var_decl field) c.fields;
   Format.fprintf ppf "@])";
   (match c.constructors with
   | None -> ()
   | Some constructors ->
       Format.fprintf ppf " @[<v 2>[";
-      List.iter
+      Nonempty.iter
         (fun constructor ->
           Format.fprintf ppf "@ %a" pp_constructor constructor)
         constructors;

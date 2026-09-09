@@ -55,19 +55,19 @@ type method_decl = {
 }
 
 type constructor_decl = {
-  cname : string;
-  formals : formal list;
-  body : block;
-  cloc : Loc.t;
+  ctor_name : string;
+  ctor_formals : formal list;
+  ctor_body : block;
+  ctor_loc : Loc.t;
 }
 
 type class_decl = {
-  cname : string;
+  class_name : string;
   fields : var_decl list;
-  constructors : constructor_decl list option;
+  constructors : constructor_decl Nonempty.t option;
       (** [None] means the implicit field-derived constructor. *)
   methods : method_decl list;
-  cloc : Loc.t;
+  class_loc : Loc.t;
 }
 
 type t = Program of method_decl list | ClassProgram of class_decl list

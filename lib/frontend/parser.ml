@@ -375,16 +375,16 @@ let method_decl (lx : Lexer.t) : Ast.method_decl =
   { Ast.ret; mname; formals; body; mloc = loc }
 
 let constructor_decl (lx : Lexer.t) : Ast.constructor_decl =
-  let cname, cloc = ident lx in
+  let ctor_name, ctor_loc = ident lx in
   expect lx Token.LPAREN;
-  let formals = formals lx in
+  let ctor_formals = formals lx in
   expect lx Token.RPAREN;
-  let body = block lx in
-  { Ast.cname; formals; body; cloc }
+  let ctor_body = block lx in
+  { Ast.ctor_name; ctor_formals; ctor_body; ctor_loc }
 
 let class_decl (lx : Lexer.t) : Ast.class_decl =
-  let _, cloc = Lexer.next lx in
-  let cname, _ = ident lx in
+  let _, class_loc = Lexer.next lx in
+  let class_name, _ = ident lx in
   expect lx Token.LPAREN;
   let fields = var_decls lx in
   expect lx Token.RPAREN;
@@ -396,14 +396,15 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
         | Token.RBRACKET, loc ->
             syntax_error ~loc "an explicit constructor section cannot be empty"
         | _ -> ());
-        let rec loop acc =
+        let first = constructor_decl lx in
+        let rec more acc =
           match Lexer.peek lx with
           | Token.RBRACKET, _ -> List.rev acc
-          | _ -> loop (constructor_decl lx :: acc)
+          | _ -> more (constructor_decl lx :: acc)
         in
-        let result = loop [] in
+        let rest = more [] in
         expect lx Token.RBRACKET;
-        Some result
+        Some Nonempty.(first :: rest)
     | _ -> None
   in
   expect lx Token.LBRACE;
@@ -414,7 +415,7 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
   in
   let methods = methods [] in
   expect lx Token.RBRACE;
-  { Ast.cname; fields; constructors; methods; cloc }
+  { Ast.class_name; fields; constructors; methods; class_loc }
 
 let rec validate_lo3_expr (e : Ast.expr) : unit =
   let args values = List.iter validate_lo3_expr values in
@@ -460,8 +461,8 @@ and validate_lo3_block ~(constructor : bool) (block : Ast.block) : unit =
 
 let validate_lo3_class (class_ : Ast.class_decl) : unit =
   Option.iter
-    (List.iter (fun (c : Ast.constructor_decl) ->
-         validate_lo3_block ~constructor:true c.body))
+    (Nonempty.iter (fun (c : Ast.constructor_decl) ->
+         validate_lo3_block ~constructor:true c.ctor_body))
     class_.constructors;
   List.iter
     (fun (m : Ast.method_decl) -> validate_lo3_block ~constructor:false m.body)
