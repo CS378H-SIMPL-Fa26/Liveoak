@@ -50,6 +50,9 @@ let rec resolve_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) : unit =
         Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc:e.eloc
           "method '%s' is not declared" f;
       List.iter (resolve_expr st sc) args
+  | This | Null | New _ | MethodCall _ ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+        "LO-3 name resolution is not implemented"
   | Unary (_, e) -> resolve_expr st sc e
   | Binary (_, l, r) ->
       resolve_expr st sc l;
@@ -72,13 +75,23 @@ let rec resolve_stmt (st : Symtab.t) (sc : Symtab.scope) (s : Ast.stmt) : unit =
       resolve_expr st sc c;
       resolve_block st sc body
   | Return e -> resolve_expr st sc e
+  | CallStmt _ | ThisCtor _ ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:s.sloc
+        "LO-3 name resolution is not implemented"
   | Break | Skip -> ()
 
 (* Declarations were hoisted into [sc] already; only the statements remain. *)
 and resolve_block (st : Symtab.t) (sc : Symtab.scope) (b : Ast.block) : unit =
   Nonempty.iter (resolve_stmt st sc) b.stmts
 
-let run (Ast.Program methods as program : Ast.t) : Ast.t * Symtab.t =
+let run (program : Ast.t) : Ast.t * Symtab.t =
+  let methods =
+    match program with
+    | Ast.Program methods -> methods
+    | ClassProgram _ ->
+        Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER
+          "LO-3 name resolution is not implemented"
+  in
   let st = collect_funcs methods in
   let st =
     List.fold_left

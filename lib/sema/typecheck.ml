@@ -84,6 +84,9 @@ let rec check_expr (st : Symtab.t) (sc : Symtab.scope) (e : Ast.expr) :
     | Var name ->
         let v = lookup_var sc ~loc:e.eloc name in
         (Typed_ast.Var v, v.vty)
+    | This | Null | New _ | MethodCall _ ->
+        Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc:e.eloc
+          "LO-3 type checking is not implemented"
     | Call (name, args) ->
         let signature = lookup_func st ~loc:e.eloc name in
         let args = List.map (check_expr st sc) args in
@@ -153,6 +156,9 @@ let rec check_stmt (st : Symtab.t) (sc : Symtab.scope) ~(return_ty : Ast.ty)
         expect ~code:Error_code.E_RETURN_TYPE_MISMATCH ~loc:s.sloc
           ~context:"return expression" return_ty value.ty;
         Typed_ast.Return value
+    | CallStmt _ | ThisCtor _ ->
+        Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc:s.sloc
+          "LO-3 type checking is not implemented"
     | Break -> Typed_ast.Break
     | Skip -> Typed_ast.Skip
   in
@@ -180,8 +186,12 @@ let check_method (st : Symtab.t) (m : Ast.method_decl) : Typed_ast.method_decl =
     mloc = m.mloc;
   }
 
-let run ((Ast.Program methods, st) : Ast.t * Symtab.t) : Typed_ast.t =
-  Typed_ast.Program (List.map (check_method st) methods)
+let run ((program, st) : Ast.t * Symtab.t) : Typed_ast.t =
+  match program with
+  | Ast.Program methods -> Typed_ast.Program (List.map (check_method st) methods)
+  | ClassProgram _ ->
+      Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER
+        "LO-3 type checking is not implemented"
 
 let pass : (Ast.t * Symtab.t, Typed_ast.t) Pass.t =
   Pass.make ~name:"typecheck" ~sentinel:Error_code.E_TYPE_CHECK_OTHER

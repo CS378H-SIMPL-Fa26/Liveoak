@@ -186,8 +186,11 @@ let scan (lx : t) : Token.t * Loc.t =
           match c with
           | '{' -> simple LBRACE
           | '}' -> simple RBRACE
+          | '[' -> simple LBRACKET
+          | ']' -> simple RBRACKET
           | '(' -> simple LPAREN
           | ')' -> simple RPAREN
+          | '.' -> simple DOT
           | ';' -> simple SEMI
           | ',' -> simple COMMA
           | '?' -> simple QUESTION

@@ -12,7 +12,7 @@ let rec hoisted_decls (b : Ast.block) : Ast.var_decl list =
         match s.desc with
         | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
         | While (_, body) -> hoisted_decls body
-        | Assign _ | Break | Return _ | Skip -> [])
+        | Assign _ | CallStmt _ | ThisCtor _ | Break | Return _ | Skip -> [])
       (Nonempty.to_list b.stmts)
 
 (* No name may be declared twice in the same scope. Formals share the body's
@@ -57,7 +57,7 @@ let rec check_breaks ~(in_loop : bool) (b : Ast.block) : unit =
           check_breaks ~in_loop then_;
           check_breaks ~in_loop else_
       | While (_, body) -> check_breaks ~in_loop:true body
-      | Assign _ | Return _ | Skip -> ())
+      | Assign _ | CallStmt _ | ThisCtor _ | Return _ | Skip -> ())
     b.stmts
 
 let rec returns (b : Ast.block) : bool =
@@ -66,7 +66,7 @@ let rec returns (b : Ast.block) : bool =
       match s.desc with
       | Return _ -> true
       | If (_, then_, else_) -> returns then_ && returns else_
-      | While _ | Assign _ | Break | Skip -> false)
+      | While _ | Assign _ | CallStmt _ | ThisCtor _ | Break | Skip -> false)
     (Nonempty.to_list b.stmts)
 
 let check_returns (m : Ast.method_decl) : unit =
@@ -85,15 +85,18 @@ let check_method_names (methods : Ast.method_decl list) : unit =
       | None -> Hashtbl.add seen m.mname m.mloc)
     methods
 
-let run (Ast.Program methods as program : Ast.t) : Ast.t =
-  check_method_names methods;
-  List.iter
-    (fun (m : Ast.method_decl) ->
-      check_scope m.formals (hoisted_decls m.body);
-      check_breaks ~in_loop:false m.body;
-      check_returns m)
-    methods;
-  program
+let run (program : Ast.t) : Ast.t =
+  match program with
+  | ClassProgram _ -> program
+  | Program methods ->
+      check_method_names methods;
+      List.iter
+        (fun (m : Ast.method_decl) ->
+          check_scope m.formals (hoisted_decls m.body);
+          check_breaks ~in_loop:false m.body;
+          check_returns m)
+        methods;
+      program
 
 let pass : (Ast.t, Ast.t) Pass.t =
   Pass.make ~name:"wellformed" ~sentinel:Error_code.E_WELL_FORMEDNESS_OTHER

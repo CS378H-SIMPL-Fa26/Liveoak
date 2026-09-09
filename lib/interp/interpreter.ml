@@ -20,6 +20,9 @@ let default_value : Ast.ty -> Value.t = function
   | TInt -> Value.default_int
   | TBool -> Value.default_bool
   | TString -> Value.default_string
+  | TClass name ->
+      invariantf "class type '%s' reached the LO-2 interpreter" name
+  | TVoid -> invariantf "void type has no default value"
 
 let expect_value : ('a, string) result -> 'a = function
   | Ok value -> value

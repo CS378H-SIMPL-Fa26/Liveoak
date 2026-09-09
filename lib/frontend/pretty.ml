@@ -14,6 +14,11 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
           pp_expr ppf a)
         args;
       Format.pp_print_string ppf ")"
+  | This -> Format.pp_print_string ppf "this"
+  | Null -> Format.pp_print_string ppf "null"
+  | New (name, args) -> Format.fprintf ppf "new %s(%a)" name pp_args args
+  | MethodCall (receiver, name, args) ->
+      Format.fprintf ppf "%a.%s(%a)" pp_receiver receiver name pp_args args
   | Unary (op, e) ->
       Format.fprintf ppf "(%s%a)" (Ast_printer.string_of_unop op) pp_expr e
   | Binary (op, l, r) ->
@@ -22,6 +27,16 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
         pp_expr r
   | Cond (c, a, b) ->
       Format.fprintf ppf "(%a ? %a : %a)" pp_expr c pp_expr a pp_expr b
+
+and pp_args ppf args =
+  Format.pp_print_list
+    ~pp_sep:(fun ppf () -> Format.pp_print_string ppf ", ")
+    pp_expr ppf args
+
+and pp_receiver ppf = function
+  | Ast.RVar name -> Format.pp_print_string ppf name
+  | RThis -> Format.pp_print_string ppf "this"
+  | RExpr expr -> Format.fprintf ppf "(%a)" pp_expr expr
 
 let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
   Format.fprintf ppf "%s %s"
@@ -32,6 +47,9 @@ let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
 let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   match s.desc with
   | Assign (x, e) -> Format.fprintf ppf "%s = %a;" x pp_expr e
+  | CallStmt (receiver, name, args) ->
+      Format.fprintf ppf "%a.%s(%a);" pp_receiver receiver name pp_args args
+  | ThisCtor args -> Format.fprintf ppf "this(%a);" pp_args args
   | If (c, then_, else_) ->
       Format.fprintf ppf "@[<v 4>if (%a) {%a@]@,@[<v 4>} else {%a@]@,}" pp_expr
         c pp_block_items then_ pp_block_items else_
@@ -59,13 +77,45 @@ let pp_method (ppf : Format.formatter) (m : Ast.method_decl) : unit =
     (String.concat ", " (List.map formal m.formals))
     pp_block_items m.body
 
-let pp (ppf : Format.formatter) (Ast.Program methods : Ast.t) : unit =
+let pp_constructor ppf (c : Ast.constructor_decl) =
+  let formal (f : Ast.formal) =
+    Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
+  in
+  Format.fprintf ppf "@[<v 4>%s(%s) {%a@]@,}" c.cname
+    (String.concat ", " (List.map formal c.formals))
+    pp_block_items c.body
+
+let pp_class ppf (c : Ast.class_decl) =
+  Format.fprintf ppf "@[<v 2>class %s (" c.cname;
+  List.iter (fun field -> Format.fprintf ppf "@ %a" pp_var_decl field) c.fields;
+  Format.fprintf ppf "@])";
+  (match c.constructors with
+  | None -> ()
+  | Some constructors ->
+      Format.fprintf ppf " @[<v 2>[";
+      List.iter
+        (fun constructor -> Format.fprintf ppf "@ %a" pp_constructor constructor)
+        constructors;
+      Format.fprintf ppf "@ ]@]");
+  Format.fprintf ppf " @[<v 2>{";
+  List.iter (fun method_ -> Format.fprintf ppf "@ %a" pp_method method_) c.methods;
+  Format.fprintf ppf "@ }@]"
+
+let pp (ppf : Format.formatter) (program : Ast.t) : unit =
   Format.fprintf ppf "@[<v>";
-  List.iteri
-    (fun i m ->
-      if i > 0 then Format.fprintf ppf "@,@,";
-      pp_method ppf m)
-    methods;
+  (match program with
+  | Ast.Program methods ->
+      List.iteri
+        (fun i method_ ->
+          if i > 0 then Format.fprintf ppf "@,@,";
+          pp_method ppf method_)
+        methods
+  | ClassProgram classes ->
+      List.iteri
+        (fun i class_ ->
+          if i > 0 then Format.fprintf ppf "@,@,";
+          pp_class ppf class_)
+        classes);
   Format.fprintf ppf "@]"
 
 let to_string (p : Ast.t) : string = Format.asprintf "%a@." pp p

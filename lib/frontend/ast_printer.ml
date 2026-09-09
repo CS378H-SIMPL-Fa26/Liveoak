@@ -4,6 +4,8 @@ let string_of_ty : Ast.ty -> string = function
   | TInt -> "int"
   | TBool -> "bool"
   | TString -> "String"
+  | TClass name -> name
+  | TVoid -> "void"
 
 let string_of_binop : Ast.binop -> string = function
   | Add -> "+"
@@ -29,6 +31,12 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
   | Lit l -> sexp_of_lit l
   | Var x -> Sexp.list [ "var"; x ] []
   | Call (f, args) -> Sexp.list [ "call"; f ] (List.map sexp_of_expr args)
+  | This -> Sexp.list [ "this" ] []
+  | Null -> Sexp.list [ "null" ] []
+  | New (name, args) -> Sexp.list [ "new"; name ] (List.map sexp_of_expr args)
+  | MethodCall (receiver, name, args) ->
+      Sexp.list [ "invoke" ]
+        (sexp_of_receiver receiver :: Atom name :: List.map sexp_of_expr args)
   | Unary (op, e) -> Sexp.list [ "unary"; string_of_unop op ] [ sexp_of_expr e ]
   | Binary (op, l, r) ->
       Sexp.list
@@ -36,6 +44,11 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
         [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
       Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
+
+and sexp_of_receiver = function
+  | Ast.RVar name -> Sexp.list [ "receiver-var"; name ] []
+  | RThis -> Sexp.list [ "receiver-this" ] []
+  | RExpr expr -> Sexp.list [ "receiver-expr" ] [ sexp_of_expr expr ]
 
 let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
   Sexp.list ~box:H
@@ -45,6 +58,10 @@ let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
 let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   match s.desc with
   | Assign (x, e) -> Sexp.list [ "assign"; x ] [ sexp_of_expr e ]
+  | CallStmt (receiver, name, args) ->
+      Sexp.list [ "invoke-stmt" ]
+        (sexp_of_receiver receiver :: Atom name :: List.map sexp_of_expr args)
+  | ThisCtor args -> Sexp.list [ "this-constructor" ] (List.map sexp_of_expr args)
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]
         [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]
@@ -75,5 +92,23 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
   in
   Sexp.List (V, [ header; sexp_of_block m.body ])
 
-let dump (ppf : Format.formatter) (Ast.Program methods : Ast.t) : unit =
-  Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_method methods))
+let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
+  Sexp.list ~box:V [ "constructor"; c.cname ]
+    [ Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.formals);
+      sexp_of_block c.body ]
+
+let sexp_of_class (c : Ast.class_decl) : Sexp.t =
+  let constructors = Option.value ~default:[] c.constructors in
+  Sexp.list ~box:V [ "class"; c.cname ]
+    [ Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
+      Sexp.list ~box:V [ "constructors" ]
+        (List.map sexp_of_constructor constructors);
+      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods) ]
+
+let dump (ppf : Format.formatter) (program : Ast.t) : unit =
+  let items =
+    match program with
+    | Ast.Program methods -> List.map sexp_of_method methods
+    | ClassProgram classes -> List.map sexp_of_class classes
+  in
+  Sexp.pp ppf (Sexp.list ~box:V [ "program" ] items)

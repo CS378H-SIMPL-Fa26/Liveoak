@@ -1,6 +1,6 @@
 open Liveoak_support
 
-type ty = TInt | TBool | TString
+type ty = TInt | TBool | TString | TClass of string | TVoid
 type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
 
 type unop =
@@ -16,9 +16,15 @@ and expr_kind =
   | Lit of lit
   | Var of string
   | Call of string * expr list
+  | This
+  | Null
+  | New of string * expr list
+  | MethodCall of receiver * string * expr list
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
+
+and receiver = RVar of string | RThis | RExpr of expr
 
 type var_decl = {
   vty : ty;
@@ -30,6 +36,8 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 
 and stmt_kind =
   | Assign of string * expr
+  | CallStmt of receiver * string * expr list
+  | ThisCtor of expr list
   | If of expr * block * block
   | While of expr * block
   | Break
@@ -48,4 +56,20 @@ type method_decl = {
   mloc : Loc.t;
 }
 
-type t = Program of method_decl list
+type constructor_decl = {
+  cname : string;
+  formals : formal list;
+  body : block;
+  cloc : Loc.t;
+}
+
+type class_decl = {
+  cname : string;
+  fields : var_decl list;
+  constructors : constructor_decl list option;
+      (** [None] means the implicit field-derived constructor. *)
+  methods : method_decl list;
+  cloc : Loc.t;
+}
+
+type t = Program of method_decl list | ClassProgram of class_decl list

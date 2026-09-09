@@ -62,8 +62,11 @@ let pp_token (ppf : Format.formatter) : Token.t -> unit = function
   | KW_VOID -> Format.pp_print_string ppf "KW_VOID"
   | LBRACE -> Format.pp_print_string ppf "LBRACE"
   | RBRACE -> Format.pp_print_string ppf "RBRACE"
+  | LBRACKET -> Format.pp_print_string ppf "LBRACKET"
+  | RBRACKET -> Format.pp_print_string ppf "RBRACKET"
   | LPAREN -> Format.pp_print_string ppf "LPAREN"
   | RPAREN -> Format.pp_print_string ppf "RPAREN"
+  | DOT -> Format.pp_print_string ppf "DOT"
   | SEMI -> Format.pp_print_string ppf "SEMI"
   | COMMA -> Format.pp_print_string ppf "COMMA"
   | QUESTION -> Format.pp_print_string ppf "QUESTION"
@@ -107,14 +110,25 @@ let cmd_print (file : string option) : unit =
 let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
   let desc =
     match e.desc with
-    | (Ast.Lit _ | Ast.Var _) as k -> k
+    | (Ast.Lit _ | Ast.Var _ | Ast.This | Ast.Null) as k -> k
     | Call (f, args) -> Ast.Call (f, List.map erase_locs_expr args)
+    | New (name, args) -> New (name, List.map erase_locs_expr args)
+    | MethodCall (receiver, name, args) ->
+        MethodCall
+          ( erase_locs_receiver receiver,
+            name,
+            List.map erase_locs_expr args )
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
         Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
   in
   { desc; eloc = Loc.dummy }
+
+and erase_locs_receiver = function
+  | Ast.RVar name -> Ast.RVar name
+  | RThis -> RThis
+  | RExpr expr -> RExpr (erase_locs_expr expr)
 
 let erase_locs_var_decl (d : Ast.var_decl) : Ast.var_decl =
   {
@@ -127,6 +141,12 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
   let desc =
     match s.desc with
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
+    | CallStmt (receiver, name, args) ->
+        CallStmt
+          ( erase_locs_receiver receiver,
+            name,
+            List.map erase_locs_expr args )
+    | ThisCtor args -> ThisCtor (List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
@@ -151,8 +171,28 @@ let erase_locs_method (m : Ast.method_decl) : Ast.method_decl =
     mloc = Loc.dummy;
   }
 
-let erase_locs (Ast.Program methods : Ast.t) : Ast.t =
-  Program (List.map erase_locs_method methods)
+let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
+  {
+    c with
+    formals =
+      List.map (fun (f : Ast.formal) -> { f with floc = Loc.dummy }) c.formals;
+    body = erase_locs_block c.body;
+    cloc = Loc.dummy;
+  }
+
+let erase_locs_class (c : Ast.class_decl) : Ast.class_decl =
+  {
+    c with
+    fields = List.map erase_locs_var_decl c.fields;
+    constructors = Option.map (List.map erase_locs_constructor) c.constructors;
+    methods = List.map erase_locs_method c.methods;
+    cloc = Loc.dummy;
+  }
+
+let erase_locs (program : Ast.t) : Ast.t =
+  match program with
+  | Ast.Program methods -> Program (List.map erase_locs_method methods)
+  | ClassProgram classes -> ClassProgram (List.map erase_locs_class classes)
 
 let cmd_roundtrip (file : string option) : unit =
   let name, src = read_input file in

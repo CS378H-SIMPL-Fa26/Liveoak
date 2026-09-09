@@ -18,7 +18,8 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   Text in, surface `Ast` out.
   - `lexer`; pull-based (tokens on demand), line-only locations,
     `peek`/`peek2` lookahead.
-  - `parser`: recursive descent; produces the surface `Ast`.
+  - `parser`: recursive descent; produces the surface `Ast`. Supports LO-0
+    through LO-3 syntax; semantic analysis currently remains LO-2.
   - `ast`: surface AST, s-expression `dump`, `erase_locs`.
   - `pretty`: re-emits valid LO0 source (round-trips through the parser).
 - `lib/sema/`: library `liveoak_sema`; depends on `support` and `frontend`

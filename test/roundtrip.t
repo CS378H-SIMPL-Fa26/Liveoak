@@ -7,3 +7,7 @@ failure. Adding a corpus file automatically extends this test.
 The LO-2 conformance corpus round-trips too.
 
   $ for f in examples/lo2/*.lo; do liveoakc roundtrip "$f" || echo "FAIL: $f"; done
+
+The LO-3 parsing corpus round-trips too.
+
+  $ for f in examples/lo3/*.lo; do liveoakc roundtrip "$f" || echo "FAIL: $f"; done

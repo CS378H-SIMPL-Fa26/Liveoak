@@ -1,0 +1,26 @@
+class Greeter ( String prefix; ) [
+Greeter() {
+    this("Hello, ");
+}
+Greeter(String value) {
+    prefix = value;
+}
+] {
+String hello(String name) {
+    return (prefix + name);
+}
+void print(String name) {
+    out.print_string(this.hello(name));
+}
+}
+
+class Main ( Greeter greeter; ) {
+int main() {
+    Greeter local;
+    local = new Greeter();
+    greeter = null;
+    local.print("LiveOak");
+    (new Greeter("Hi, ")).print("LO-3");
+    return 0;
+}
+}
