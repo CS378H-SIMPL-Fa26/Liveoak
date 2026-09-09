@@ -12,7 +12,7 @@ let rec hoisted_decls (b : Ast.block) : Ast.var_decl list =
         match s.desc with
         | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
         | While (_, body) -> hoisted_decls body
-        | Assign _ | CallStmt _ | ThisCtor _ | Break | Return _ | Skip -> [])
+        | Assign _ | CallStmt _ | Break | Return _ | Skip -> [])
       (Nonempty.to_list b.stmts)
 
 (* No name may be declared twice in the same scope. Formals share the body's
@@ -57,7 +57,7 @@ let rec check_breaks ~(in_loop : bool) (b : Ast.block) : unit =
           check_breaks ~in_loop then_;
           check_breaks ~in_loop else_
       | While (_, body) -> check_breaks ~in_loop:true body
-      | Assign _ | CallStmt _ | ThisCtor _ | Return _ | Skip -> ())
+      | Assign _ | CallStmt _ | Return _ | Skip -> ())
     b.stmts
 
 let rec returns (b : Ast.block) : bool =
@@ -66,7 +66,7 @@ let rec returns (b : Ast.block) : bool =
       match s.desc with
       | Return _ -> true
       | If (_, then_, else_) -> returns then_ && returns else_
-      | While _ | Assign _ | CallStmt _ | ThisCtor _ | Break | Skip -> false)
+      | While _ | Assign _ | CallStmt _ | Break | Skip -> false)
     (Nonempty.to_list b.stmts)
 
 let check_returns (m : Ast.method_decl) : unit =

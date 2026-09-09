@@ -156,7 +156,7 @@ let rec check_stmt (st : Symtab.t) (sc : Symtab.scope) ~(return_ty : Ast.ty)
         expect ~code:Error_code.E_RETURN_TYPE_MISMATCH ~loc:s.sloc
           ~context:"return expression" return_ty value.ty;
         Typed_ast.Return value
-    | CallStmt _ | ThisCtor _ ->
+    | CallStmt _ ->
         Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc:s.sloc
           "LO-3 type checking is not implemented"
     | Break -> Typed_ast.Break
@@ -188,7 +188,8 @@ let check_method (st : Symtab.t) (m : Ast.method_decl) : Typed_ast.method_decl =
 
 let run ((program, st) : Ast.t * Symtab.t) : Typed_ast.t =
   match program with
-  | Ast.Program methods -> Typed_ast.Program (List.map (check_method st) methods)
+  | Ast.Program methods ->
+      Typed_ast.Program (List.map (check_method st) methods)
   | ClassProgram _ ->
       Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER
         "LO-3 type checking is not implemented"

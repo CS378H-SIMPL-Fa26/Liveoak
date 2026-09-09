@@ -75,7 +75,7 @@ let rec resolve_stmt (st : Symtab.t) (sc : Symtab.scope) (s : Ast.stmt) : unit =
       resolve_expr st sc c;
       resolve_block st sc body
   | Return e -> resolve_expr st sc e
-  | CallStmt _ | ThisCtor _ ->
+  | CallStmt _ ->
       Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:s.sloc
         "LO-3 name resolution is not implemented"
   | Break | Skip -> ()

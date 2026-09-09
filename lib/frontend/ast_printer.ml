@@ -56,8 +56,6 @@ let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   | CallStmt (receiver, name, args) ->
       Sexp.list [ "invoke-stmt" ]
         (sexp_of_expr receiver :: Atom name :: List.map sexp_of_expr args)
-  | ThisCtor args ->
-      Sexp.list [ "this-constructor" ] (List.map sexp_of_expr args)
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]
         [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]
@@ -89,12 +87,21 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
   Sexp.List (V, [ header; sexp_of_block m.body ])
 
 let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
+  let delegate =
+    Option.map
+      (fun args -> Sexp.list [ "delegate" ] (List.map sexp_of_expr args))
+      c.ctor_delegate
+  in
+  let body =
+    Sexp.list ~box:V [ "body" ]
+      (List.map sexp_of_var_decl c.ctor_decls
+      @ List.map sexp_of_stmt c.ctor_stmts)
+  in
   Sexp.list ~box:V
     [ "constructor"; c.ctor_name ]
-    [
-      Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.ctor_formals);
-      sexp_of_block c.ctor_body;
-    ]
+    (Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.ctor_formals)
+     :: Option.to_list delegate
+    @ [ body ])
 
 let sexp_of_class (c : Ast.class_decl) : Sexp.t =
   let constructors =

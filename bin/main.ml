@@ -123,7 +123,6 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
     | CallStmt (receiver, name, args) ->
         CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
-    | ThisCtor args -> ThisCtor (List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
@@ -155,7 +154,9 @@ let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
       List.map
         (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
         c.ctor_formals;
-    ctor_body = erase_locs_block c.ctor_body;
+    ctor_delegate = Option.map (List.map erase_locs_expr) c.ctor_delegate;
+    ctor_decls = List.map erase_locs_var_decl c.ctor_decls;
+    ctor_stmts = List.map erase_locs_stmt c.ctor_stmts;
     ctor_loc = Loc.dummy;
   }
 

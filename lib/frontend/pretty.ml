@@ -50,7 +50,6 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   | Assign (x, e) -> Format.fprintf ppf "%s = %a;" x pp_expr e
   | CallStmt (receiver, name, args) ->
       Format.fprintf ppf "%a.%s(%a);" pp_receiver receiver name pp_args args
-  | ThisCtor args -> Format.fprintf ppf "this(%a);" pp_args args
   | If (c, then_, else_) ->
       Format.fprintf ppf "@[<v 4>if (%a) {%a@]@,@[<v 4>} else {%a@]@,}" pp_expr
         c pp_block_items then_ pp_block_items else_
@@ -61,9 +60,14 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   | Return e -> Format.fprintf ppf "return %a;" pp_expr e
   | Skip -> Format.pp_print_string ppf ";"
 
+(* Declarations then statements, each on its own line of the enclosing box. *)
+and pp_items (ppf : Format.formatter) (decls : Ast.var_decl list)
+    (stmts : Ast.stmt list) : unit =
+  List.iter (fun d -> Format.fprintf ppf "@,%a" pp_var_decl d) decls;
+  List.iter (fun s -> Format.fprintf ppf "@,%a" pp_stmt s) stmts
+
 and pp_block_items (ppf : Format.formatter) (b : Ast.block) : unit =
-  List.iter (fun d -> Format.fprintf ppf "@,%a" pp_var_decl d) b.bdecls;
-  Nonempty.iter (fun s -> Format.fprintf ppf "@,%a" pp_stmt s) b.stmts
+  pp_items ppf b.bdecls (Nonempty.to_list b.stmts)
 
 let pp_block (ppf : Format.formatter) (b : Ast.block) : unit =
   Format.fprintf ppf "@[<v 4>{%a@]@,}" pp_block_items b
@@ -82,9 +86,13 @@ let pp_constructor ppf (c : Ast.constructor_decl) =
   let formal (f : Ast.formal) =
     Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
   in
-  Format.fprintf ppf "@[<v 4>%s(%s) {%a@]@,}" c.ctor_name
-    (String.concat ", " (List.map formal c.ctor_formals))
-    pp_block_items c.ctor_body
+  Format.fprintf ppf "@[<v 4>%s(%s) {" c.ctor_name
+    (String.concat ", " (List.map formal c.ctor_formals));
+  Option.iter
+    (fun args -> Format.fprintf ppf "@,this(%a);" pp_args args)
+    c.ctor_delegate;
+  pp_items ppf c.ctor_decls c.ctor_stmts;
+  Format.fprintf ppf "@]@,}"
 
 let pp_class ppf (c : Ast.class_decl) =
   Format.fprintf ppf "@[<v 2>class %s (" c.class_name;

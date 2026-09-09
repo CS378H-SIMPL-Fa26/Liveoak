@@ -304,11 +304,9 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
       skip lx;
       match Lexer.peek lx with
       | Token.LPAREN, _ ->
-          skip lx;
-          let args = actuals lx in
-          expect lx Token.RPAREN;
-          expect lx Token.SEMI;
-          mk_stmt ~loc (ThisCtor args)
+          Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
+            "a this(...) delegation may only be the first statement of a \
+             constructor"
       | Token.DOT, _ -> call_stmt lx (mk_expr ~loc This)
       | tok, found ->
           syntax_error ~loc:found "expected '(' or '.' but found %s"
@@ -324,22 +322,24 @@ and call_stmt (lx : Lexer.t) (receiver : Ast.expr) : Ast.stmt =
   expect lx Token.SEMI;
   mk_stmt ~loc:receiver.eloc (CallStmt (receiver, name, args))
 
+(* Statements up to, but not including, the closing brace. *)
+and stmts (lx : Lexer.t) : Ast.stmt list =
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.RBRACE, _ -> List.rev acc
+    | _ -> loop (stmt lx :: acc)
+  in
+  loop []
+
 and block (lx : Lexer.t) : Ast.block =
   expect lx Token.LBRACE;
   let bdecls = var_decls lx in
-  (match Lexer.peek lx with
-  | Token.RBRACE, loc ->
-      syntax_error ~loc "a block must contain at least one statement"
-  | _ -> ());
-  let first = stmt lx in
-  let rec more acc =
-    match Lexer.peek lx with
-    | Token.RBRACE, _ -> List.rev acc
-    | _ -> more (stmt lx :: acc)
-  in
-  let rest = more [] in
-  expect lx Token.RBRACE;
-  { bdecls; stmts = Nonempty.(first :: rest) }
+  let body = stmts lx in
+  let _, close_loc = Lexer.next lx in
+  match body with
+  | [] ->
+      syntax_error ~loc:close_loc "a block must contain at least one statement"
+  | first :: rest -> { bdecls; stmts = Nonempty.(first :: rest) }
 
 let formals (lx : Lexer.t) : Ast.formal list =
   let formal () : Ast.formal =
@@ -379,8 +379,29 @@ let constructor_decl (lx : Lexer.t) : Ast.constructor_decl =
   expect lx Token.LPAREN;
   let ctor_formals = formals lx in
   expect lx Token.RPAREN;
-  let ctor_body = block lx in
-  { Ast.ctor_name; ctor_formals; ctor_body; ctor_loc }
+  expect lx Token.LBRACE;
+  let ctor_delegate =
+    match (Lexer.peek lx, Lexer.peek2 lx) with
+    | (Token.KW_THIS, _), (Token.LPAREN, _) ->
+        skip lx;
+        skip lx;
+        let args = actuals lx in
+        expect lx Token.RPAREN;
+        expect lx Token.SEMI;
+        Some args
+    | _ -> None
+  in
+  let ctor_decls = var_decls lx in
+  let ctor_stmts = stmts lx in
+  expect lx Token.RBRACE;
+  {
+    Ast.ctor_name;
+    ctor_formals;
+    ctor_delegate;
+    ctor_decls;
+    ctor_stmts;
+    ctor_loc;
+  }
 
 let class_decl (lx : Lexer.t) : Ast.class_decl =
   let _, class_loc = Lexer.next lx in
@@ -417,55 +438,43 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
   expect lx Token.RBRACE;
   { Ast.class_name; fields; constructors; methods; class_loc }
 
-let rec validate_lo3_expr (e : Ast.expr) : unit =
-  let args values = List.iter validate_lo3_expr values in
+let rec reject_lo2_calls_expr (e : Ast.expr) : unit =
+  let all = List.iter reject_lo2_calls_expr in
   match e.desc with
   | Call _ ->
       syntax_error ~loc:e.eloc "LO-3 method calls require an object receiver"
-  | New (_, values) -> args values
-  | MethodCall (receiver, _, values) ->
-      validate_lo3_expr receiver;
-      args values
-  | Unary (_, operand) -> validate_lo3_expr operand
-  | Binary (_, left, right) ->
-      validate_lo3_expr left;
-      validate_lo3_expr right
-  | Cond (condition, yes, no) ->
-      validate_lo3_expr condition;
-      validate_lo3_expr yes;
-      validate_lo3_expr no
+  | New (_, args) -> all args
+  | MethodCall (receiver, _, args) -> all (receiver :: args)
+  | Unary (_, operand) -> reject_lo2_calls_expr operand
+  | Binary (_, left, right) -> all [ left; right ]
+  | Cond (condition, yes, no) -> all [ condition; yes; no ]
   | Lit _ | Var _ | This | Null -> ()
 
-let rec validate_lo3_stmt ~(constructor : bool) (s : Ast.stmt) : unit =
+let rec reject_lo2_calls_stmt (s : Ast.stmt) : unit =
   match s.desc with
-  | Assign (_, value) | Return value -> validate_lo3_expr value
+  | Assign (_, value) | Return value -> reject_lo2_calls_expr value
   | CallStmt (receiver, _, args) ->
-      validate_lo3_expr receiver;
-      List.iter validate_lo3_expr args
-  | ThisCtor args ->
-      if not constructor then
-        syntax_error ~loc:s.sloc
-          "constructor delegation is only valid in a constructor";
-      List.iter validate_lo3_expr args
+      List.iter reject_lo2_calls_expr (receiver :: args)
   | If (condition, yes, no) ->
-      validate_lo3_expr condition;
-      validate_lo3_block ~constructor yes;
-      validate_lo3_block ~constructor no
+      reject_lo2_calls_expr condition;
+      reject_lo2_calls_block yes;
+      reject_lo2_calls_block no
   | While (condition, body) ->
-      validate_lo3_expr condition;
-      validate_lo3_block ~constructor body
+      reject_lo2_calls_expr condition;
+      reject_lo2_calls_block body
   | Break | Skip -> ()
 
-and validate_lo3_block ~(constructor : bool) (block : Ast.block) : unit =
-  Nonempty.iter (validate_lo3_stmt ~constructor) block.stmts
+and reject_lo2_calls_block (block : Ast.block) : unit =
+  Nonempty.iter reject_lo2_calls_stmt block.stmts
 
-let validate_lo3_class (class_ : Ast.class_decl) : unit =
+let reject_lo2_calls_class (class_ : Ast.class_decl) : unit =
   Option.iter
     (Nonempty.iter (fun (c : Ast.constructor_decl) ->
-         validate_lo3_block ~constructor:true c.ctor_body))
+         Option.iter (List.iter reject_lo2_calls_expr) c.ctor_delegate;
+         List.iter reject_lo2_calls_stmt c.ctor_stmts))
     class_.constructors;
   List.iter
-    (fun (m : Ast.method_decl) -> validate_lo3_block ~constructor:false m.body)
+    (fun (m : Ast.method_decl) -> reject_lo2_calls_block m.body)
     class_.methods
 
 let parse_classes (lx : Lexer.t) : Ast.t =
@@ -478,7 +487,7 @@ let parse_classes (lx : Lexer.t) : Ast.t =
           (describe tok)
   in
   let classes = loop [] in
-  List.iter validate_lo3_class classes;
+  List.iter reject_lo2_calls_class classes;
   expect lx Token.EOF;
   ClassProgram classes
 

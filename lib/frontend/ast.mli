@@ -35,7 +35,6 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 and stmt_kind =
   | Assign of string * expr
   | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
-  | ThisCtor of expr list
   | If of expr * block * block
   | While of expr * block
   | Break
@@ -54,10 +53,14 @@ type method_decl = {
   mloc : Loc.t;
 }
 
+(* A constructor body is [this(actuals);]? VarDecl* Stmt*: unlike a Block it
+   may be empty, and the delegation is a prefix rather than a statement. *)
 type constructor_decl = {
   ctor_name : string;
   ctor_formals : formal list;
-  ctor_body : block;
+  ctor_delegate : expr list option;  (** actuals of the leading [this(...)] *)
+  ctor_decls : var_decl list;
+  ctor_stmts : stmt list;
   ctor_loc : Loc.t;
 }
 

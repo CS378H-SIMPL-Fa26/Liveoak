@@ -10,11 +10,11 @@ void calls may be statements.
       (constructors
         (constructor Greeter
           (formals)
-          (block
-            (this-constructor (string "Hello, "))))
+          (delegate (string "Hello, "))
+          (body))
         (constructor Greeter
           (formals (String value))
-          (block
+          (body
             (assign prefix (var value)))))
       (methods
         (method String hello (formals (String name))
@@ -96,10 +96,35 @@ well-formedness phase rejects them (E_FIELD_TYPED_VOID, E_FORMAL_TYPED_VOID).
           (block
             (skip))))))
 
-Constructor delegation is valid only in constructor bodies.
+A constructor body is an optional this(...) delegation, then declarations,
+then statements, and may be empty. A delegation anywhere else is
+E_DELEGATION_NOT_FIRST_STATEMENT.
 
+  $ printf 'class A (int x;) [ A() { } A(int v) { this(); int y; y = v; x = y; } ] {}\n' | liveoakc parse -
+  (program
+    (class A
+      (fields
+        (decl int x))
+      (constructors
+        (constructor A
+          (formals)
+          (body))
+        (constructor A
+          (formals (int v))
+          (delegate)
+          (body
+            (decl int y)
+            (assign y (var v))
+            (assign x (var y)))))
+      (methods)))
   $ printf 'class Main () { int main() { this(); return 0; } }\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: constructor delegation is only valid in a constructor
+  <stdin>:1: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a this(...) delegation may only be the first statement of a constructor
+  [1]
+  $ printf 'class A (int x;) [ A() { x = 1; this(1); } A(int v) { x = v; } ] {}\n' | liveoakc parse -
+  <stdin>:1: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a this(...) delegation may only be the first statement of a constructor
+  [1]
+  $ printf 'class A () [ A() { if (true) { this(1); } else { ; } } A(int v) { ; } ] {}\n' | liveoakc parse -
+  <stdin>:1: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a this(...) delegation may only be the first statement of a constructor
   [1]
 
 The literal null is accepted as a receiver so the type checker can report
