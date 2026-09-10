@@ -41,22 +41,20 @@ let program result : Typed_ast.t =
     ]
 
 let () =
-  let object_file =
+  let assembly =
     Wasm.create (program (int 42l)) Symtab.empty |> Wasm.to_string
   in
-  let contents = object_file in
-  assert (contains contents ".functype lo_entry () -> (i32)");
-  assert (contains contents "i32.const 42");
-  assert (contains contents "call lo.user.main");
+  assert (contains assembly ".functype lo_entry () -> (i32)");
+  assert (contains assembly "i32.const 42");
+  assert (contains assembly "call lo.user.main");
   let literal = "LiveOak \240\159\140\179" in
   let comparison = binary Seq (string literal) (string literal) TBool in
-  let object_file =
+  let assembly =
     Wasm.create (program (cond comparison (int 42l) (int 0l))) Symtab.empty
     |> Wasm.to_string
   in
-  let contents = object_file in
-  assert (contains contents "i32.const 12\n  call lo_string_new");
-  assert (contains contents ".int8 240\n  .int8 159\n  .int8 140\n  .int8 179");
-  assert (contains contents ".L.data.0:");
-  assert (not (contains contents ".L.data.1:"));
+  assert (contains assembly "i32.const 12\n  call lo_string_new");
+  assert (contains assembly ".int8 240\n  .int8 159\n  .int8 140\n  .int8 179");
+  assert (contains assembly ".L.data.0:");
+  assert (not (contains assembly ".L.data.1:"));
   print_endline "test_wasm: assembly assertions passed"

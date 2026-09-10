@@ -17,9 +17,6 @@ module Expr = struct
   let create (expr : Typed_ast.expr) = { desc = expr.desc; ty = expr.ty }
 
   let rec instructions { desc; ty = _ } =
-    let binary left right operation =
-      instructions (create left) @ instructions (create right) @ [ operation ]
-    in
     match desc with
     | Typed_ast.Lit (Ast.LInt value) -> [ I32_const value ]
     | Typed_ast.Lit (Ast.LBool value) ->
@@ -37,37 +34,28 @@ module Expr = struct
         instructions (create operand) @ [ I32_eqz ]
     | Typed_ast.Unary (Typed_ast.Srev, operand) ->
         instructions (create operand) @ [ Call "lo_string_reverse" ]
-    | Typed_ast.Binary (Typed_ast.Iadd, left, right) ->
-        binary left right I32_add
-    | Typed_ast.Binary (Typed_ast.Isub, left, right) ->
-        binary left right I32_sub
-    | Typed_ast.Binary (Typed_ast.Imul, left, right) ->
-        binary left right I32_mul
-    | Typed_ast.Binary (Typed_ast.Idiv, left, right) ->
-        binary left right (Call "lo.idiv")
-    | Typed_ast.Binary (Typed_ast.Imod, left, right) ->
-        binary left right (Call "lo.imod")
-    | Typed_ast.Binary (Typed_ast.Ieq, left, right)
-    | Typed_ast.Binary (Typed_ast.Beq, left, right) ->
-        binary left right I32_eq
-    | Typed_ast.Binary (Typed_ast.Ilt, left, right) ->
-        binary left right I32_lt_s
-    | Typed_ast.Binary (Typed_ast.Igt, left, right) ->
-        binary left right I32_gt_s
-    | Typed_ast.Binary (Typed_ast.And, left, right) -> binary left right I32_and
-    | Typed_ast.Binary (Typed_ast.Or, left, right) -> binary left right I32_or
-    | Typed_ast.Binary (Typed_ast.Sconcat, left, right) ->
-        binary left right (Call "lo_string_concat")
-    | Typed_ast.Binary (Typed_ast.Srepeat, left, right) ->
-        binary left right (Call "lo_string_repeat")
-    | Typed_ast.Binary (Typed_ast.Seq, left, right) ->
-        binary left right (Call "lo_string_compare") @ [ I32_eqz ]
-    | Typed_ast.Binary (Typed_ast.Slt, left, right) ->
-        binary left right (Call "lo_string_compare")
-        @ [ I32_const Int32.zero; I32_lt_s ]
-    | Typed_ast.Binary (Typed_ast.Sgt, left, right) ->
-        binary left right (Call "lo_string_compare")
-        @ [ I32_const Int32.zero; I32_gt_s ]
+    | Typed_ast.Binary (op, left, right) ->
+        let left = instructions (create left) in
+        let right = instructions (create right) in
+        let operation =
+          match op with
+          | Typed_ast.Iadd -> [ I32_add ]
+          | Isub -> [ I32_sub ]
+          | Imul -> [ I32_mul ]
+          | Idiv -> [ Call "lo.idiv" ]
+          | Imod -> [ Call "lo.imod" ]
+          | Ieq | Beq -> [ I32_eq ]
+          | Ilt -> [ I32_lt_s ]
+          | Igt -> [ I32_gt_s ]
+          | And -> [ I32_and ]
+          | Or -> [ I32_or ]
+          | Sconcat -> [ Call "lo_string_concat" ]
+          | Srepeat -> [ Call "lo_string_repeat" ]
+          | Seq -> [ Call "lo_string_compare"; I32_eqz ]
+          | Slt -> [ Call "lo_string_compare"; I32_const Int32.zero; I32_lt_s ]
+          | Sgt -> [ Call "lo_string_compare"; I32_const Int32.zero; I32_gt_s ]
+        in
+        left @ right @ operation
     | Typed_ast.Cond (condition, yes, no) ->
         instructions (create condition)
         @ [ If (Some I32, instructions (create yes), instructions (create no)) ]
@@ -80,14 +68,13 @@ end
 
 module Stmt = struct
   type t = { desc : Typed_ast.stmt_kind }
-  type statement = t
 
   let create (stmt : Typed_ast.stmt) = { desc = stmt.desc }
 
   module Block = struct
-    type t = Stmt_block of statement list
+    type nonrec t = t Nonempty.t
 
-    let create block = Stmt_block (List.map create (Nonempty.to_list block))
+    let create block = Nonempty.map create block
   end
 
   type state = { mutable next_label : int }
@@ -133,12 +120,14 @@ module Stmt = struct
     | Typed_ast.Skip -> [ Nop ]
 
   and block_instructions state break_target block =
-    let (Block.Stmt_block statements) = Block.create block in
-    List.concat_map (instructions state break_target) statements
+    let statements = Block.create block in
+    List.concat_map
+      (instructions state break_target)
+      (Nonempty.to_list statements)
 
-  let instructions_of_block (Block.Stmt_block statements) =
+  let instructions_of_block (statements : Block.t) =
     let state = { next_label = 0 } in
-    List.concat_map (instructions state None) statements
+    List.concat_map (instructions state None) (Nonempty.to_list statements)
 end
 
 module Method_decl = struct
