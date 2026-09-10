@@ -22,8 +22,11 @@ type t =
   | KW_VOID
   | LBRACE
   | RBRACE
+  | LBRACKET
+  | RBRACKET
   | LPAREN
   | RPAREN
+  | DOT
   | SEMI
   | COMMA
   | QUESTION

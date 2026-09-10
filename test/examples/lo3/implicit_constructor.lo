@@ -1,0 +1,22 @@
+class Box ( int value; ) {
+int get() {
+    return value;
+}
+Box self() {
+    return this;
+}
+}
+
+class Empty ( ) {
+Empty absent() {
+    return null;
+}
+}
+
+class Main ( ) {
+int main() {
+    Box box;
+    box = new Box(7);
+    return (box.self()).get();
+}
+}

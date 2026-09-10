@@ -1,6 +1,6 @@
 open Liveoak_support
 
-type ty = TInt | TBool | TString
+type ty = TInt | TBool | TString | TClass of string | TVoid
 type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
 
 type unop =
@@ -16,6 +16,10 @@ and expr_kind =
   | Lit of lit
   | Var of string
   | Call of string * expr list
+  | This
+  | Null
+  | New of string * expr list
+  | MethodCall of expr * string * expr list  (** receiver, method, actuals *)
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
@@ -30,6 +34,7 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 
 and stmt_kind =
   | Assign of string * expr
+  | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
   | If of expr * block * block
   | While of expr * block
   | Break
@@ -48,4 +53,24 @@ type method_decl = {
   mloc : Loc.t;
 }
 
-type t = Program of method_decl list
+(* A constructor body is [this(actuals);]? VarDecl* Stmt*: unlike a Block it
+   may be empty, and the delegation is a prefix rather than a statement. *)
+type constructor_decl = {
+  ctor_name : string;
+  ctor_formals : formal list;
+  ctor_delegate : expr list option;  (** actuals of the leading [this(...)] *)
+  ctor_decls : var_decl list;
+  ctor_stmts : stmt list;
+  ctor_loc : Loc.t;
+}
+
+type class_decl = {
+  class_name : string;
+  fields : var_decl list;
+  constructors : constructor_decl Nonempty.t option;
+      (** [None] means the implicit field-derived constructor. *)
+  methods : method_decl list;
+  class_loc : Loc.t;
+}
+
+type t = Program of method_decl list | ClassProgram of class_decl list

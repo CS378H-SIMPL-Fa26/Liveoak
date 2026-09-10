@@ -48,8 +48,11 @@ let describe : Token.t -> string = function
             match t with
             | Token.LBRACE -> "{"
             | RBRACE -> "}"
+            | LBRACKET -> "["
+            | RBRACKET -> "]"
             | LPAREN -> "("
             | RPAREN -> ")"
+            | DOT -> "."
             | SEMI -> ";"
             | COMMA -> ","
             | QUESTION -> "?"
@@ -94,7 +97,22 @@ let ty_of_token : Token.t -> Ast.ty option = function
   | KW_INT -> Some TInt
   | KW_BOOL -> Some TBool
   | KW_STRING -> Some TString
+  | KW_VOID -> Some TVoid
+  | IDENT name -> Some (TClass name)
   | _ -> None
+
+let parse_ty (lx : Lexer.t) : Ast.ty * Loc.t =
+  let tok, loc = Lexer.next lx in
+  match ty_of_token tok with
+  | Some ty -> (ty, loc)
+  | None -> syntax_error ~loc "expected a type but found %s" (describe tok)
+
+let starts_decl (lx : Lexer.t) : bool =
+  match Lexer.peek lx with
+  | (Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID), _ -> true
+  | Token.IDENT _, _ -> (
+      match Lexer.peek2 lx with Token.IDENT _, _ -> true | _ -> false)
+  | _ -> false
 
 let binop_of_token : Token.t -> Ast.binop option = function
   | PLUS -> Some Add
@@ -128,19 +146,39 @@ let rec expr (lx : Lexer.t) : Ast.expr =
   | Token.IDENT x, loc -> (
       skip lx;
       match Lexer.peek lx with
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc (Var x))
       | Token.LPAREN, _ ->
           skip lx;
           let args = actuals lx in
           expect lx Token.RPAREN;
           mk_expr ~loc (Call (x, args))
       | _ -> mk_expr ~loc (Var x))
-  | Token.LPAREN, lparen_loc ->
+  | Token.KW_THIS, loc -> (
       skip lx;
-      paren_expr lx lparen_loc
+      match Lexer.peek lx with
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc This)
+      | _ -> mk_expr ~loc This)
+  | Token.KW_NULL, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.DOT, _ -> method_call lx (mk_expr ~loc Null)
+      | _ -> mk_expr ~loc Null)
+  | Token.KW_NEW, loc ->
+      skip lx;
+      let name, _ = ident lx in
+      expect lx Token.LPAREN;
+      let args = actuals lx in
+      expect lx Token.RPAREN;
+      mk_expr ~loc (New (name, args))
+  | Token.LPAREN, lparen_loc -> (
+      skip lx;
+      let inner = paren_expr lx lparen_loc in
+      match Lexer.peek lx with
+      | Token.DOT, _ -> method_call lx inner
+      | _ -> inner)
   | t, loc ->
       syntax_error ~loc "expected an expression but found %s" (describe t)
 
-(* The argument list of a call, without its parentheses; may be empty. *)
 and actuals (lx : Lexer.t) : Ast.expr list =
   match Lexer.peek lx with
   | Token.RPAREN, _ -> []
@@ -154,6 +192,18 @@ and actuals (lx : Lexer.t) : Ast.expr list =
         | _ -> List.rev acc
       in
       first :: more []
+
+and call_tail (lx : Lexer.t) : string * Ast.expr list =
+  expect lx Token.DOT;
+  let name, _ = ident lx in
+  expect lx Token.LPAREN;
+  let args = actuals lx in
+  expect lx Token.RPAREN;
+  (name, args)
+
+and method_call (lx : Lexer.t) (receiver : Ast.expr) : Ast.expr =
+  let name, args = call_tail lx in
+  mk_expr ~loc:receiver.eloc (MethodCall (receiver, name, args))
 
 and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
   match Lexer.peek lx with
@@ -188,19 +238,29 @@ and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
                 "expected '?', a binary operator, or ')' but found %s"
                 (describe t)))
 
+let reject_keyword_as_type (lx : Lexer.t) : unit =
+  match (Lexer.peek lx, Lexer.peek2 lx) with
+  | (tok, loc), (Token.IDENT _, _)
+    when tok <> Token.KW_RETURN && Option.is_none (ty_of_token tok) -> (
+      match keyword_text tok with
+      | Some kw ->
+          Diag.errorf ~code:Error_code.E_RESERVED_KEYWORD_AS_IDENTIFIER ~loc
+            "reserved keyword '%s' cannot be used as a type name" kw
+      | None -> ())
+  | _ -> ()
+
 let var_decl (lx : Lexer.t) : Ast.var_decl =
-  let tok, loc = Lexer.next lx in
-  let ty =
-    match ty_of_token tok with
-    | Some ty -> ty
-    | None -> syntax_error ~loc "expected a type but found %s" (describe tok)
-  in
+  let ty, loc = parse_ty lx in
   let first = ident lx in
   let rec more acc =
     match Lexer.peek lx with
-    | Token.COMMA, _ ->
+    | Token.COMMA, _ -> (
         skip lx;
-        more (ident lx :: acc)
+        match Lexer.peek lx with
+        | ((Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID) as tok), loc ->
+            syntax_error ~loc "expected an identifier but found %s"
+              (describe tok)
+        | _ -> more (ident lx :: acc))
     | _ -> List.rev acc
   in
   let rest = more [] in
@@ -209,13 +269,13 @@ let var_decl (lx : Lexer.t) : Ast.var_decl =
 
 let var_decls (lx : Lexer.t) : Ast.var_decl list =
   let rec loop acc =
-    match Lexer.peek lx with
-    | tok, _ when Option.is_some (ty_of_token tok) -> loop (var_decl lx :: acc)
-    | _ -> List.rev acc
+    reject_keyword_as_type lx;
+    if starts_decl lx then loop (var_decl lx :: acc) else List.rev acc
   in
   loop []
 
 let rec stmt (lx : Lexer.t) : Ast.stmt =
+  reject_keyword_as_type lx;
   match Lexer.peek lx with
   | Token.SEMI, loc ->
       skip lx;
@@ -245,39 +305,62 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
       let e = expr lx in
       expect lx Token.SEMI;
       mk_stmt ~loc (Return e)
-  | Token.IDENT _, loc ->
-      let x, _ = ident lx in
-      expect lx Token.EQ;
-      let e = expr lx in
-      expect lx Token.SEMI;
-      mk_stmt ~loc (Assign (x, e))
+  | Token.IDENT x, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.EQ, _ ->
+          skip lx;
+          let e = expr lx in
+          expect lx Token.SEMI;
+          mk_stmt ~loc (Assign (x, e))
+      | Token.DOT, _ -> call_stmt lx (mk_expr ~loc (Var x))
+      | tok, found ->
+          syntax_error ~loc:found "expected '=' or '.' but found %s"
+            (describe tok))
+  | Token.KW_THIS, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.LPAREN, _ ->
+          Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
+            "a this(...) delegation may only be the first statement of a \
+             constructor"
+      | Token.DOT, _ -> call_stmt lx (mk_expr ~loc This)
+      | tok, found ->
+          syntax_error ~loc:found "expected '(' or '.' but found %s"
+            (describe tok))
+  | Token.LPAREN, loc ->
+      (* A parenthesized expression can only start a call statement. *)
+      skip lx;
+      call_stmt lx (paren_expr lx loc)
   | t, loc -> syntax_error ~loc "expected a statement but found %s" (describe t)
+
+and call_stmt (lx : Lexer.t) (receiver : Ast.expr) : Ast.stmt =
+  let name, args = call_tail lx in
+  expect lx Token.SEMI;
+  mk_stmt ~loc:receiver.eloc (CallStmt (receiver, name, args))
+
+(* Statements up to, but not including, the closing brace. *)
+and stmts (lx : Lexer.t) : Ast.stmt list =
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.RBRACE, _ -> List.rev acc
+    | _ -> loop (stmt lx :: acc)
+  in
+  loop []
 
 and block (lx : Lexer.t) : Ast.block =
   expect lx Token.LBRACE;
   let bdecls = var_decls lx in
-  (match Lexer.peek lx with
-  | Token.RBRACE, loc ->
-      syntax_error ~loc "a block must contain at least one statement"
-  | _ -> ());
-  let first = stmt lx in
-  let rec more acc =
-    match Lexer.peek lx with
-    | Token.RBRACE, _ -> List.rev acc
-    | _ -> more (stmt lx :: acc)
-  in
-  let rest = more [] in
-  expect lx Token.RBRACE;
-  { bdecls; stmts = Nonempty.(first :: rest) }
+  let body = stmts lx in
+  let _, close_loc = Lexer.next lx in
+  match body with
+  | [] ->
+      syntax_error ~loc:close_loc "a block must contain at least one statement"
+  | first :: rest -> { bdecls; stmts = Nonempty.(first :: rest) }
 
 let formals (lx : Lexer.t) : Ast.formal list =
   let formal () : Ast.formal =
-    let tok, loc = Lexer.next lx in
-    let fty =
-      match ty_of_token tok with
-      | Some ty -> ty
-      | None -> syntax_error ~loc "expected a type but found %s" (describe tok)
-    in
+    let fty, _ = parse_ty lx in
     let fname, floc = ident lx in
     { Ast.fty; fname; floc }
   in
@@ -295,14 +378,12 @@ let formals (lx : Lexer.t) : Ast.formal list =
       first :: more []
 
 let method_decl (lx : Lexer.t) : Ast.method_decl =
-  let tok, loc = Lexer.next lx in
-  let ret =
-    match ty_of_token tok with
-    | Some ty -> ty
-    | None ->
-        syntax_error ~loc "expected a method declaration but found %s"
-          (describe tok)
-  in
+  (match Lexer.peek lx with
+  | tok, loc when Option.is_none (ty_of_token tok) ->
+      syntax_error ~loc "expected a method declaration but found %s"
+        (describe tok)
+  | _ -> ());
+  let ret, loc = parse_ty lx in
   let mname, _ = ident lx in
   expect lx Token.LPAREN;
   let formals = formals lx in
@@ -310,7 +391,149 @@ let method_decl (lx : Lexer.t) : Ast.method_decl =
   let body = block lx in
   { Ast.ret; mname; formals; body; mloc = loc }
 
-let parse (lx : Lexer.t) : Ast.t =
+let constructor_decl (lx : Lexer.t) ~(class_name : string) :
+    Ast.constructor_decl =
+  let ctor_name, ctor_loc = ident lx in
+  if ctor_name <> class_name then
+    Diag.errorf ~code:Error_code.E_MALFORMED_CONSTRUCTOR ~loc:ctor_loc
+      "constructor '%s' must be named after its class '%s'" ctor_name class_name;
+  expect lx Token.LPAREN;
+  let ctor_formals = formals lx in
+  expect lx Token.RPAREN;
+  expect lx Token.LBRACE;
+  let ctor_delegate =
+    match (Lexer.peek lx, Lexer.peek2 lx) with
+    | (Token.KW_THIS, _), (Token.LPAREN, _) ->
+        skip lx;
+        skip lx;
+        let args = actuals lx in
+        expect lx Token.RPAREN;
+        expect lx Token.SEMI;
+        Some args
+    | _ -> None
+  in
+  let ctor_decls = var_decls lx in
+  let ctor_stmts = stmts lx in
+  expect lx Token.RBRACE;
+  {
+    Ast.ctor_name;
+    ctor_formals;
+    ctor_delegate;
+    ctor_decls;
+    ctor_stmts;
+    ctor_loc;
+  }
+
+let malformed_class :
+    loc:Loc.t -> ('a, Format.formatter, unit, 'b) format4 -> 'a =
+ fun ~loc fmt -> Diag.errorf ~code:Error_code.E_MALFORMED_CLASS_DECL ~loc fmt
+
+let expect_section (lx : Lexer.t) ~(class_name : string) (open_ : Token.t)
+    ~(section : string) : unit =
+  match Lexer.peek lx with
+  | tok, _ when tok = open_ -> skip lx
+  | tok, loc ->
+      malformed_class ~loc
+        "class '%s' must open its %s section with %s but found %s" class_name
+        section (describe open_) (describe tok)
+
+let class_decl (lx : Lexer.t) : Ast.class_decl =
+  let _, class_loc = Lexer.next lx in
+  let class_name, _ = ident lx in
+  expect_section lx ~class_name Token.LPAREN ~section:"field";
+  let fields = var_decls lx in
+  expect lx Token.RPAREN;
+  let constructors =
+    match Lexer.peek lx with
+    | Token.LBRACKET, _ ->
+        skip lx;
+        (match Lexer.peek lx with
+        | Token.RBRACKET, loc ->
+            malformed_class ~loc
+              "the constructor section of class '%s' must declare at least one \
+               constructor"
+              class_name
+        | _ -> ());
+        let first = constructor_decl lx ~class_name in
+        let rec more acc =
+          match Lexer.peek lx with
+          | Token.RBRACKET, _ -> List.rev acc
+          | _ -> more (constructor_decl lx ~class_name :: acc)
+        in
+        let rest = more [] in
+        expect lx Token.RBRACKET;
+        Some Nonempty.(first :: rest)
+    | _ -> None
+  in
+  expect_section lx ~class_name Token.LBRACE ~section:"method";
+  let rec methods acc =
+    match Lexer.peek lx with
+    | Token.RBRACE, _ -> List.rev acc
+    | _ -> methods (method_decl lx :: acc)
+  in
+  let methods = methods [] in
+  expect lx Token.RBRACE;
+  { Ast.class_name; fields; constructors; methods; class_loc }
+
+let rec reject_lo2_calls_expr (e : Ast.expr) : unit =
+  let all = List.iter reject_lo2_calls_expr in
+  match e.desc with
+  | Call _ ->
+      syntax_error ~loc:e.eloc "LO-3 method calls require an object receiver"
+  | New (_, args) -> all args
+  | MethodCall (receiver, _, args) -> all (receiver :: args)
+  | Unary (_, operand) -> reject_lo2_calls_expr operand
+  | Binary (_, left, right) -> all [ left; right ]
+  | Cond (condition, yes, no) -> all [ condition; yes; no ]
+  | Lit _ | Var _ | This | Null -> ()
+
+let rec reject_lo2_calls_stmt (s : Ast.stmt) : unit =
+  match s.desc with
+  | Assign (_, value) | Return value -> reject_lo2_calls_expr value
+  | CallStmt (receiver, _, args) ->
+      List.iter reject_lo2_calls_expr (receiver :: args)
+  | If (condition, yes, no) ->
+      reject_lo2_calls_expr condition;
+      reject_lo2_calls_block yes;
+      reject_lo2_calls_block no
+  | While (condition, body) ->
+      reject_lo2_calls_expr condition;
+      reject_lo2_calls_block body
+  | Break | Skip -> ()
+
+and reject_lo2_calls_block (block : Ast.block) : unit =
+  Nonempty.iter reject_lo2_calls_stmt block.stmts
+
+let reject_lo2_calls_class (class_ : Ast.class_decl) : unit =
+  Option.iter
+    (Nonempty.iter (fun (c : Ast.constructor_decl) ->
+         Option.iter (List.iter reject_lo2_calls_expr) c.ctor_delegate;
+         List.iter reject_lo2_calls_stmt c.ctor_stmts))
+    class_.constructors;
+  List.iter
+    (fun (m : Ast.method_decl) -> reject_lo2_calls_block m.body)
+    class_.methods
+
+let parse_classes (lx : Lexer.t) : Ast.t =
+  let rec loop acc =
+    match Lexer.peek lx with
+    | Token.EOF, _ -> List.rev acc
+    | Token.KW_CLASS, _ -> loop (class_decl lx :: acc)
+    | ((Token.LPAREN | LBRACKET | LBRACE) as tok), loc ->
+        malformed_class ~loc
+          "unexpected %s: class sections must appear in the order ( fields ) [ \
+           constructors ] { methods }"
+          (describe tok)
+    | tok, loc ->
+        syntax_error ~loc "expected a class declaration but found %s"
+          (describe tok)
+  in
+  let classes = loop [] in
+  List.iter reject_lo2_calls_class classes;
+  expect lx Token.EOF;
+  ClassProgram classes
+
+let parse_methods (lx : Lexer.t) : Ast.t =
   let rec loop acc =
     match Lexer.peek lx with
     | Token.EOF, _ -> List.rev acc
@@ -320,6 +543,6 @@ let parse (lx : Lexer.t) : Ast.t =
   expect lx Token.EOF;
   Program methods
 
-let pass : (Lexer.t, Ast.t) Pass.t =
+let pass (entry : Lexer.t -> Ast.t) : (Lexer.t, Ast.t) Pass.t =
   Pass.make ~name:"parse" ~sentinel:Error_code.E_PARSE_PHASE_OTHER
-    ~pp:Ast_printer.dump parse
+    ~pp:Ast_printer.dump entry

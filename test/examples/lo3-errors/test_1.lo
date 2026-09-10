@@ -1,0 +1,12 @@
+// bad test case
+// Using this as a local variable
+// expected compile error: E_RESERVED_KEYWORD_AS_IDENTIFIER
+// Author: Aaron Wollman (Summer 2021)
+
+class Main() {
+    int main(){
+        int this;
+        this = 5;
+        return this;
+    }
+}

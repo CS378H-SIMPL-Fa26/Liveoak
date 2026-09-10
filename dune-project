@@ -13,4 +13,7 @@
  (synopsis "The LiveOak compiler")
  (depends
   (ocaml (= 5.4.0))
-  (dune (>= 3.23))))
+  (dune (>= 3.23))
+  core
+  core_unix
+  ppx_let))

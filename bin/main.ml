@@ -2,24 +2,7 @@ open Liveoak_support
 open Liveoak_frontend
 open Liveoak_sema
 open Liveoak_interp
-
-let usage_exit () : 'a =
-  prerr_endline
-    "usage: liveoakc <command> [FILE] [options]\n\n\
-     commands:\n\
-    \  lex        dump tokens, one 'LINE<TAB>TOKEN' per line\n\
-    \  parse      parse and print the AST as s-expressions\n\
-    \  print      parse and pretty-print back to LO source\n\
-    \  roundtrip  parse, pretty-print, re-parse; fail if the ASTs differ\n\
-    \  check      run the compiler pipeline (parse, wellformed, resolve, \
-     typecheck)\n\
-    \  interpret  check and execute an LO program with the tree walker\n\n\
-     options (check/interpret):\n\
-    \  --dump-after=PASS   print the IR after PASS (repeatable; 'all')\n\
-    \  --dump-on-error     print a failing pass's input IR to stderr\n\
-    \  --stop-after=PASS   stop the pipeline after PASS\n\n\
-     FILE omitted or '-' reads from stdin.";
-  exit 2
+module Command = Core.Command
 
 let read_input (file : string option) : string * string =
   match file with
@@ -62,8 +45,11 @@ let pp_token (ppf : Format.formatter) : Token.t -> unit = function
   | KW_VOID -> Format.pp_print_string ppf "KW_VOID"
   | LBRACE -> Format.pp_print_string ppf "LBRACE"
   | RBRACE -> Format.pp_print_string ppf "RBRACE"
+  | LBRACKET -> Format.pp_print_string ppf "LBRACKET"
+  | RBRACKET -> Format.pp_print_string ppf "RBRACKET"
   | LPAREN -> Format.pp_print_string ppf "LPAREN"
   | RPAREN -> Format.pp_print_string ppf "RPAREN"
+  | DOT -> Format.pp_print_string ppf "DOT"
   | SEMI -> Format.pp_print_string ppf "SEMI"
   | COMMA -> Format.pp_print_string ppf "COMMA"
   | QUESTION -> Format.pp_print_string ppf "QUESTION"
@@ -93,22 +79,30 @@ let cmd_lex (file : string option) : unit =
       in
       loop ())
 
-let parse ~(file : string) (src : string) : Ast.t =
-  with_diagnostics ~file (fun () -> Parser.parse (Lexer.of_string src))
+(* Which program shape the parser expects: classes (LO-3 and later) or the
+   LO-2 sequence of top-level methods. *)
+type entry = Lexer.t -> Ast.t
 
-let cmd_parse (file : string option) : unit =
-  let name, src = read_input file in
-  Format.printf "%a@." Ast_printer.dump (parse ~file:name src)
+let parse ~(entry : entry) ~(file : string) (src : string) : Ast.t =
+  with_diagnostics ~file (fun () -> entry (Lexer.of_string src))
 
-let cmd_print (file : string option) : unit =
+let cmd_parse ~(entry : entry) (file : string option) : unit =
   let name, src = read_input file in
-  print_string (Pretty.to_string (parse ~file:name src))
+  Format.printf "%a@." Ast_printer.dump (parse ~entry ~file:name src)
+
+let cmd_print ~(entry : entry) (file : string option) : unit =
+  let name, src = read_input file in
+  print_string (Pretty.to_string (parse ~entry ~file:name src))
 
 let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
   let desc =
     match e.desc with
-    | (Ast.Lit _ | Ast.Var _) as k -> k
+    | (Ast.Lit _ | Ast.Var _ | Ast.This | Ast.Null) as k -> k
     | Call (f, args) -> Ast.Call (f, List.map erase_locs_expr args)
+    | New (name, args) -> New (name, List.map erase_locs_expr args)
+    | MethodCall (receiver, name, args) ->
+        MethodCall
+          (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
@@ -127,6 +121,8 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
   let desc =
     match s.desc with
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
+    | CallStmt (receiver, name, args) ->
+        CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
@@ -151,15 +147,40 @@ let erase_locs_method (m : Ast.method_decl) : Ast.method_decl =
     mloc = Loc.dummy;
   }
 
-let erase_locs (Ast.Program methods : Ast.t) : Ast.t =
-  Program (List.map erase_locs_method methods)
+let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
+  {
+    c with
+    ctor_formals =
+      List.map
+        (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
+        c.ctor_formals;
+    ctor_delegate = Option.map (List.map erase_locs_expr) c.ctor_delegate;
+    ctor_decls = List.map erase_locs_var_decl c.ctor_decls;
+    ctor_stmts = List.map erase_locs_stmt c.ctor_stmts;
+    ctor_loc = Loc.dummy;
+  }
 
-let cmd_roundtrip (file : string option) : unit =
+let erase_locs_class (c : Ast.class_decl) : Ast.class_decl =
+  {
+    c with
+    fields = List.map erase_locs_var_decl c.fields;
+    constructors =
+      Option.map (Nonempty.map erase_locs_constructor) c.constructors;
+    methods = List.map erase_locs_method c.methods;
+    class_loc = Loc.dummy;
+  }
+
+let erase_locs (program : Ast.t) : Ast.t =
+  match program with
+  | Ast.Program methods -> Program (List.map erase_locs_method methods)
+  | ClassProgram classes -> ClassProgram (List.map erase_locs_class classes)
+
+let cmd_roundtrip ~(entry : entry) (file : string option) : unit =
   let name, src = read_input file in
-  let ast1 = parse ~file:name src in
+  let ast1 = parse ~entry ~file:name src in
   let printed = Pretty.to_string ast1 in
   let ast2 =
-    match Diag.protect (fun () -> Parser.parse (Lexer.of_string printed)) with
+    match Diag.protect (fun () -> entry (Lexer.of_string printed)) with
     | Ok ast -> ast
     | Error d ->
         Format.eprintf
@@ -187,76 +208,105 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
     stop_after;
   }
 
-let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
-  Lexer.of_string src |> Pass.apply ctx Parser.pass
+let checked_program ~(entry : entry) (ctx : Pass.ctx) (src : string) :
+    Typed_ast.t =
+  Lexer.of_string src
+  |> Pass.apply ctx (Parser.pass entry)
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
 
-let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_check ~(entry : entry) (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
+      try ignore (checked_program ~entry ctx src : Typed_ast.t)
+      with Pass.Stop -> ())
 
-let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_interpret ~(entry : entry) (file : string option) ~(ctx : Pass.ctx) :
+    unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        match Interpreter.run (checked_program ctx src) with
+        match Interpreter.run (checked_program ~entry ctx src) with
         | Ok result -> exit (Int32.to_int result)
         | Error { message; exit_code } ->
             prerr_endline message;
             exit exit_code
       with Pass.Stop -> ())
 
-let () =
-  match Array.to_list Sys.argv with
-  | argv0 :: cmd :: rest -> (
-      let file = ref None
-      and dump_after = ref []
-      and dump_on_error = ref false
-      and stop_after = ref None in
-      let anon arg =
-        if Option.is_none !file then file := Some arg
-        else raise (Arg.Bad "at most one FILE argument")
-      in
-      let common_specs =
-        [ ("-", Arg.Unit (fun () -> anon "-"), " read from stdin") ]
-      in
-      let pipeline_specs =
-        [
-          ( "--dump-after",
-            Arg.String (fun v -> dump_after := !dump_after @ [ v ]),
-            "PASS print the IR after PASS (repeatable; 'all')" );
-          ( "--dump-on-error",
-            Arg.Set dump_on_error,
-            " print a failing pass's input IR to stderr" );
-          ( "--stop-after",
-            Arg.String (fun v -> stop_after := Some v),
-            "PASS stop the pipeline after PASS" );
-        ]
-      in
-      let has_pipeline_options = cmd = "check" || cmd = "interpret" in
-      let specs =
-        common_specs @ if has_pipeline_options then pipeline_specs else []
-      in
-      (try
-         Arg.parse_argv ~current:(ref 0)
-           (Array.of_list (argv0 :: rest))
-           specs anon "liveoakc"
-       with Arg.Bad _ | Arg.Help _ -> usage_exit ());
-      match cmd with
-      | "lex" -> cmd_lex !file
-      | "parse" -> cmd_parse !file
-      | "print" -> cmd_print !file
-      | "roundtrip" -> cmd_roundtrip !file
-      | "check" | "interpret" ->
-          let ctx =
-            pipeline_ctx ~dump_after:!dump_after ~dump_on_error:!dump_on_error
-              ~stop_after:!stop_after
-          in
-          if cmd = "check" then cmd_check !file ~ctx
-          else cmd_interpret !file ~ctx
-      | _ -> usage_exit ())
-  | _ -> usage_exit ()
+(* Every subcommand takes an optional FILE ('-' or absent reads stdin). Those
+   that parse also take -lo2, selecting the LO-2 program shape. *)
+let file_param : string option Command.Param.t =
+  let open Command.Param in
+  anon (maybe ("FILE" %: string))
+
+let source_params : (string option * entry) Command.Param.t =
+  let%map_open.Command file = file_param
+  and lo2 =
+    flag "-lo2" no_arg
+      ~doc:" parse top-level methods (LO-2) instead of classes (LO-3+)"
+  in
+  (file, if lo2 then Parser.parse_methods else Parser.parse_classes)
+
+(* The pass-framework flags shared by every subcommand that runs the
+   pipeline. *)
+let pipeline_params : Pass.ctx Command.Param.t =
+  let%map_open.Command dump_after =
+    flag "-dump-after" (listed string)
+      ~doc:"PASS print the IR after PASS (repeatable; 'all')"
+  and dump_on_error =
+    flag "-dump-on-error" no_arg
+      ~doc:" print a failing pass's input IR to stderr"
+  and stop_after =
+    flag "-stop-after" (optional string)
+      ~doc:"PASS stop the pipeline after PASS"
+  in
+  pipeline_ctx ~dump_after ~dump_on_error ~stop_after
+
+let lex_command : Command.t =
+  Command.basic ~summary:"dump tokens, one 'LINE<TAB>TOKEN' per line"
+    (let%map_open.Command file = file_param in
+     fun () -> cmd_lex file)
+
+let parse_command : Command.t =
+  Command.basic ~summary:"parse and print the AST as s-expressions"
+    (let%map_open.Command file, entry = source_params in
+     fun () -> cmd_parse ~entry file)
+
+let print_command : Command.t =
+  Command.basic ~summary:"parse and pretty-print back to LO source"
+    (let%map_open.Command file, entry = source_params in
+     fun () -> cmd_print ~entry file)
+
+let roundtrip_command : Command.t =
+  Command.basic
+    ~summary:"parse, pretty-print, re-parse; fail if the ASTs differ"
+    (let%map_open.Command file, entry = source_params in
+     fun () -> cmd_roundtrip ~entry file)
+
+let check_command : Command.t =
+  Command.basic
+    ~summary:"run the compiler pipeline (parse, wellformed, resolve, typecheck)"
+    (let%map_open.Command file, entry = source_params
+     and ctx = pipeline_params in
+     fun () -> cmd_check ~entry file ~ctx)
+
+let interpret_command : Command.t =
+  Command.basic ~summary:"check and execute an LO program with the tree walker"
+    (let%map_open.Command file, entry = source_params
+     and ctx = pipeline_params in
+     fun () -> cmd_interpret ~entry file ~ctx)
+
+let command : Command.t =
+  Command.group ~summary:"The LiveOak compiler"
+    [
+      ("lex", lex_command);
+      ("parse", parse_command);
+      ("print", print_command);
+      ("roundtrip", roundtrip_command);
+      ("check", check_command);
+      ("interpret", interpret_command);
+    ]
+
+let () = Command_unix.run command
