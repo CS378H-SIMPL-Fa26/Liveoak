@@ -5,6 +5,13 @@ type t =
   | E_MALFORMED_CLASS_DECL (* class sections missing, misordered, or empty [] *)
   | E_MALFORMED_CONSTRUCTOR (* constructor not named after its class *)
   | E_DELEGATION_NOT_FIRST_STATEMENT (* this(...) not the constructor prefix *)
+  | E_DUPLICATE_CLASS_NAME
+  | E_DUPLICATE_FIELD
+  | E_DUPLICATE_CONSTRUCTOR_ARITY
+  | E_FIELD_TYPED_VOID
+  | E_FORMAL_TYPED_VOID
+  | E_RETURN_IN_VOID_METHOD
+  | E_RETURN_IN_CONSTRUCTOR
   | E_BREAK_OUTSIDE_LOOP
   | E_DUPLICATE_METHOD
   | E_LOCAL_SHADOWS_FORMAL
