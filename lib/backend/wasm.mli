@@ -5,16 +5,25 @@
 open Liveoak_frontend
 open Liveoak_sema
 
-module Var_decl : sig
+module String_pool : sig
   type t
+  type literal = { label : string; byte_length : int }
 
-  val create : Typed_ast.var -> t
+  val create : unit -> t
+
+  val add : t -> string -> literal
+  (** Register literal bytes, reusing their label if already present. *)
+
+  val literals : t -> (string * literal) list
 end
 
 module Expr : sig
   type t
 
   val create : Typed_ast.expr -> t
+
+  val to_string : String_pool.t -> t -> string
+  (** Emit the expression, registering string literals in the supplied pool. *)
 end
 
 module Stmt : sig
@@ -22,10 +31,15 @@ module Stmt : sig
 
   val create : Typed_ast.stmt -> t
 
+  val to_string : String_pool.t -> break_depth:int option -> t -> string
+  (** [break_depth] is the enclosing loop's exit-label depth, or [None] outside
+      a loop. *)
+
   module Block : sig
     type t
 
     val create : Typed_ast.block -> t
+    val to_string : String_pool.t -> break_depth:int option -> t -> string
   end
 end
 
@@ -33,12 +47,14 @@ module Method_decl : sig
   type t
 
   val create : Typed_ast.method_decl -> t
+  val to_string : String_pool.t -> t -> string
 end
 
 module Program : sig
   type t
 
   val create : Typed_ast.method_decl list -> t
+  val to_string : t -> string
 end
 
 type t
