@@ -1,6 +1,7 @@
 open Liveoak_support
 open Liveoak_frontend
 open Liveoak_sema
+open Liveoak_interp
 
 let usage_exit () : 'a =
   prerr_endline
@@ -10,8 +11,10 @@ let usage_exit () : 'a =
     \  parse      parse and print the AST as s-expressions\n\
     \  print      parse and pretty-print back to LO source\n\
     \  roundtrip  parse, pretty-print, re-parse; fail if the ASTs differ\n\
-    \  check      run the compiler pipeline (parse, wellformed, resolve, typecheck)\n\n\
-     options (check):\n\
+    \  check      run the compiler pipeline (parse, wellformed, resolve, \
+     typecheck)\n\
+    \  interpret  check and execute an LO program with the tree walker\n\n\
+     options (check/interpret):\n\
     \  --dump-after=PASS   print the IR after PASS (repeatable; 'all')\n\
     \  --dump-on-error     print a failing pass's input IR to stderr\n\
     \  --stop-after=PASS   stop the pipeline after PASS\n\n\
@@ -175,26 +178,36 @@ let dump_of_flags (values : string list) : Pass.dump =
   if List.mem "all" values then All
   else match values with [] -> No_dump | v :: vs -> Only Nonempty.(v :: vs)
 
-let cmd_check (file : string option) ~(dump_after : string list)
-    ~(dump_on_error : bool) ~(stop_after : string option) : unit =
+let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
+    ~(stop_after : string option) : Pass.ctx =
+  {
+    Pass.default_ctx with
+    dump = dump_of_flags dump_after;
+    dump_on_error;
+    stop_after;
+  }
+
+let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
+  Lexer.of_string src |> Pass.apply ctx Parser.pass
+  |> Pass.apply ctx Wellformed.pass
+  |> Pass.apply ctx Resolve.pass
+  |> Pass.apply ctx Typecheck.pass
+  |> Pass.apply ctx Entrypoint.pass
+
+let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
-  let ctx =
-    {
-      Pass.default_ctx with
-      dump = dump_of_flags dump_after;
-      dump_on_error;
-      stop_after;
-    }
-  in
+  with_diagnostics ~file:name (fun () ->
+      try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
+
+let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
+  let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let (_ : Typed_ast.t) =
-          Lexer.of_string src |> Pass.apply ctx Parser.pass
-          |> Pass.apply ctx Wellformed.pass
-          |> Pass.apply ctx Resolve.pass
-          |> Pass.apply ctx Typecheck.pass
-        in
-        ()
+        match Interpreter.run (checked_program ctx src) with
+        | Ok result -> exit (Int32.to_int result)
+        | Error { message; exit_code } ->
+            prerr_endline message;
+            exit exit_code
       with Pass.Stop -> ())
 
 let () =
@@ -211,7 +224,7 @@ let () =
       let common_specs =
         [ ("-", Arg.Unit (fun () -> anon "-"), " read from stdin") ]
       in
-      let check_specs =
+      let pipeline_specs =
         [
           ( "--dump-after",
             Arg.String (fun v -> dump_after := !dump_after @ [ v ]),
@@ -224,7 +237,10 @@ let () =
             "PASS stop the pipeline after PASS" );
         ]
       in
-      let specs = common_specs @ if cmd = "check" then check_specs else [] in
+      let has_pipeline_options = cmd = "check" || cmd = "interpret" in
+      let specs =
+        common_specs @ if has_pipeline_options then pipeline_specs else []
+      in
       (try
          Arg.parse_argv ~current:(ref 0)
            (Array.of_list (argv0 :: rest))
@@ -235,8 +251,12 @@ let () =
       | "parse" -> cmd_parse !file
       | "print" -> cmd_print !file
       | "roundtrip" -> cmd_roundtrip !file
-      | "check" ->
-          cmd_check !file ~dump_after:!dump_after ~dump_on_error:!dump_on_error
-            ~stop_after:!stop_after
+      | "check" | "interpret" ->
+          let ctx =
+            pipeline_ctx ~dump_after:!dump_after ~dump_on_error:!dump_on_error
+              ~stop_after:!stop_after
+          in
+          if cmd = "check" then cmd_check !file ~ctx
+          else cmd_interpret !file ~ctx
       | _ -> usage_exit ())
   | _ -> usage_exit ()

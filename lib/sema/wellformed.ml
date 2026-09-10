@@ -60,6 +60,20 @@ let rec check_breaks ~(in_loop : bool) (b : Ast.block) : unit =
       | Assign _ | Return _ | Skip -> ())
     b.stmts
 
+let rec returns (b : Ast.block) : bool =
+  List.exists
+    (fun (s : Ast.stmt) ->
+      match s.desc with
+      | Return _ -> true
+      | If (_, then_, else_) -> returns then_ && returns else_
+      | While _ | Assign _ | Break | Skip -> false)
+    (Nonempty.to_list b.stmts)
+
+let check_returns (m : Ast.method_decl) : unit =
+  if not (returns m.body) then
+    Diag.errorf ~code:Error_code.E_RETURN_MISSING ~loc:m.mloc
+      "method '%s' can reach the end of its body without returning" m.mname
+
 let check_method_names (methods : Ast.method_decl list) : unit =
   let seen = Hashtbl.create 16 in
   List.iter
@@ -76,7 +90,8 @@ let run (Ast.Program methods as program : Ast.t) : Ast.t =
   List.iter
     (fun (m : Ast.method_decl) ->
       check_scope m.formals (hoisted_decls m.body);
-      check_breaks ~in_loop:false m.body)
+      check_breaks ~in_loop:false m.body;
+      check_returns m)
     methods;
   program
 

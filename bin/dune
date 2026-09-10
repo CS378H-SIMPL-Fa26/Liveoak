@@ -2,4 +2,4 @@
  (name main)
  (public_name liveoakc)
  (package liveoak)
- (libraries liveoak_support liveoak_frontend liveoak_sema))
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_interp))
