@@ -1,3 +1,4 @@
 (library
  (name liveoak_backend)
+ (private_modules wasm_object)
  (libraries liveoak_support liveoak_frontend liveoak_sema sexplib))
