@@ -97,6 +97,14 @@ a loop, but a break in an if inside a while is fine.
   examples/lo1-errors/nested_duplicate_decl.lo:5: error[E_DUPLICATE_LOCAL]: variable 'x' is already declared in this scope (line 3)
   [1]
 
+A return in only one branch is insufficient. The program must be rejected
+before the interpreter can reach the end of the method and violate its typed-AST
+invariant.
+
+  $ liveoakc interpret examples/lo2-errors/missing_return.lo
+  examples/lo2-errors/missing_return.lo:2: error[E_RETURN_MISSING]: method 'main' can reach the end of its body without returning
+  [1]
+
 --stop-after halts the pipeline, so a duplicate is not reached:
 
   $ liveoakc check --stop-after=parse examples/lo0-errors/duplicate_decl.lo

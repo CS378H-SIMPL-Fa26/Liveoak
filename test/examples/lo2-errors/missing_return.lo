@@ -1,0 +1,10 @@
+// The false branch reaches the end of main without returning.
+int main() {
+    bool condition;
+    condition = false;
+    if (condition) {
+        return 0;
+    } else {
+        ;
+    }
+}
