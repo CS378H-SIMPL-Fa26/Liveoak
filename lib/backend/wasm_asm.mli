@@ -1,5 +1,3 @@
-(** Internal representation and encoder for relocatable WebAssembly objects. *)
-
 type value_type = I32
 type label = int
 
@@ -14,8 +12,6 @@ type instruction =
   | Return
   | Call of string
   | Data_address of string
-      (** Address of pooled immutable bytes. Emits a relocated [i32.const]; does
-          not allocate an object or append a terminator. *)
   | Local_get of int
   | Local_set of int
   | I32_const of int32
@@ -45,4 +41,6 @@ type import = {
   import_results : int;
 }
 
-val encode : imports:import list -> func list -> bytes
+val to_string : imports:import list -> func list -> string
+(** Immutable data addresses are emitted symbolically; Clang handles
+    relocations. *)

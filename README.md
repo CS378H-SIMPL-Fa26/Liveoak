@@ -48,10 +48,38 @@ print      pretty-print back to LO0 source
 roundtrip  parse -> print -> parse; silent iff ASTs match
 check      run the pipeline (parse, well-formedness, name resolution)
            [--dump-after=PASS ...] [--stop-after=PASS]
+asm        emit LLVM-style Wasm assembly (.s) for Clang
 ```
 
 Exit codes: `0` ok, `1` compile error (diagnostic on stderr as
 `file:line: error[E_CODE]: message`), `2` usage.
+
+## Assembling WebAssembly
+
+Use the course image from `../lo-testing/docker/Dockerfile`; it includes Clang
+with the Wasm target and `wasm-ld`. From this repository:
+
+```sh
+docker build --platform=linux/amd64 -t cs378h:latest ../lo-testing/docker/
+dune exec liveoakc -- asm path/to/program.lo > student.s
+docker run --rm --platform=linux/amd64 -v "$PWD":/work cs378h:latest \
+  clang --target=wasm32-unknown-unknown -c student.s -o student.o
+```
+
+With the Wasm runtime archive available at `liblo_runtime.a` in the mounted
+directory, link the object:
+
+```sh
+docker run --rm --platform=linux/amd64 -v "$PWD":/work cs378h:latest \
+  wasm-ld --no-entry --export=lo_entry --allow-undefined \
+  student.o liblo_runtime.a -o program.wasm
+```
+
+`Wasm.to_string` and `Wasm.write` emit assembly text. Clang supplies the object
+encoding and relocation records; the compiler no longer encodes those itself.
+String literals use UTF-8 byte data and call `lo_string_new`. The runtime's
+string stubs must be implemented to execute them, and generated GC root
+tracking is still pending.
 
 ## Developing
 

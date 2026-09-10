@@ -42,20 +42,21 @@ let program result : Typed_ast.t =
 
 let () =
   let object_file =
-    Wasm.create (program (int 42l)) Symtab.empty |> Wasm.to_bytes
+    Wasm.create (program (int 42l)) Symtab.empty |> Wasm.to_string
   in
-  let contents = Bytes.to_string object_file in
-  assert (String.starts_with ~prefix:"\x00asm\x01\x00\x00\x00" contents);
-  assert (contains contents "linking");
-  assert (contains contents "reloc.CODE");
+  let contents = object_file in
+  assert (contains contents ".functype lo_entry () -> (i32)");
+  assert (contains contents "i32.const 42");
+  assert (contains contents "call lo.user.main");
   let literal = "LiveOak \240\159\140\179" in
   let comparison = binary Seq (string literal) (string literal) TBool in
   let object_file =
     Wasm.create (program (cond comparison (int 42l) (int 0l))) Symtab.empty
-    |> Wasm.to_bytes
+    |> Wasm.to_string
   in
-  let contents = Bytes.to_string object_file in
-  assert (contains contents literal);
-  assert (contains contents ".rodata.liveoak");
-  assert (contains contents "lo_string_new");
-  print_endline "test_wasm: relocatable object emitted"
+  let contents = object_file in
+  assert (contains contents "i32.const 12\n  call lo_string_new");
+  assert (contains contents ".int8 240\n  .int8 159\n  .int8 140\n  .int8 179");
+  assert (contains contents ".L.data.0:");
+  assert (not (contains contents ".L.data.1:"));
+  print_endline "test_wasm: assembly assertions passed"

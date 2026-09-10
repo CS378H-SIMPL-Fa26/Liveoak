@@ -10,7 +10,9 @@ let usage_exit () : 'a =
     \  parse      parse and print the AST as s-expressions\n\
     \  print      parse and pretty-print back to LO source\n\
     \  roundtrip  parse, pretty-print, re-parse; fail if the ASTs differ\n\
-    \  check      run the compiler pipeline (parse, wellformed, resolve, typecheck)\n\n\
+    \  check      run the compiler pipeline (parse, wellformed, resolve, \
+     typecheck)\n\
+    \  asm        emit LLVM-style WebAssembly assembly for Clang\n\n\
      options (check):\n\
     \  --dump-after=PASS   print the IR after PASS (repeatable; 'all')\n\
     \  --dump-on-error     print a failing pass's input IR to stderr\n\
@@ -197,6 +199,19 @@ let cmd_check (file : string option) ~(dump_after : string list)
         ()
       with Pass.Stop -> ())
 
+let cmd_asm file =
+  let name, src = read_input file in
+  with_diagnostics ~file:name (fun () ->
+      let ctx = Pass.default_ctx in
+      let resolved =
+        Lexer.of_string src |> Pass.apply ctx Parser.pass
+        |> Pass.apply ctx Wellformed.pass
+        |> Pass.apply ctx Resolve.pass
+      in
+      let typed_ast = Pass.apply ctx Typecheck.pass resolved in
+      let wasm = Liveoak_backend.Wasm.create typed_ast (snd resolved) in
+      Liveoak_backend.Wasm.write stdout wasm)
+
 let () =
   match Array.to_list Sys.argv with
   | argv0 :: cmd :: rest -> (
@@ -235,6 +250,7 @@ let () =
       | "parse" -> cmd_parse !file
       | "print" -> cmd_print !file
       | "roundtrip" -> cmd_roundtrip !file
+      | "asm" -> cmd_asm !file
       | "check" ->
           cmd_check !file ~dump_after:!dump_after ~dump_on_error:!dump_on_error
             ~stop_after:!stop_after

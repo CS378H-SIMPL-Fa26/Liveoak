@@ -1,7 +1,6 @@
-(** Binary WebAssembly generation.
-
-    The emitted bytes form a relocatable WebAssembly object file suitable for
-    linking with the LiveOak runtime using [wasm-ld]. *)
+(** LLVM-style WebAssembly assembly generation. Assemble the output with
+    [clang --target=wasm32-unknown-unknown -c] to produce a relocatable object
+    for linking with the LiveOak runtime. *)
 
 open Liveoak_frontend
 open Liveoak_sema
@@ -45,11 +44,11 @@ end
 type t
 
 val create : Typed_ast.t -> Symtab.t -> t
-(** [create typed_ast symbol_table] prepares [typed_ast] for binary emission.
+(** [create typed_ast symbol_table] prepares [typed_ast] for assembly emission.
     The symbol table remains available to later backend stages. *)
 
-val to_bytes : t -> bytes
-(** Encode an ABI-compliant relocatable WebAssembly object file. *)
+val to_string : t -> string
+(** Emit LLVM-style Wasm assembly (.s), including functions and literal data. *)
 
 val write : out_channel -> t -> unit
-(** [write channel wasm] writes the encoded object file to [channel]. *)
+(** [write channel wasm] writes assembly text to [channel]. *)

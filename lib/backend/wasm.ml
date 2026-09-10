@@ -1,7 +1,7 @@
 open Liveoak_support
 open Liveoak_frontend
 open Liveoak_sema
-open Wasm_object
+open Wasm_asm
 
 let user_symbol name = "lo.user." ^ name
 
@@ -268,8 +268,8 @@ type t = { program : Program.t; symbol_table : Symtab.t }
 let create (Typed_ast.Program methods) symbol_table =
   { program = Program.create methods; symbol_table }
 
-let to_bytes { program; symbol_table = _ } =
-  Wasm_object.encode ~imports:runtime_imports
+let to_string { program; symbol_table = _ } =
+  Wasm_asm.to_string ~imports:runtime_imports
     (integer_helpers @ Program.functions program @ [ entry ])
 
-let write channel wasm = output_bytes channel (to_bytes wasm)
+let write channel wasm = output_string channel (to_string wasm)
