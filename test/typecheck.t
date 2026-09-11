@@ -1,5 +1,5 @@
-The existing LO-2 corpus exercises valid primitive, Boolean, string, call,
-and conditional expressions.
+The programs ported from the LO-2 conformance corpus exercise valid
+primitive, Boolean, string, call, and conditional expressions.
 
   $ liveoakc check examples/lo2/test_33.lo
   $ liveoakc check examples/lo2/test_34.lo
@@ -283,7 +283,7 @@ Actual arguments must agree with their corresponding formal parameter types.
   examples/lo2-errors/test_22.lo:6: error[E_ACTUAL_TYPE_MISMATCH]: argument 2 of method 'Main.xyz' has type int; expected String
   [1]
 
-Both branches of a conditional expression must have the same type in LO-2.
+Both branches of a conditional expression must have the same type.
 
   $ printf 'class Main () {\nint main() { return (true ? 1 : false); }\n\n}\n' | liveoakc check -
   <stdin>:2: error[E_CONDITIONAL_TYPE_MISMATCH]: conditional branches have incompatible types: int and bool

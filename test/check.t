@@ -251,7 +251,7 @@ Plain parse does not run the checks (they are a separate pass):
   (program
     (class Main
 
-The whole LO-2 valid corpus parses and passes well-formedness. We should automate this better.
+Every program ported from the LO-2 valid corpus checks.
 
   $ for f in examples/lo2/*.lo; do liveoakc check "$f" || echo "FAIL: $f"; done
 

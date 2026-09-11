@@ -138,7 +138,8 @@ Malformed expressions.
   examples/lo2-errors/test_20.lo:15: error[E_PARSE_PHASE_OTHER]: expected ';' but found ')'
   [1]
 
-LO-2 has a call expression but no call statement.
+A call needs a receiver; a bare name followed by '(' is neither a
+statement nor an expression.
 
   $ liveoakc parse examples/lo2-errors/call_as_statement.lo
   examples/lo2-errors/call_as_statement.lo:8: error[E_PARSE_PHASE_OTHER]: expected '=' or '.' but found '('

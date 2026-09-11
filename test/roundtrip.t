@@ -4,7 +4,7 @@ failure. Adding a corpus file automatically extends this test.
 
   $ for f in examples/lo0/*.lo examples/lo1/*.lo; do liveoakc roundtrip "$f" || echo "FAIL: $f"; done
 
-The LO-2 conformance corpus round-trips too.
+The programs ported from the LO-2 conformance corpus round-trip too.
 
   $ for f in examples/lo2/*.lo; do liveoakc roundtrip "$f" || echo "FAIL: $f"; done
 

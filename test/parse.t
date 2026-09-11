@@ -163,8 +163,8 @@ Grouping parens produce no AST node: `((((x))))` is just a var.
             (skip)
             (return (int 0)))))))
 
-LO-2 methods: a program is method declarations; calls are expressions and
-return carries a value. From the conformance corpus.
+Programs ported from the LO-2 conformance corpus: calls are expressions
+and return carries a value.
 
   $ liveoakc parse examples/lo2/test_30.lo
   (program

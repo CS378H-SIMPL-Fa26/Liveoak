@@ -83,7 +83,7 @@ Printing is idempotent: print . parse . print = print.
   $ liveoakc print - < once > twice
   $ diff once twice
 
-LO-2 methods print with a blank line between declarations; formals and
+Methods print with a blank line between declarations; formals and
 actuals are comma-separated.
 
   $ liveoakc print examples/lo2/test_30.lo
