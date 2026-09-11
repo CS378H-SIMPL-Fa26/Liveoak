@@ -160,6 +160,9 @@ let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
   | Var name -> resolve_var st ~owner ~scope ~loc:e.eloc name
   | New (name, args) ->
       let target = class_scope st ~loc:e.eloc name in
+      if name = "Input" || name = "Output" then
+        Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+          "preamble class '%s' cannot be instantiated" name;
       let arity = List.length args in
       if Option.is_none (Symtab.Class_scope.get_constructor_sig target ~arity)
       then

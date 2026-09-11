@@ -147,13 +147,13 @@ Explicit constructors suppress the implicit signature.
 Input cannot be allocated by user code.
 
   $ printf 'class A () { Input f() { return new Input(); } }\n' | liveoakc check -stop-after resolve -
-  <stdin>:1: error[E_ARITY_MISMATCH]: class 'Input' has no constructor of arity 0
+  <stdin>:1: error[E_NAME_RESOLUTION_OTHER]: preamble class 'Input' cannot be instantiated
   [1]
 
 Output cannot be allocated by user code.
 
   $ printf 'class A () { Output f() { return new Output(); } }\n' | liveoakc check -stop-after resolve -
-  <stdin>:1: error[E_ARITY_MISMATCH]: class 'Output' has no constructor of arity 0
+  <stdin>:1: error[E_NAME_RESOLUTION_OTHER]: preamble class 'Output' cannot be instantiated
   [1]
 
 Missing delegation target.
