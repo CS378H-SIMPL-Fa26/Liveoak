@@ -20,6 +20,10 @@ module Binding = struct
   type t = Local of Var.t | Field of Field.t | Global of global
 end
 
+module Target = struct
+  type t = Local of Var.t | Field of Field.t
+end
+
 module Method_ref = struct
   type t = { owner : string; name : string; params : Ast.ty list; ret : Ast.ty }
 end
@@ -94,7 +98,7 @@ module Stmt = struct
   type t = { desc : kind; loc : Loc.t }
 
   and kind =
-    | Assign of Binding.t * Expr.t
+    | Assign of Target.t * Expr.t
     | CallStmt of Expr.call
     | If of Expr.t * block * block
     | While of Expr.t * block
@@ -168,6 +172,10 @@ let binding_words : Binding.t -> string list = function
   | Global g ->
       [ "global"; (match g with In -> "in" | Out -> "out" | Err -> "err") ]
 
+let target_words : Target.t -> string list = function
+  | Local v -> binding_words (Local v)
+  | Field f -> binding_words (Field f)
+
 let sexp_of_field (f : Field.t) =
   Sexp.list
     [ "field"; f.owner; string_of_int f.index; f.name; string_of_ty f.ty ]
@@ -219,7 +227,7 @@ and sexp_of_call name (call : Expr.call) =
 
 let rec sexp_of_stmt (s : Stmt.t) : Sexp.t =
   match s.desc with
-  | Assign (v, e) -> Sexp.list ("assign" :: binding_words v) [ sexp_of_expr e ]
+  | Assign (t, e) -> Sexp.list ("assign" :: target_words t) [ sexp_of_expr e ]
   | CallStmt call -> sexp_of_call "invoke-stmt" call
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]

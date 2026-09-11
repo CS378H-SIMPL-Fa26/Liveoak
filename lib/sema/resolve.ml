@@ -141,6 +141,17 @@ let resolve_var st ~owner ~scope ~loc name =
     Diag.errorf ~code:Error_code.E_UNKNOWN_VARIABLE ~loc
       "variable '%s' is not declared" name
 
+(* The pre-bound names are readable everywhere but are not variables. *)
+let resolve_assign_target st ~owner ~scope ~loc name =
+  match Symtab.lookup_instance st ~owner ~scope ~name with
+  | None ->
+      Diag.errorf ~code:Error_code.E_UNKNOWN_VARIABLE ~loc
+        "variable '%s' is not declared" name
+  | Some (Global _) ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc
+        "pre-bound name '%s' cannot be assigned" name
+  | Some (Frame _ | Field _) -> ()
+
 let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
   let expr = resolve_expr st ~owner ~scope in
   match e.desc with
@@ -174,7 +185,7 @@ let rec resolve_stmt st ~owner ~scope (s : Ast.stmt) =
   in
   match s.desc with
   | Assign (name, value) ->
-      resolve_var st ~owner ~scope ~loc:s.sloc name;
+      resolve_assign_target st ~owner ~scope ~loc:s.sloc name;
       expr value
   | CallStmt (receiver, _, args) ->
       expr receiver;

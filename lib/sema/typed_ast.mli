@@ -39,6 +39,15 @@ module Binding : sig
     | Global of global
 end
 
+module Target : sig
+  (** An assignable location: a frame variable or a field of the current
+      [this]. The pre-bound names are readable but never assignable. *)
+
+  type t =
+    | Local of Var.t
+    | Field of Field.t
+end
+
 module Method_ref : sig
   (** Resolved direct-call target. Owner and name uniquely identify an LO-3
       method; parameter types are non-void, while the return type may be void.
@@ -124,7 +133,7 @@ module Stmt : sig
            }
 
   and kind =
-    | Assign of Binding.t * Expr.t
+    | Assign of Target.t * Expr.t
     | CallStmt of Expr.call  (** Target returns void; no discarded values. *)
     | If of Expr.t * block * block
     | While of Expr.t * block

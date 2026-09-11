@@ -87,6 +87,18 @@ let lookup_binding ctx ~loc name : Binding.t =
   | Field (owner, f) -> Field (field_of_binding owner name f)
   | Global g -> Global (match g with In -> In | Out -> Out | Err -> Err)
 
+(* Resolution already rejects stores to the pre-bound names. *)
+let target_of_binding ~loc name : Binding.t -> Target.t = function
+  | Local v -> Local v
+  | Field f -> Field f
+  | Global _ ->
+      internal ~loc
+        ("assignment to pre-bound name '" ^ name ^ "' reached typechecking")
+
+let target_ty : Target.t -> Ast.ty = function
+  | Local v -> v.ty
+  | Field f -> f.ty
+
 let binding_ty : Binding.t -> Ast.ty = function
   | Local v -> v.ty
   | Field f -> f.ty
@@ -260,49 +272,49 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
   in
   { receiver; target = method_ref name sg; actuals }
 
-let check_assignment ctx ~loc target value : Stmt.t =
+let check_assignment ctx (target : Target.t) value : Stmt.kind =
   let value =
     check_expr ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH
-      ~context:"assignment value" (binding_ty target) value
+      ~context:"assignment value" (target_ty target) value
   in
-  { desc = Assign (target, value); loc }
+  Assign (target, value)
 
 let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
   let loc = s.sloc in
-  match s.desc with
-  | Assign (name, value) ->
-      check_assignment ctx ~loc (lookup_binding ctx ~loc name) value
-  | _ ->
-      let desc : Stmt.kind =
-        match s.desc with
-        | Assign _ -> assert false
-        | CallStmt (receiver, name, args) ->
-            CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
-        | If (condition, yes, no) ->
-            let condition =
-              check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
-                ~context:"if condition" TBool condition
-            in
-            If (condition, check_block ctx yes, check_block ctx no)
-        | While (condition, body) ->
-            let condition =
-              check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
-                ~context:"while condition" TBool condition
-            in
-            While (condition, check_block ctx body)
-        | Return value ->
-            let ty =
-              match ctx.return_ty with
-              | Some ty when ty <> TVoid -> ty
-              | _ -> internal ~loc "forbidden return reached typechecking"
-            in
-            Return
-              (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
-                 ~context:"return expression" ty value)
-        | Break -> Break
-        | Skip -> Skip
-      in
-      { desc; loc }
+  let desc : Stmt.kind =
+    match s.desc with
+    | Assign (name, value) ->
+        let target =
+          target_of_binding ~loc name (lookup_binding ctx ~loc name)
+        in
+        check_assignment ctx target value
+    | CallStmt (receiver, name, args) ->
+        CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+    | If (condition, yes, no) ->
+        let condition =
+          check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
+            ~context:"if condition" TBool condition
+        in
+        If (condition, check_block ctx yes, check_block ctx no)
+    | While (condition, body) ->
+        let condition =
+          check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
+            ~context:"while condition" TBool condition
+        in
+        While (condition, check_block ctx body)
+    | Return value ->
+        let ty =
+          match ctx.return_ty with
+          | Some ty when ty <> TVoid -> ty
+          | _ -> internal ~loc "forbidden return reached typechecking"
+        in
+        Return
+          (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
+             ~context:"return expression" ty value)
+    | Break -> Break
+    | Skip -> Skip
+  in
+  { desc; loc }
 
 and check_block ctx (b : Ast.block) = Nonempty.map (check_stmt ctx) b.stmts
 
@@ -388,7 +400,10 @@ let synthesize_constructor symbols owner loc (fields : Field.t list) :
     List.map
       (fun (field : Field.t) ->
         let value : Ast.expr = { desc = Var field.name; eloc = field.loc } in
-        check_assignment ctx ~loc:field.loc (Field field) value)
+        {
+          Stmt.desc = check_assignment ctx (Field field) value;
+          loc = field.loc;
+        })
       fields
   in
   { target; formals; locals; delegate = None; body; loc }

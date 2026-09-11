@@ -311,3 +311,15 @@ A failing resolution pass dumps its source AST.
   <stdin>:1: error[E_UNKNOWN_VARIABLE]: variable 'missing' is not declared
   [1]
 
+
+The pre-bound names may be read and passed but never assigned.
+
+  $ printf 'class Main () { int main() { out = err; return 0; } }\n' | liveoakc check -
+  <stdin>:1: error[E_NAME_RESOLUTION_OTHER]: pre-bound name 'out' cannot be assigned
+  [1]
+  $ printf 'class Main () { int main() { in = null; return 0; } }\n' | liveoakc check -
+  <stdin>:1: error[E_NAME_RESOLUTION_OTHER]: pre-bound name 'in' cannot be assigned
+  [1]
+  $ printf 'class Main () { int main() { err = out; return 0; } }\n' | liveoakc check -
+  <stdin>:1: error[E_NAME_RESOLUTION_OTHER]: pre-bound name 'err' cannot be assigned
+  [1]
