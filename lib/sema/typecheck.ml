@@ -78,6 +78,11 @@ let var_of_binding name (b : Symtab.Binding.t) : Var.t =
 let field_of_binding owner name (f : Symtab.Field.t) : Field.t =
   { owner; name; index = f.index; ty = f.ty; loc = f.loc }
 
+let global_of_symtab : Symtab.Global.t -> Binding.global = function
+  | In -> In
+  | Out -> Out
+  | Err -> Err
+
 let lookup_binding ctx ~loc name : Binding.t =
   match
     Symtab.lookup_instance ctx.symbols ~owner:ctx.owner ~scope:ctx.scope ~name
@@ -85,7 +90,7 @@ let lookup_binding ctx ~loc name : Binding.t =
   with
   | Frame b -> Local (var_of_binding name b)
   | Field (owner, f) -> Field (field_of_binding owner name f)
-  | Global g -> Global (match g with In -> In | Out -> Out | Err -> Err)
+  | Global g -> Global (global_of_symtab g)
 
 (* Resolution already rejects stores to the pre-bound names. *)
 let target_of_binding ~loc name : Binding.t -> Target.t = function
@@ -222,10 +227,10 @@ and check_expr ctx ~code ~context expected source =
     (infer_expr ctx source)
 
 and check_actuals ctx ~loc ~context params args =
-  if List.length params <> List.length args then
+  let expected = List.length params and received = List.length args in
+  if expected <> received then
     Diag.errorf ~code:Error_code.E_ARITY_MISMATCH ~loc
-      "%s expects %d arguments but received %d" context (List.length params)
-      (List.length args);
+      "%s expects %d arguments but received %d" context expected received;
   List.mapi
     (fun i (ty, arg) ->
       check_expr ctx ~code:Error_code.E_ACTUAL_TYPE_MISMATCH
