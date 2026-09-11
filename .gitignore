@@ -39,3 +39,4 @@ _opam/
 .direnv/
 result
 result-*
+test-outputs/

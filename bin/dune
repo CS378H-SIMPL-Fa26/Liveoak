@@ -1,5 +1,6 @@
 (executable
  (name main)
+ (modules main)
  (public_name liveoakc)
  (package liveoak)
  (libraries
@@ -11,3 +12,13 @@
   core_unix.command_unix)
  (preprocess
   (pps ppx_let)))
+
+; The conformance test runner. Optional: the grading environment has none of
+; its libraries; `dune build -p liveoak @install` skips it there.
+(executable
+ (name lo_test_runner)
+ (modules lo_test_runner)
+ (optional)
+ (public_name lo_test_runner)
+ (package liveoak)
+ (libraries liveoak_test_runner core_unix.command_unix))
