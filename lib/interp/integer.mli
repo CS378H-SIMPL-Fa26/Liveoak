@@ -1,4 +1,4 @@
-(** LO-2's signed, wrapping 32-bit integer operations. *)
+(** LiveOak's signed, wrapping 32-bit integer operations. *)
 
 val add : int32 -> int32 -> int32
 val sub : int32 -> int32 -> int32
