@@ -311,8 +311,3 @@ A failing resolution pass dumps its source AST.
   <stdin>:1: error[E_UNKNOWN_VARIABLE]: variable 'missing' is not declared
   [1]
 
-The legacy entry point rejects this outside an instance context.
-
-  $ printf 'int main() { return this; }\n' | liveoakc check -lo2 -stop-after resolve -
-  <stdin>:1: error[E_THIS_OUTSIDE_INSTANCE]: this requires an enclosing class instance
-  [1]

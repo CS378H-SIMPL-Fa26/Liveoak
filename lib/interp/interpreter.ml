@@ -1,3 +1,8 @@
+(* Execution will be migrated separately from the LO-3 checking pipeline. *)
+let run (_ : Liveoak_sema.Typed_ast.t) : (int32, Runtime_error.t) result =
+  Error { message = "LO-3 interpretation is not implemented"; exit_code = 2 }
+
+(*
 open Liveoak_frontend
 open Liveoak_sema
 
@@ -228,4 +233,4 @@ let run_program (Typed_ast.Program methods : Typed_ast.t) : int32 =
 let run (program : Typed_ast.t) : (int32, Runtime_error.t) result =
   try Ok (run_program program) with
   | Runtime_abort error -> Error error
-  | Out_of_memory -> Error Runtime_error.out_of_memory
+  | Out_of_memory -> Error Runtime_error.out_of_memory *)

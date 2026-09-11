@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Test string accumlation in while loop
 // main return value: 34
@@ -10,8 +11,8 @@ String orig_main() {
     target = ("abc" * 10);
     result = "abc";
     counter = 0;
-    while ((accumulate(result, "abc") < target)) {
-        result = (((counter % 3) = 0) ? accumulate(result, "abc") : result);
+    while ((this.accumulate(result, "abc") < target)) {
+        result = (((counter % 3) = 0) ? this.accumulate(result, "abc") : result);
         counter = (counter + 1);
         if (((result = target) | (result > target))) {
             return result;
@@ -25,5 +26,7 @@ String accumulate(String result, String addend) {
 }
 
 int main() {
-    return ((orig_main() = "abcabcabcabcabcabcabcabcabc") ? 34 : 0);
+    return ((this.orig_main() = "abcabcabcabcabcabcabcabcabc") ? 34 : 0);
+}
+
 }

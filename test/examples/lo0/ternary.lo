@@ -1,6 +1,9 @@
+class Main () {
 int main() {
     int x, y;
     x = ((x < y) ? x : y);
     y = ((x = 0) ? ((y > 0) ? 1 : 2) : ((y < 0) ? 3 : 4));
     return 0;
+}
+
 }

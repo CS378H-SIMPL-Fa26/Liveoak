@@ -1,5 +1,8 @@
+class Main () {
 // Missing type on main declaration
 
-main() {
+this.main() {
     return 0;
+}
+
 }

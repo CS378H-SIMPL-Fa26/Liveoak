@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Function return value is discarded
 // main return value: 0
@@ -14,6 +15,8 @@ int main ( )
 {
     int a, b;
     a = 5;
-    b = fun1 ( a );
+    b = this.fun1 ( a );
     return 0;
+}
+
 }

@@ -1,3 +1,4 @@
+class Main () {
 // LO has no overloading: two methods may not share a name, even with
 // different formals.
 int twice(int a) {
@@ -9,5 +10,7 @@ String twice(String a) {
 }
 
 int main() {
-    return twice(21);
+    return this.twice(21);
+}
+
 }

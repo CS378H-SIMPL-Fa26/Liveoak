@@ -1,5 +1,8 @@
+class Main () {
 int main() {
     int x, y;
     bool x;
     ;
+}
+
 }

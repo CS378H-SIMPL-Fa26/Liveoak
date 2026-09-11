@@ -79,26 +79,21 @@ let cmd_lex (file : string option) : unit =
       in
       loop ())
 
-(* Which program shape the parser expects: classes (LO-3 and later) or the
-   LO-2 sequence of top-level methods. *)
-type entry = Lexer.t -> Ast.t
+let parse ~(file : string) (src : string) : Ast.t =
+  with_diagnostics ~file (fun () -> Parser.parse_classes (Lexer.of_string src))
 
-let parse ~(entry : entry) ~(file : string) (src : string) : Ast.t =
-  with_diagnostics ~file (fun () -> entry (Lexer.of_string src))
-
-let cmd_parse ~(entry : entry) (file : string option) : unit =
+let cmd_parse (file : string option) : unit =
   let name, src = read_input file in
-  Format.printf "%a@." Ast_printer.dump (parse ~entry ~file:name src)
+  Format.printf "%a@." Ast_printer.dump (parse ~file:name src)
 
-let cmd_print ~(entry : entry) (file : string option) : unit =
+let cmd_print (file : string option) : unit =
   let name, src = read_input file in
-  print_string (Pretty.to_string (parse ~entry ~file:name src))
+  print_string (Pretty.to_string (parse ~file:name src))
 
 let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
   let desc =
     match e.desc with
     | (Ast.Lit _ | Ast.Var _ | Ast.This | Ast.Null) as k -> k
-    | Call (f, args) -> Ast.Call (f, List.map erase_locs_expr args)
     | New (name, args) -> New (name, List.map erase_locs_expr args)
     | MethodCall (receiver, name, args) ->
         MethodCall
@@ -172,15 +167,16 @@ let erase_locs_class (c : Ast.class_decl) : Ast.class_decl =
 
 let erase_locs (program : Ast.t) : Ast.t =
   match program with
-  | Ast.Program methods -> Program (List.map erase_locs_method methods)
   | ClassProgram classes -> ClassProgram (List.map erase_locs_class classes)
 
-let cmd_roundtrip ~(entry : entry) (file : string option) : unit =
+let cmd_roundtrip (file : string option) : unit =
   let name, src = read_input file in
-  let ast1 = parse ~entry ~file:name src in
+  let ast1 = parse ~file:name src in
   let printed = Pretty.to_string ast1 in
   let ast2 =
-    match Diag.protect (fun () -> entry (Lexer.of_string printed)) with
+    match
+      Diag.protect (fun () -> Parser.parse_classes (Lexer.of_string printed))
+    with
     | Ok ast -> ast
     | Error d ->
         Format.eprintf
@@ -208,46 +204,33 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
     stop_after;
   }
 
-let checked_program ~(entry : entry) (ctx : Pass.ctx) (src : string) :
-    Typed_ast.t =
-  Lexer.of_string src
-  |> Pass.apply ctx (Parser.pass entry)
+let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
+  Lexer.of_string src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
 
-let cmd_check ~(entry : entry) (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try ignore (checked_program ~entry ctx src : Typed_ast.t)
-      with Pass.Stop -> ())
+      try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
 
-let cmd_interpret ~(entry : entry) (file : string option) ~(ctx : Pass.ctx) :
-    unit =
+let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        match Interpreter.run (checked_program ~entry ctx src) with
+        match Interpreter.run (checked_program ctx src) with
         | Ok result -> exit (Int32.to_int result)
         | Error { message; exit_code } ->
             prerr_endline message;
             exit exit_code
       with Pass.Stop -> ())
 
-(* Every subcommand takes an optional FILE ('-' or absent reads stdin). Those
-   that parse also take -lo2, selecting the LO-2 program shape. *)
+(* Every subcommand takes an optional FILE; '-' or absence reads stdin. *)
 let file_param : string option Command.Param.t =
   let open Command.Param in
   anon (maybe ("FILE" %: string))
-
-let source_params : (string option * entry) Command.Param.t =
-  let%map_open.Command file = file_param
-  and lo2 =
-    flag "-lo2" no_arg
-      ~doc:" parse top-level methods (LO-2) instead of classes (LO-3+)"
-  in
-  (file, if lo2 then Parser.parse_methods else Parser.parse_classes)
 
 (* The pass-framework flags shared by every subcommand that runs the
    pipeline. *)
@@ -271,32 +254,30 @@ let lex_command : Command.t =
 
 let parse_command : Command.t =
   Command.basic ~summary:"parse and print the AST as s-expressions"
-    (let%map_open.Command file, entry = source_params in
-     fun () -> cmd_parse ~entry file)
+    (let%map_open.Command file = file_param in
+     fun () -> cmd_parse file)
 
 let print_command : Command.t =
   Command.basic ~summary:"parse and pretty-print back to LO source"
-    (let%map_open.Command file, entry = source_params in
-     fun () -> cmd_print ~entry file)
+    (let%map_open.Command file = file_param in
+     fun () -> cmd_print file)
 
 let roundtrip_command : Command.t =
   Command.basic
     ~summary:"parse, pretty-print, re-parse; fail if the ASTs differ"
-    (let%map_open.Command file, entry = source_params in
-     fun () -> cmd_roundtrip ~entry file)
+    (let%map_open.Command file = file_param in
+     fun () -> cmd_roundtrip file)
 
 let check_command : Command.t =
   Command.basic
     ~summary:"run the compiler pipeline (parse, wellformed, resolve, typecheck)"
-    (let%map_open.Command file, entry = source_params
-     and ctx = pipeline_params in
-     fun () -> cmd_check ~entry file ~ctx)
+    (let%map_open.Command file = file_param and ctx = pipeline_params in
+     fun () -> cmd_check file ~ctx)
 
 let interpret_command : Command.t =
   Command.basic ~summary:"check and execute an LO program with the tree walker"
-    (let%map_open.Command file, entry = source_params
-     and ctx = pipeline_params in
-     fun () -> cmd_interpret ~entry file ~ctx)
+    (let%map_open.Command file = file_param and ctx = pipeline_params in
+     fun () -> cmd_interpret file ~ctx)
 
 let command : Command.t =
   Command.group ~summary:"The LiveOak compiler"

@@ -1,10 +1,11 @@
+class Main () {
 // *Good testcase*
 // Sum binary numbers
 // main return value: 11110
 // Author: Tyler Collins
 
 int main() {
-    return binary_sum(1111, 1111);
+    return this.binary_sum(1111, 1111);
 }
 
 int binary_sum(int a, int b) {
@@ -24,11 +25,13 @@ int binary_sum(int a, int b) {
     if ((right_sum = 2))  {
         right_sum = 10;
     } else { ; }
-    left_sum = binary_sum(a_left, b_left);
+    left_sum = this.binary_sum(a_left, b_left);
     if ((right_sum = 10)) {
-        return (binary_sum(left_sum, 1) * 10);
+        return (this.binary_sum(left_sum, 1) * 10);
     } else {
         return ((left_sum * 10) + right_sum);
     }
     return (~1);
+}
+
 }

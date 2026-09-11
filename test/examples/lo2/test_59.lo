@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // String Operations
 // main return value: 59
@@ -15,5 +16,7 @@ String orig_main() {
 }
 
 int main() {
-    return ((orig_main() = "zZZZsllaf niapS ni niar ehTZZZz") ? 59 : 0);
+    return ((this.orig_main() = "zZZZsllaf niapS ni niar ehTZZZz") ? 59 : 0);
+}
+
 }

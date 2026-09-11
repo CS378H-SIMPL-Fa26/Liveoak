@@ -1,3 +1,4 @@
+class Main () {
 int main() {
     int i;
     bool b;
@@ -8,4 +9,6 @@ int main() {
     b = (!(!b));
     s = (~"reverse me");
     return 0;
+}
+
 }

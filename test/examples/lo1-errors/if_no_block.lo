@@ -1,6 +1,9 @@
+class Main () {
 int main() {
     bool p;
     int x;
     if (p) x = 1; else x = 2;
     return 0;
+}
+
 }

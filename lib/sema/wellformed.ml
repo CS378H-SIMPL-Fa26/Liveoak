@@ -199,20 +199,9 @@ let check_classes classes =
     classes;
   List.iter check_class classes
 
-let run (program : Ast.t) : Ast.t =
-  match program with
-  | ClassProgram classes ->
-      check_classes classes;
-      program
-  | Program methods ->
-      check_method_names methods;
-      List.iter
-        (fun (m : Ast.method_decl) ->
-          check_scope m.formals (hoisted_decls m.body);
-          check_breaks ~in_loop:false m.body;
-          check_returns m)
-        methods;
-      program
+let run (Ast.ClassProgram classes as program : Ast.t) : Ast.t =
+  check_classes classes;
+  program
 
 let pass : (Ast.t, Ast.t) Pass.t =
   Pass.make ~name:"wellformed" ~sentinel:Error_code.E_WELL_FORMEDNESS_OTHER

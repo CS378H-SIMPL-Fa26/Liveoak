@@ -1,3 +1,4 @@
+class Main () {
 // assigning to a name that was never declared
 
 int main() {
@@ -5,4 +6,6 @@ int main() {
     total = 3;
     a = 1;
     return a;
+}
+
 }

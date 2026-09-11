@@ -1,3 +1,4 @@
+class Main () {
 // the two arms of an if share the body's one flat scope
 
 int main() {
@@ -11,4 +12,6 @@ int main() {
         t = 2;
     }
     return 0;
+}
+
 }

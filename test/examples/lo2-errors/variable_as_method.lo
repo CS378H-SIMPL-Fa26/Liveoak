@@ -1,7 +1,10 @@
+class Main () {
 // ... and a variable is not a method
 
 int main() {
     int f;
     f = 3;
-    return f();
+    return this.f();
+}
+
 }

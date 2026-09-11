@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Function call
 // main return value: 15
@@ -15,5 +16,7 @@ int foo(int a) {
 }
 
 int main() {
-    return foo(5);
+    return this.foo(5);
+}
+
 }

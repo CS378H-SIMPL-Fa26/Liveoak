@@ -1,3 +1,4 @@
+class Main () {
 // Incorrect integer negation operator
 
 int main(){
@@ -5,4 +6,6 @@ int main(){
     isGt = (1 > 2);
     isLt = (1 < 2);
     return (isGt ? 1 : (isLt ? -1 : 0));
+}
+
 }

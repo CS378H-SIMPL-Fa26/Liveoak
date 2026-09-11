@@ -1,3 +1,4 @@
+class Main () {
 // Flat per-body scoping: the decl inside the while hoists and collides.
 int main() {
     int x;
@@ -6,4 +7,6 @@ int main() {
         break;
     }
     return 0;
+}
+
 }

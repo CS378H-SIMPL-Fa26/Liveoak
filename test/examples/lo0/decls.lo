@@ -1,3 +1,4 @@
+class Main () {
 int main() {
     int a, b, c;
     bool flag;
@@ -6,4 +7,6 @@ int main() {
     flag = true;
     name = "liveoak";
     return 0;
+}
+
 }

@@ -1,3 +1,4 @@
+class Main () {
 int main() {
     String s;
     s = "";
@@ -10,4 +11,6 @@ int main() {
     s = "H is \u{48}, smiley is \u{1F600}";
     s = "raw unicode: héllo wörld ✓";
     return 0;
+}
+
 }

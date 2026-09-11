@@ -1,64 +1,200 @@
 open Liveoak_support
 open Liveoak_frontend
 
-type var = { name : string; slot : int; vty : Ast.ty; vloc : Loc.t }
+module Var : sig
+  (** A formal or hoisted local *)
 
-type binop =
-  | Iadd
-  | Isub
-  | Imul
-  | Idiv
-  | Imod  (** int, int -> int *)
-  | Ilt
-  | Igt
-  | Ieq  (** int, int -> bool *)
-  | Sconcat  (** String, String -> String *)
-  | Srepeat  (** String, int -> String *)
-  | Slt
-  | Sgt
-  | Seq  (** String, String -> bool *)
-  | Beq  (** bool, bool -> bool *)
-  | And
-  | Or  (** bool, bool -> bool *)
+  type t = { name : string;
+             slot : int; (** belonging to a single invocation frame *)
+             ty : Ast.ty; (** validated non-void type *)
+             loc : Loc.t
+           }
+end
 
-type unop =
-  | Ineg  (** int -> int *)
-  | Srev  (** String -> String *)
-  | Not  (** bool -> bool *)
+module Field : sig
+  type t = { owner : string;
+             name : string;
+             index : int; (** Logical index. Zero-based declaration order. *)
+             ty : Ast.ty; (** Validated non-void type. *)
+             loc : Loc.t
+           }
+end
 
-type expr = { desc : expr_kind; ty : Ast.ty; eloc : Loc.t }
+module Binding : sig
+  (** The preamble bindings: [In] has type Input; [Out] and [Err] have type
+      Output. *)
 
-and expr_kind =
-  | Lit of Ast.lit
-  | Var of var
-  | Call of string * expr list
-  | Unary of unop * expr
-  | Binary of binop * expr * expr
-  | Cond of expr * expr * expr
+  type global =
+    | In
+    | Out
+    | Err
 
-type stmt = { desc : stmt_kind; sloc : Loc.t }
+  (** A resolved variable read or assignment target. [Local] includes
+      formals; [Field] always accesses the current [this], never an external
+      receiver. *)
 
-and stmt_kind =
-  | Assign of var * expr
-  | If of expr * block * block
-  | While of expr * block
-  | Break
-  | Return of expr
-  | Skip
+  type t =
+    | Local of Var.t
+    | Field of Field.t
+    | Global of global
+end
 
-and block = stmt Nonempty.t
+module Method_ref : sig
+  (** Resolved direct-call target. Owner and name uniquely identify an LO-3
+      method; parameter types are non-void, while the return type may be void.
+  *)
 
-type method_decl = {
-  ret : Ast.ty;
-  mname : string;
-  formals : var list;  (** slots [0 .. length formals - 1] *)
-  locals : var list;  (** the slots after the formals *)
-  body : block;
-  mloc : Loc.t;
-}
+  type t = { owner : string;
+             name : string;
+             params : Ast.ty list;
+             ret : Ast.ty
+           }
+end
 
-type t = Program of method_decl list
+module Constructor_ref : sig
+  (** Resolved constructor target. Owner and parameter count uniquely identify
+      it; parameter types are validated, non-void types. *)
 
-val string_of_binop : binop -> string
-val string_of_unop : unop -> string
+  type t = { owner : string;
+             params : Ast.ty list
+           }
+end
+
+module Expr : sig
+  type binop =
+    | Iadd
+    | Isub
+    | Imul
+    | Idiv
+    | Imod  (** int, int -> int *)
+    | Ilt
+    | Igt
+    | Ieq  (** int, int -> bool *)
+    | Sconcat  (** String, String -> String *)
+    | Srepeat  (** String, int -> String *)
+    | Slt
+    | Sgt
+    | Seq  (** String, String -> bool *)
+    | Req (** same-class reference equality -> bool *)
+    | Beq  (** bool, bool -> bool *)
+    | And
+    | Or  (** bool, bool -> bool *)
+
+  type unop =
+    | Ineg  (** int -> int *)
+    | Srev  (** String -> String *)
+    | Not  (** bool -> bool *)
+
+  (** Expressions always produce a value. Class names have been resolved,
+      and null expressions receive their class type from context. *)
+
+  type t = { desc : kind;
+             ty : Ast.ty; (** validated non-void type *)
+             loc : Loc.t
+           }
+
+  and kind =
+    | Lit of Ast.lit
+    | Var of Binding.t
+    | This  (** [ty] is the enclosing class. *)
+    | Null  (** [ty] is the class type supplied by the surrounding context. *)
+    | New of Constructor_ref.t * t list
+        (** Evaluate actuals left-to-right, allocate, then run the constructor.
+        *)
+    | MethodCall of call  (** Target has a non-void return type. *)
+    | Unary of unop * t
+    | Binary of binop * t * t
+    | Cond of t * t * t
+
+  and call = { receiver : t;
+               target : Method_ref.t;
+               actuals : t list
+             }
+  (** Receiver has the target owner's class type. Actuals have been checked
+      against the target signature. Evaluate receiver first, then actuals
+      left-to-right; runtime dispatch still checks for a null receiver. *)
+
+  val string_of_binop : binop -> string
+  val string_of_unop : unop -> string
+end
+
+module Stmt : sig
+  type t = { desc : kind;
+             loc : Loc.t
+           }
+
+  and kind =
+    | Assign of Binding.t * Expr.t
+    | CallStmt of Expr.call  (** Target returns void; no discarded values. *)
+    | If of Expr.t * block * block
+    | While of Expr.t * block
+    | Break
+    | Return of Expr.t
+    | Skip
+
+  and block = t Nonempty.t
+end
+
+module Method : sig
+  (** Implementations of the synthetic Input/Output methods. Output calls
+      retain their receiver so the runtime can distinguish stdout from
+      stderr. *)
+
+  type intrinsic =
+    | Read_int
+    | Read_bool
+    | Read_string
+    | Eof
+    | Print_int
+    | Print_bool
+    | Print_string
+    | Println
+
+  type body = Source of Stmt.block | Intrinsic of intrinsic
+
+  type t = { target : Method_ref.t;
+             formals : Var.t list; (** slots [0 .. length formals - 1] *)
+             locals : Var.t list; (** the slots after the formals *)
+             body : body; (** Non-void source methods return on every path. Void source
+                              methods contain no return statements and finish by falling
+                              through. *)
+             loc : Loc.t
+           }
+end
+
+module Constructor : sig
+  (** A checked, acyclic this(...) call to another constructor of the same
+      class. Runs on the current object without allocating a new one. *)
+  type delegation = { target : Constructor_ref.t;
+                      actuals : Expr.t list;
+                      loc : Loc.t
+                    }
+
+  (** If a user class declares no constructors, the typechecker synthesizes one
+      before checking constructors. *)
+
+  type t = { target : Constructor_ref.t;
+             formals : Var.t list; (** Frame slots starting at zero. *)
+             locals : Var.t list; (** Hoisted locals, in slots after the formals. *)
+             delegate : delegation option; (** Runs before the remaining body on the
+                                               same [this] instance. *)
+             body : Stmt.t list; (** Contains no returns. May be empty for delegation-
+                                     only constructors or a synthesized constructor for
+                                     a class with no fields. *)
+             loc : Loc.t
+           }
+end
+
+module Class : sig
+  type t = { name : string;
+             fields : Field.t list; (** Declaration order; indices are contiguous. *)
+             constructors : Constructor.t list;
+             methods : Method.t list;
+             loc : Loc.t
+           }
+end
+
+type t =
+  | Program of Class.t list
+
 val dump : Format.formatter -> t -> unit

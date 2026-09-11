@@ -1,5 +1,5 @@
-// LO-2 has a call expression but no call statement: every call's result
-// must be used. The call-statement production arrives at LO-3.
+class Main () {
+// Receiverless calls remain invalid in LO-3, including in statement position.
 int poke() {
     return 1;
 }
@@ -7,4 +7,6 @@ int poke() {
 int main() {
     poke();
     return 0;
+}
+
 }

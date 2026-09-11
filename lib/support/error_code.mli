@@ -40,6 +40,8 @@ type t =
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
+  | E_NO_MAIN_CLASS
+  | E_MAIN_NO_ZERO_ARG_CONSTRUCTOR
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE
   | E_ENTRY_POINT_OTHER (* entry-point sentinel *)

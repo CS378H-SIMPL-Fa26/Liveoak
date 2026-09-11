@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Declare and call a simple method
 // main return value: 1
@@ -8,5 +9,7 @@ bool f () {
 }
 
 int main() {
-    return (f()?1:(~1));
+    return (this.f()?1:(~1));
+}
+
 }

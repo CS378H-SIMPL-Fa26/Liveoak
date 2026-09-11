@@ -1,6 +1,9 @@
+class Main () {
 // Bad punctuation
 
 int main(()) {
     int a, b;
     return 1;
+}
+
 }

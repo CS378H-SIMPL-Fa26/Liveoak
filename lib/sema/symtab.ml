@@ -160,122 +160,7 @@ module Resolved_binding = struct
   type t = Frame of Binding.t | Field of string * Field.t | Global of Global.t
 end
 
-(* Removed with the LO-2 consumers in the typed-AST migration. *)
-module Legacy = struct
-  open Liveoak_support
-  open Liveoak_frontend
-
-  type var_kind = Binding.var_kind = Formal | Local
-
-  type binding = Binding.t = {
-    kind : var_kind;
-    slot : int;
-    ty : Ast.ty;
-    loc : Loc.t;
-  }
-
-  type func_sig = { formals : Ast.ty list; ret : Ast.ty; floc : Loc.t }
-
-  module SMap = Map.Make (String)
-
-  type scope = binding SMap.t
-  type body_key = string
-
-  let key_of_method (m : Ast.method_decl) : body_key = m.mname
-
-  (* Insertion order is kept beside the maps so dumps follow source order. *)
-  type t = {
-    funcs : func_sig SMap.t;
-    func_order : string list; (* reversed *)
-    bodies : scope SMap.t;
-    body_order : body_key list; (* reversed *)
-  }
-
-  let empty : t =
-    (* TODO: inject Input/Output and in/out/err here *)
-    {
-      funcs = SMap.empty;
-      func_order = [];
-      bodies = SMap.empty;
-      body_order = [];
-    }
-
-  let add_func (st : t) (name : string) (sg : func_sig) : t =
-    {
-      st with
-      funcs = SMap.add name sg st.funcs;
-      func_order = name :: st.func_order;
-    }
-
-  let add_body (st : t) (key : body_key) (sc : scope) : t =
-    {
-      st with
-      bodies = SMap.add key sc st.bodies;
-      body_order = key :: st.body_order;
-    }
-
-  let lookup_func (st : t) (name : string) : func_sig option =
-    SMap.find_opt name st.funcs
-
-  let scope_of (st : t) (key : body_key) : scope = SMap.find key st.bodies
-  let empty_scope : scope = SMap.empty
-
-  let bind (sc : scope) (name : string) (b : binding) : scope =
-    SMap.add name b sc
-
-  let lookup_var (sc : scope) (name : string) : binding option =
-    SMap.find_opt name sc
-
-  let vars (sc : scope) : (string * binding) list =
-    List.sort
-      (fun (_, (a : binding)) (_, (b : binding)) -> compare a.slot b.slot)
-      (SMap.bindings sc)
-
-  let sexp_of_binding ((name, b) : string * binding) : Sexp.t =
-    let kind = match b.kind with Formal -> "formal" | Local -> "local" in
-    Sexp.list
-      [ kind; string_of_int b.slot; name; Ast_printer.string_of_ty b.ty ]
-      []
-
-  let sexp_of_scope ((key, sc) : body_key * scope) : Sexp.t =
-    Sexp.list [ "scope"; key ] (List.map sexp_of_binding (vars sc))
-
-  let sexp_of_func ((name, sg) : string * func_sig) : Sexp.t =
-    let formals =
-      Sexp.List
-        ( H,
-          List.map
-            (fun ty -> Sexp.Atom (Ast_printer.string_of_ty ty))
-            sg.formals )
-    in
-    Sexp.list ~box:H [ "function"; name ]
-      [ formals; Atom (Ast_printer.string_of_ty sg.ret) ]
-
-  let dump (ppf : Format.formatter) (st : t) : unit =
-    let funcs =
-      List.map
-        (fun name -> sexp_of_func (name, SMap.find name st.funcs))
-        (List.rev st.func_order)
-    in
-    let scopes =
-      List.map
-        (fun key -> sexp_of_scope (key, SMap.find key st.bodies))
-        (List.rev st.body_order)
-    in
-    Sexp.pp ppf
-      (Sexp.list ~box:V [ "symtab" ]
-         [
-           Sexp.list ~box:V [ "functions" ] funcs;
-           Sexp.list ~box:V [ "scopes" ] scopes;
-         ])
-end
-
-type t = {
-  legacy : Legacy.t;
-  classes : (Loc.t * Class_scope.t) SMap.t;
-  class_order : string list;
-  lo3 : bool;
-}
+type t = { classes : (Loc.t * Class_scope.t) SMap.t; class_order : string list }
 
 let preamble_class owner methods =
   List.fold_left
@@ -307,23 +192,17 @@ let empty =
         ]
   in
   {
-    legacy = Legacy.empty;
     classes =
       SMap.(
         empty
         |> add "Input" (Loc.dummy, input)
         |> add "Output" (Loc.dummy, output));
     class_order = [ "Output"; "Input" ];
-    lo3 = false;
   }
-
-let for_classes () = { empty with lo3 = true }
 
 let add_class t ~name ~loc scope =
   {
-    t with
     classes = SMap.add name (loc, scope) t.classes;
-    lo3 = true;
     class_order =
       (if SMap.mem name t.classes then t.class_order else name :: t.class_order);
   }
@@ -348,38 +227,6 @@ let lookup_instance t ~owner ~scope ~name =
       | Some f -> Some (Resolved_binding.Field (owner, f))
       | None ->
           Option.map (fun g -> Resolved_binding.Global g) (Global.find name))
-
-(* Compatibility API for the still-supported LO-2 pipeline. *)
-type var_kind = Binding.var_kind = Formal | Local
-
-type binding = Binding.t = {
-  kind : var_kind;
-  slot : int;
-  ty : Ast.ty;
-  loc : Loc.t;
-}
-
-type func_sig = Legacy.func_sig = {
-  formals : Ast.ty list;
-  ret : Ast.ty;
-  floc : Loc.t;
-}
-
-type scope = Legacy.scope
-type body_key = Legacy.body_key
-
-let key_of_method = Legacy.key_of_method
-let add_func t name sg = { t with legacy = Legacy.add_func t.legacy name sg }
-
-let add_body t key scope =
-  { t with legacy = Legacy.add_body t.legacy key scope }
-
-let lookup_func t name = Legacy.lookup_func t.legacy name
-let scope_of t key = Legacy.scope_of t.legacy key
-let empty_scope = Legacy.empty_scope
-let bind = Legacy.bind
-let lookup_var = Legacy.lookup_var
-let vars = Legacy.vars
 
 let sexp_of_scope scope =
   Sexp.list [ "scope" ]
@@ -440,18 +287,15 @@ let sexp_of_class (name, _, scope) =
     ]
 
 let dump ppf t =
-  if not t.lo3 then Legacy.dump ppf t.legacy
-  else
-    Sexp.pp ppf
-      (Sexp.list ~box:V [ "symtab" ]
-         [
-           Sexp.list ~box:V [ "classes" ]
-             (List.map sexp_of_class (get_classes t));
-           Sexp.list [ "globals" ]
-             (List.map
-                (fun g ->
-                  Sexp.list
-                    [ Global.name g; Ast_printer.string_of_ty (Global.ty g) ]
-                    [])
-                Global.[ In; Out; Err ]);
-         ])
+  Sexp.pp ppf
+    (Sexp.list ~box:V [ "symtab" ]
+       [
+         Sexp.list ~box:V [ "classes" ] (List.map sexp_of_class (get_classes t));
+         Sexp.list [ "globals" ]
+           (List.map
+              (fun g ->
+                Sexp.list
+                  [ Global.name g; Ast_printer.string_of_ty (Global.ty g) ]
+                  [])
+              Global.[ In; Out; Err ]);
+       ])

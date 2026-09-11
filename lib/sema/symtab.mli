@@ -103,9 +103,6 @@ type t
 val empty : t
 (** Includes Input/Output classes, with no user-callable constructors. *)
 
-val for_classes : unit -> t
-(** The same preamble, selecting the LO-3 dump even for an empty program. *)
-
 val add_class : t -> name:string -> loc:Loc.t -> Class_scope.t -> t
 val get_class : t -> name:string -> Class_scope.t option
 
@@ -120,28 +117,4 @@ val lookup_instance :
   Resolved_binding.t option
 (** Frame bindings, then enclosing fields, then preamble globals. *)
 
-(** Compatibility API for LO-2; removed with its consumers in commit 3. *)
-
-type var_kind = Binding.var_kind = Formal | Local
-
-type binding = Binding.t = {
-  kind : var_kind;
-  slot : int;
-  ty : Ast.ty;
-  loc : Loc.t;
-}
-
-type func_sig = { formals : Ast.ty list; ret : Ast.ty; floc : Loc.t }
-type scope
-type body_key
-
-val key_of_method : Ast.method_decl -> body_key
-val add_func : t -> string -> func_sig -> t
-val add_body : t -> body_key -> scope -> t
-val lookup_func : t -> string -> func_sig option
-val scope_of : t -> body_key -> scope
-val empty_scope : scope
-val bind : scope -> string -> binding -> scope
-val lookup_var : scope -> string -> binding option
-val vars : scope -> (string * binding) list
 val dump : Format.formatter -> t -> unit

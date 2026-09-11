@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Test literals in while/if statements, ternary expressions
 // main return value: 1
@@ -26,7 +27,7 @@ bool orig_main(){
     else {
         b = 3;
     }
-    if (((b > a) ? isDivisible(b, a) : isDivisible(a, b)))
+    if (((b > a) ? this.isDivisible(b, a) : this.isDivisible(a, b)))
     {
         return true;
     }
@@ -37,5 +38,7 @@ bool orig_main(){
 }
 
 int main() {
-    return (orig_main() ? 1 : 0);
+    return (this.orig_main() ? 1 : 0);
+}
+
 }

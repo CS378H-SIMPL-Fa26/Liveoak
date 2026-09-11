@@ -1,3 +1,4 @@
+class Main () {
 // Formals share the body's flat namespace: a local may not redeclare one,
 // even from inside a nested block.
 int clamp(int n, int hi) {
@@ -12,5 +13,7 @@ int clamp(int n, int hi) {
 }
 
 int main() {
-    return clamp(3, 2);
+    return this.clamp(3, 2);
+}
+
 }

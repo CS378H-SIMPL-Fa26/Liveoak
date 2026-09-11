@@ -1,3 +1,4 @@
+class Main () {
 // methods and variables are separate namespaces: a method name is not a variable
 
 int seven() {
@@ -6,4 +7,6 @@ int seven() {
 
 int main() {
     return seven;
+}
+
 }
