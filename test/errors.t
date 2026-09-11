@@ -185,3 +185,50 @@ null as a receiver, parses and is left to the type checker.)
   $ liveoakc parse examples/lo3-errors/test_19_invalid_unicode_escape.lo
   examples/lo3-errors/test_19_invalid_unicode_escape.lo:10: error[E_INVALID_UNICODE_ESCAPE]: \u{D800} is not a Unicode scalar value
   [1]
+
+LO-3 conformance corpus, semantic failures, in pipeline order. Well-formedness
+catches duplicate classes and a stray break.
+
+  $ liveoakc check examples/lo3-errors/test_8.lo
+  examples/lo3-errors/test_8.lo:19: error[E_DUPLICATE_CLASS_NAME]: class 'A' is already declared (line 6)
+  [1]
+  $ liveoakc check examples/lo3-errors/test_9.lo
+  examples/lo3-errors/test_9.lo:12: error[E_DUPLICATE_CLASS_NAME]: class 'Main' is already declared (line 6)
+  [1]
+  $ liveoakc check examples/lo3-errors/test_20_break_outside_loop.lo
+  examples/lo3-errors/test_20_break_outside_loop.lo:12: error[E_BREAK_OUTSIDE_LOOP]: 'break' has no enclosing 'while' loop
+  [1]
+
+Name resolution catches undeclared variables, a class name used as a
+receiver, and a delegation with no target.
+
+  $ liveoakc check examples/lo3-errors/test_10.lo
+  examples/lo3-errors/test_10.lo:8: error[E_UNKNOWN_VARIABLE]: variable 'result' is not declared
+  [1]
+  $ liveoakc check examples/lo3-errors/test_14.lo
+  examples/lo3-errors/test_14.lo:25: error[E_UNKNOWN_VARIABLE]: variable 'Main' is not declared
+  [1]
+  $ liveoakc check examples/lo3-errors/test_16_this_delegation_no_target.lo
+  examples/lo3-errors/test_16_this_delegation_no_target.lo:9: error[E_DELEGATION_ARITY_MISMATCH]: class 'Trio' has no delegation target of arity 2
+  [1]
+
+Type checking catches a null receiver and misplaced void and non-void calls.
+
+  $ liveoakc check examples/lo3-errors/test_5.lo
+  examples/lo3-errors/test_5.lo:10: error[E_NULL_LITERAL_RECEIVER]: a null literal cannot be a method receiver
+  [1]
+  $ liveoakc check examples/lo3-errors/test_17_nonvoid_call_as_statement.lo
+  examples/lo3-errors/test_17_nonvoid_call_as_statement.lo:22: error[E_NONVOID_CALL_AS_STATEMENT]: non-void method 'Counter.bump' cannot be used as a statement
+  [1]
+  $ liveoakc check examples/lo3-errors/test_18_void_call_in_expression.lo
+  examples/lo3-errors/test_18_void_call_in_expression.lo:22: error[E_VOID_CALL_IN_EXPRESSION]: void method 'Logger.note' cannot be used as a value
+  [1]
+
+The entry-point check runs last.
+
+  $ liveoakc check examples/lo3-errors/test_11.lo
+  examples/lo3-errors/test_11.lo: error[E_NO_MAIN_CLASS]: program declares no class 'Main'
+  [1]
+  $ liveoakc check examples/lo3-errors/test_15.lo
+  examples/lo3-errors/test_15.lo:21: error[E_MAIN_NO_ZERO_ARG_CONSTRUCTOR]: class 'Main' requires a zero-argument constructor
+  [1]
