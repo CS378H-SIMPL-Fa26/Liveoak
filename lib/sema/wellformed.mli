@@ -12,17 +12,9 @@ val pass :
   (Liveoak_frontend.Ast.t, Liveoak_frontend.Ast.t) Liveoak_support.Pass.t
 (** returns the input AST unchanged on success
 
-  Checks for:
-  -- declaration uniqueness
-  -- flat body scopes
-  -- break nesting
-  -- return structure
-  -- constructure arities and body emptiness
-  -- void fields/formals/locals
-  -- return statements in void methods or constructors
+    Checks for: -- declaration uniqueness -- flat body scopes -- break nesting
+    -- return structure -- constructure arities and body emptiness -- void
+    fields/formals/locals -- return statements in void methods or constructors
 
-  Does not:
-  -- resolve names
-  -- check expressions
-  -- synthesize constructors
+    Does not: -- resolve names -- check expressions -- synthesize constructors
 *)
