@@ -1,14 +1,17 @@
+class Main () {
 // method names resolve over the whole program, so mutual recursion needs no
 // forward declaration
 
 int main() {
-    return isEven(10);
+    return this.isEven(10);
 }
 
 int isEven(int n) {
-    return ((n = 0) ? 1 : isOdd((n - 1)));
+    return ((n = 0) ? 1 : this.isOdd((n - 1)));
 }
 
 int isOdd(int n) {
-    return ((n = 0) ? 0 : isEven((n - 1)));
+    return ((n = 0) ? 0 : this.isEven((n - 1)));
+}
+
 }

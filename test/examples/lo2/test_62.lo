@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // While loop
 // main return value: 30
@@ -11,4 +12,6 @@ int main() {
         a = (a+1);
     }
     return a;
+}
+
 }

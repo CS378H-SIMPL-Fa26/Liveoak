@@ -1,10 +1,11 @@
+class Main () {
 // *Good testcase*
 // Count the number of primes less than n
 // main return value: 168
 // Author: Tyler Collins
 
 int main() {
-    return num_primes_less_than(1000);
+    return this.num_primes_less_than(1000);
 }
 
 int num_primes_less_than(int n) {
@@ -12,7 +13,7 @@ int num_primes_less_than(int n) {
     rem = (n - 1);
     count = 0;
     while ((rem > 2)) {
-        count = (is_not_prime(rem) ? count : (count + 1));
+        count = (this.is_not_prime(rem) ? count : (count + 1));
         rem = (rem - 1);
     }
     return (count + 1);
@@ -30,4 +31,6 @@ bool is_not_prime(int n) {
         }
     }
     return false;
+}
+
 }

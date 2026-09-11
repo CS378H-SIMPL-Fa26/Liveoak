@@ -1,8 +1,9 @@
+class Main () {
 // Incorrect formals
 
 int main() {
     int a, b;
-    a = xyz(1, 2, 3);
+    a = this.xyz(1, 2, 3);
     return a;
 }
 
@@ -10,4 +11,6 @@ int xyz(int a, b, int c) {
     String result;
     result = b;
     return a;
+}
+
 }

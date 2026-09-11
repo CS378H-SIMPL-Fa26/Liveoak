@@ -1,110 +1,234 @@
 open Liveoak_support
 open Liveoak_frontend
 
-type var = { name : string; slot : int; vty : Ast.ty; vloc : Loc.t }
+module Var = struct
+  type t = { name : string; slot : int; ty : Ast.ty; loc : Loc.t }
+end
 
-type binop =
-  | Iadd
-  | Isub
-  | Imul
-  | Idiv
-  | Imod
-  | Ilt
-  | Igt
-  | Ieq
-  | Sconcat
-  | Srepeat
-  | Slt
-  | Sgt
-  | Seq
-  | Beq
-  | And
-  | Or
+module Field = struct
+  type t = {
+    owner : string;
+    name : string;
+    index : int;
+    ty : Ast.ty;
+    loc : Loc.t;
+  }
+end
 
-type unop = Ineg | Srev | Not
+module Binding = struct
+  type global = In | Out | Err
+  type t = Local of Var.t | Field of Field.t | Global of global
+end
 
-type expr = { desc : expr_kind; ty : Ast.ty; eloc : Loc.t }
+module Target = struct
+  type t = Local of Var.t | Field of Field.t
+end
 
-and expr_kind =
-  | Lit of Ast.lit
-  | Var of var
-  | Call of string * expr list
-  | Unary of unop * expr
-  | Binary of binop * expr * expr
-  | Cond of expr * expr * expr
+module Method_ref = struct
+  type t = { owner : string; name : string; params : Ast.ty list; ret : Ast.ty }
+end
 
-type stmt = { desc : stmt_kind; sloc : Loc.t }
+module Constructor_ref = struct
+  type t = { owner : string; params : Ast.ty list }
+end
 
-and stmt_kind =
-  | Assign of var * expr
-  | If of expr * block * block
-  | While of expr * block
-  | Break
-  | Return of expr
-  | Skip
+module Expr = struct
+  type binop =
+    | Iadd
+    | Isub
+    | Imul
+    | Idiv
+    | Imod
+    | Ilt
+    | Igt
+    | Ieq
+    | Sconcat
+    | Srepeat
+    | Slt
+    | Sgt
+    | Seq
+    | Req
+    | Beq
+    | And
+    | Or
 
-and block = stmt Nonempty.t
+  type unop = Ineg | Srev | Not
 
-type method_decl = {
-  ret : Ast.ty;
-  mname : string;
-  formals : var list;
-  locals : var list;
-  body : block;
-  mloc : Loc.t;
-}
+  type t = { desc : kind; ty : Ast.ty; loc : Loc.t }
 
-type t = Program of method_decl list
+  and kind =
+    | Lit of Ast.lit
+    | Var of Binding.t
+    | This
+    | Null
+    | New of Constructor_ref.t * t list
+    | MethodCall of call
+    | Unary of unop * t
+    | Binary of binop * t * t
+    | Cond of t * t * t
 
-let string_of_binop : binop -> string = function
-  | Iadd -> "i+"
-  | Isub -> "i-"
-  | Imul -> "i*"
-  | Idiv -> "i/"
-  | Imod -> "i%"
-  | Ilt -> "i<"
-  | Igt -> "i>"
-  | Ieq -> "i="
-  | Sconcat -> "s+"
-  | Srepeat -> "s*"
-  | Slt -> "s<"
-  | Sgt -> "s>"
-  | Seq -> "s="
-  | Beq -> "b="
-  | And -> "&"
-  | Or -> "|"
+  and call = { receiver : t; target : Method_ref.t; actuals : t list }
 
-let string_of_unop : unop -> string = function
-  | Ineg -> "i~"
-  | Srev -> "s~"
-  | Not -> "!"
+  let string_of_binop : binop -> string = function
+    | Iadd -> "i+"
+    | Isub -> "i-"
+    | Imul -> "i*"
+    | Idiv -> "i/"
+    | Imod -> "i%"
+    | Ilt -> "i<"
+    | Igt -> "i>"
+    | Ieq -> "i="
+    | Sconcat -> "s+"
+    | Srepeat -> "s*"
+    | Slt -> "s<"
+    | Sgt -> "s>"
+    | Seq -> "s="
+    | Req -> "r="
+    | Beq -> "b="
+    | And -> "&"
+    | Or -> "|"
+
+  let string_of_unop : unop -> string = function
+    | Ineg -> "i~"
+    | Srev -> "s~"
+    | Not -> "!"
+end
+
+module Stmt = struct
+  type t = { desc : kind; loc : Loc.t }
+
+  and kind =
+    | Assign of Target.t * Expr.t
+    | CallStmt of Expr.call
+    | If of Expr.t * block * block
+    | While of Expr.t * block
+    | Break
+    | Return of Expr.t
+    | Skip
+
+  and block = t Nonempty.t
+end
+
+module Method = struct
+  type intrinsic =
+    | Read_int
+    | Read_bool
+    | Read_string
+    | Eof
+    | Print_int
+    | Print_bool
+    | Print_string
+    | Println
+
+  type body = Source of Stmt.block | Intrinsic of intrinsic
+
+  type t = {
+    target : Method_ref.t;
+    formals : Var.t list;
+    locals : Var.t list;
+    body : body;
+    loc : Loc.t;
+  }
+end
+
+module Constructor = struct
+  type delegation = {
+    target : Constructor_ref.t;
+    actuals : Expr.t list;
+    loc : Loc.t;
+  }
+
+  type t = {
+    target : Constructor_ref.t;
+    formals : Var.t list;
+    locals : Var.t list;
+    delegate : delegation option;
+    body : Stmt.t list;
+    loc : Loc.t;
+  }
+end
+
+module Class = struct
+  type t = {
+    name : string;
+    fields : Field.t list;
+    constructors : Constructor.t list;
+    methods : Method.t list;
+    loc : Loc.t;
+  }
+end
+
+type t = Program of Class.t list
 
 let string_of_ty = Ast_printer.string_of_ty
 
-let sexp_of_var (v : var) : Sexp.t =
-  Sexp.list ~box:H [ string_of_int v.slot; v.name; string_of_ty v.vty ] []
+let sexp_of_var (v : Var.t) =
+  Sexp.list ~box:H [ string_of_int v.slot; v.name; string_of_ty v.ty ] []
 
-let rec sexp_of_expr (e : expr) : Sexp.t =
+(* Keep frame slots, object fields, and preamble globals distinct in dumps. *)
+let binding_words : Binding.t -> string list = function
+  | Local v -> [ string_of_int v.slot; v.name ]
+  | Field f -> [ "field"; f.owner; string_of_int f.index; f.name ]
+  | Global g ->
+      [ "global"; (match g with In -> "in" | Out -> "out" | Err -> "err") ]
+
+let target_words : Target.t -> string list = function
+  | Local v -> binding_words (Local v)
+  | Field f -> binding_words (Field f)
+
+let sexp_of_field (f : Field.t) =
+  Sexp.list
+    [ "field"; f.owner; string_of_int f.index; f.name; string_of_ty f.ty ]
+    []
+
+let sexp_of_params params =
+  Sexp.list [ "params" ]
+    (List.map (fun ty -> Sexp.Atom (string_of_ty ty)) params)
+
+let sexp_of_method_ref (target : Method_ref.t) =
+  Sexp.list
+    [ "method-ref"; target.owner; target.name; string_of_ty target.ret ]
+    [ sexp_of_params target.params ]
+
+let sexp_of_constructor_ref (target : Constructor_ref.t) =
+  Sexp.list
+    [
+      "constructor-ref"; target.owner; string_of_int (List.length target.params);
+    ]
+    [ sexp_of_params target.params ]
+
+let rec sexp_of_expr (e : Expr.t) : Sexp.t =
   let desc =
     match e.desc with
     | Lit l -> Ast_printer.sexp_of_lit l
-    | Var v -> Sexp.list [ "var"; string_of_int v.slot; v.name ] []
-    | Call (f, args) -> Sexp.list [ "call"; f ] (List.map sexp_of_expr args)
+    | Var v -> Sexp.list ("var" :: binding_words v) []
+    | This -> Sexp.list [ "this" ] []
+    | Null -> Sexp.list [ "null" ] []
+    | New (target, args) ->
+        Sexp.list [ "new" ]
+          (sexp_of_constructor_ref target :: List.map sexp_of_expr args)
+    | MethodCall call -> sexp_of_call "invoke" call
     | Unary (op, e) ->
-        Sexp.list [ "unary"; string_of_unop op ] [ sexp_of_expr e ]
+        Sexp.list [ "unary"; Expr.string_of_unop op ] [ sexp_of_expr e ]
     | Binary (op, l, r) ->
         Sexp.list
-          [ "binary"; string_of_binop op ]
+          [ "binary"; Expr.string_of_binop op ]
           [ sexp_of_expr l; sexp_of_expr r ]
     | Cond (c, a, b) ->
         Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
   in
   Sexp.list [ "typed"; string_of_ty e.ty ] [ desc ]
 
-let rec sexp_of_stmt (s : stmt) : Sexp.t =
+and sexp_of_call name (call : Expr.call) =
+  Sexp.list [ name ]
+    (sexp_of_expr call.receiver
+    :: sexp_of_method_ref call.target
+    :: List.map sexp_of_expr call.actuals)
+
+let rec sexp_of_stmt (s : Stmt.t) : Sexp.t =
   match s.desc with
-  | Assign (v, e) ->
-      Sexp.list [ "assign"; string_of_int v.slot; v.name ] [ sexp_of_expr e ]
+  | Assign (t, e) -> Sexp.list ("assign" :: target_words t) [ sexp_of_expr e ]
+  | CallStmt call -> sexp_of_call "invoke-stmt" call
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]
         [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]
@@ -114,27 +238,67 @@ let rec sexp_of_stmt (s : stmt) : Sexp.t =
   | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
   | Skip -> Sexp.list [ "skip" ] []
 
-and sexp_of_block (b : block) : Sexp.t =
+and sexp_of_block (b : Stmt.block) =
   Sexp.list ~box:V [ "block" ] (List.map sexp_of_stmt (Nonempty.to_list b))
 
-let sexp_of_method (m : method_decl) : Sexp.t =
+let string_of_intrinsic : Method.intrinsic -> string = function
+  | Read_int -> "read_int"
+  | Read_bool -> "read_bool"
+  | Read_string -> "read_string"
+  | Eof -> "eof"
+  | Print_int -> "print_int"
+  | Print_bool -> "print_bool"
+  | Print_string -> "print_string"
+  | Println -> "println"
+
+let sexp_of_method (m : Method.t) =
   let header =
     Sexp.Seq
       ( H,
         [
           Atom "method";
-          Atom (string_of_ty m.ret);
-          Atom m.mname;
+          Atom (string_of_ty m.target.ret);
+          Atom m.target.name;
           Sexp.list ~box:H [ "formals" ] (List.map sexp_of_var m.formals);
         ] )
   in
+  let body =
+    match m.body with
+    | Source body -> sexp_of_block body
+    | Intrinsic op -> Sexp.list [ "intrinsic"; string_of_intrinsic op ] []
+  in
   Sexp.List
-    ( V,
-      [
-        header;
-        Sexp.list [ "locals" ] (List.map sexp_of_var m.locals);
-        sexp_of_block m.body;
-      ] )
+    (V, [ header; Sexp.list [ "locals" ] (List.map sexp_of_var m.locals); body ])
 
-let dump (ppf : Format.formatter) (Program methods : t) : unit =
-  Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_method methods))
+let sexp_of_constructor (c : Constructor.t) =
+  let delegate =
+    match c.delegate with
+    | None -> []
+    | Some d ->
+        [
+          Sexp.list [ "delegate" ]
+            (sexp_of_constructor_ref d.target :: List.map sexp_of_expr d.actuals);
+        ]
+  in
+  Sexp.list ~box:V
+    [
+      "constructor"; c.target.owner; string_of_int (List.length c.target.params);
+    ]
+    ([
+       Sexp.list [ "formals" ] (List.map sexp_of_var c.formals);
+       Sexp.list [ "locals" ] (List.map sexp_of_var c.locals);
+     ]
+    @ delegate
+    @ [ Sexp.list ~box:V [ "body" ] (List.map sexp_of_stmt c.body) ])
+
+let sexp_of_class (c : Class.t) =
+  Sexp.list ~box:V [ "class"; c.name ]
+    [
+      Sexp.list ~box:V [ "fields" ] (List.map sexp_of_field c.fields);
+      Sexp.list ~box:V [ "constructors" ]
+        (List.map sexp_of_constructor c.constructors);
+      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
+    ]
+
+let dump ppf (Program classes : t) =
+  Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_class classes))

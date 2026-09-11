@@ -1,3 +1,4 @@
+class Main () {
 // Incorrect operator for binary operation
 
 String main(){
@@ -5,4 +6,6 @@ String main(){
     a = "123";
     b = "abc";
     return (a ~ b);
+}
+
 }

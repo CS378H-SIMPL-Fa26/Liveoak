@@ -6,7 +6,6 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | Lit (LBool b) -> Format.fprintf ppf "%b" b
   | Lit (LString s) -> Format.pp_print_string ppf (String_lit.to_source s)
   | Var x -> Format.pp_print_string ppf x
-  | Call (f, args) -> Format.fprintf ppf "%s(%a)" f pp_args args
   | This -> Format.pp_print_string ppf "this"
   | Null -> Format.pp_print_string ppf "null"
   | New (name, args) -> Format.fprintf ppf "new %s(%a)" name pp_args args
@@ -118,12 +117,6 @@ let pp_class (ppf : Format.formatter) (c : Ast.class_decl) : unit =
 let pp (ppf : Format.formatter) (program : Ast.t) : unit =
   Format.fprintf ppf "@[<v>";
   (match program with
-  | Ast.Program methods ->
-      List.iteri
-        (fun i method_ ->
-          if i > 0 then Format.fprintf ppf "@,@,";
-          pp_method ppf method_)
-        methods
   | ClassProgram classes ->
       List.iteri
         (fun i class_ ->

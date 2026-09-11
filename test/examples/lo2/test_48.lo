@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Declare and call a simple method
 // main return value: 1
@@ -10,5 +11,7 @@ bool orig_main() {
 }
 
 int main() {
-    return (orig_main() ? 1 : 0);
+    return (this.orig_main() ? 1 : 0);
+}
+
 }

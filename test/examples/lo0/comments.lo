@@ -1,3 +1,4 @@
+class Main () {
 // leading comment
 int main() { // trailing comment
     int x;
@@ -7,3 +8,5 @@ int main() { // trailing comment
     return 0;
 }
 // final comment, no newline after brace above
+
+}

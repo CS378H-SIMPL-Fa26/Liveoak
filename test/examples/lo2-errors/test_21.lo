@@ -1,3 +1,4 @@
+class Main () {
 // Missing operand
 
 bool main(){
@@ -5,4 +6,6 @@ bool main(){
     a = 396;
     b = 156;
     return (? a : b);
+}
+
 }

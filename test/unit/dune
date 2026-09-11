@@ -1,3 +1,9 @@
 (tests
  (names test_lexer test_pass)
+ (modules test_lexer test_pass)
  (libraries liveoak_support liveoak_frontend))
+
+(test
+ (name test_resolve)
+ (modules test_resolve)
+ (libraries liveoak_support liveoak_frontend liveoak_sema))

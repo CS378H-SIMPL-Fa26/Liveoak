@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Tests return-statements within if-statements
 // main return value: 20
@@ -16,4 +17,6 @@ int main(){
         return b;
     }
     return (a-b);
+}
+
 }

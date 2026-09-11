@@ -1,3 +1,4 @@
+class Main () {
 int main() {
     int i;
     bool b;
@@ -15,4 +16,6 @@ int main() {
     s = ("ab" * 3);
     s = ("a" + "b");
     return 0;
+}
+
 }

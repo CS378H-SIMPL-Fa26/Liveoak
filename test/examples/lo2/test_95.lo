@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Fibonacci series
 // main return value: 1597
@@ -5,7 +6,7 @@
 
 int main() {
     int a;
-    a= fibo(17);
+    a= this.fibo(17);
     return a;
 }
 
@@ -23,8 +24,10 @@ int fibo(int a) {
         }
         else
         {
-            b = (fibo((a-1)) + fibo((a-2)));
+            b = (this.fibo((a-1)) + this.fibo((a-2)));
         }
     }
     return b;
+}
+
 }

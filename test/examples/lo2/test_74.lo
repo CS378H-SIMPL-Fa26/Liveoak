@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Performing binary search
 // main return value: 147
@@ -18,13 +19,15 @@ int binary_search(int target, int low, int high) {
     } else { ; }
     mid = ((low + high) / 2);
     if ((target < mid)) {
-        return binary_search(target, low, mid);
+        return this.binary_search(target, low, mid);
     } else {
-        return binary_search(target, mid, high);
+        return this.binary_search(target, mid, high);
     }
     return (~1);
 }
 
 int main() {
-    return binary_search(345176, 0, 10000000);
+    return this.binary_search(345176, 0, 10000000);
+}
+
 }

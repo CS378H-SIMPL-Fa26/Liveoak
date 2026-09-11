@@ -15,7 +15,6 @@ type expr = { desc : expr_kind; eloc : Loc.t }
 and expr_kind =
   | Lit of lit
   | Var of string
-  | Call of string * expr list
   | This
   | Null
   | New of string * expr list
@@ -73,4 +72,4 @@ type class_decl = {
   class_loc : Loc.t;
 }
 
-type t = Program of method_decl list | ClassProgram of class_decl list
+type t = ClassProgram of class_decl list

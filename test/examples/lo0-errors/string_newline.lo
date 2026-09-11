@@ -1,2 +1,5 @@
+class Main () {
 int main() { s = "spans
 two lines"; }
+
+}

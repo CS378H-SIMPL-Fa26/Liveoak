@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Test modulo, ternary
 // main return value: 33
@@ -13,9 +14,11 @@ String orig_main(){
     int value;
     value = 21;
     trueStr = "true";
-    return (((isEven((value))) ? trueStr : "false"));
+    return (((this.isEven((value))) ? trueStr : "false"));
 }
 
 int main() {
-    return ((orig_main() = "false") ? 33 : 0);
+    return ((this.orig_main() = "false") ? 33 : 0);
+}
+
 }

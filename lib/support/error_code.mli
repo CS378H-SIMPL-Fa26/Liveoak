@@ -5,6 +5,13 @@ type t =
   | E_MALFORMED_CLASS_DECL (* class sections missing, misordered, or empty [] *)
   | E_MALFORMED_CONSTRUCTOR (* constructor not named after its class *)
   | E_DELEGATION_NOT_FIRST_STATEMENT (* this(...) not the constructor prefix *)
+  | E_DUPLICATE_CLASS_NAME
+  | E_DUPLICATE_FIELD
+  | E_DUPLICATE_CONSTRUCTOR_ARITY
+  | E_FIELD_TYPED_VOID
+  | E_FORMAL_TYPED_VOID
+  | E_RETURN_IN_VOID_METHOD
+  | E_RETURN_IN_CONSTRUCTOR
   | E_BREAK_OUTSIDE_LOOP
   | E_DUPLICATE_METHOD
   | E_LOCAL_SHADOWS_FORMAL
@@ -13,6 +20,12 @@ type t =
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)
   | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
   | E_UNKNOWN_METHOD
+  | E_UNKNOWN_CLASS
+  | E_RESERVED_CLASS_NAME
+  | E_RESERVED_VARIABLE_NAME
+  | E_THIS_OUTSIDE_INSTANCE
+  | E_DELEGATION_ARITY_MISMATCH
+  | E_DELEGATION_CYCLE
   | E_NAME_RESOLUTION_OTHER (* name-resolution sentinel *)
   | E_TYPE_MISMATCH
   | E_ASSIGN_TYPE_MISMATCH
@@ -27,6 +40,8 @@ type t =
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
+  | E_NO_MAIN_CLASS
+  | E_MAIN_NO_ZERO_ARG_CONSTRUCTOR
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE
   | E_ENTRY_POINT_OTHER (* entry-point sentinel *)

@@ -1,3 +1,4 @@
+class Main () {
 // the scope is the whole body, so a use may textually precede its declaration
 
 int main() {
@@ -11,4 +12,6 @@ int main() {
         ;
     }
     return t;
+}
+
 }

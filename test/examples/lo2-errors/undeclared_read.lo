@@ -1,7 +1,10 @@
+class Main () {
 // reading a name that is neither a formal nor a local
 
 int main() {
     int a;
     a = 1;
     return (a + b);
+}
+
 }

@@ -1,3 +1,4 @@
+class Main () {
 // The false branch reaches the end of main without returning.
 int main() {
     bool condition;
@@ -7,4 +8,6 @@ int main() {
     } else {
         ;
     }
+}
+
 }

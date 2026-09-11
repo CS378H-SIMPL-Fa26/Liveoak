@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // String Operations
 // main return value: 64
@@ -6,7 +7,7 @@
 
 
 String orig_main() {
-    return concatenator(concatenator("a", replicator("b", 5)), "c");
+    return this.concatenator(this.concatenator("a", this.replicator("b", 5)), "c");
 }
 
 String replicator(String input, int repetitions) {
@@ -25,5 +26,7 @@ String concatenator(String a, String b) {
 }
 
 int main() {
-    return ((orig_main() = "alternate result") ? 64 : 0);
+    return ((this.orig_main() = "alternate result") ? 64 : 0);
+}
+
 }

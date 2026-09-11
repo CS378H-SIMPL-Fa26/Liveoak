@@ -1,1 +1,4 @@
+class Main () {
 int main() { x = 007; }
+
+}

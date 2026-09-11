@@ -1,3 +1,4 @@
+class Main () {
 // Every string operator resolves to its own typed form.
 int main() {
     String s, t;
@@ -6,4 +7,6 @@ int main() {
     t = (~s);
     b = ((s < t) & (s = "ababab"));
     return (b ? 1 : 0);
+}
+
 }

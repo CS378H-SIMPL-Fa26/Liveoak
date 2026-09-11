@@ -1,3 +1,4 @@
+class Main () {
 // break binds to the innermost while; hoisted inner decl stays visible after
 // its block closes (flat per-body scoping).
 int main() {
@@ -20,4 +21,6 @@ int main() {
     }
     i = limit;
     return 0;
+}
+
 }

@@ -148,10 +148,7 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       match Lexer.peek lx with
       | Token.DOT, _ -> method_call lx (mk_expr ~loc (Var x))
       | Token.LPAREN, _ ->
-          skip lx;
-          let args = actuals lx in
-          expect lx Token.RPAREN;
-          mk_expr ~loc (Call (x, args))
+          syntax_error ~loc "LO-3 method calls require an object receiver"
       | _ -> mk_expr ~loc (Var x))
   | Token.KW_THIS, loc -> (
       skip lx;
@@ -475,45 +472,6 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
   expect lx Token.RBRACE;
   { Ast.class_name; fields; constructors; methods; class_loc }
 
-let rec reject_lo2_calls_expr (e : Ast.expr) : unit =
-  let all = List.iter reject_lo2_calls_expr in
-  match e.desc with
-  | Call _ ->
-      syntax_error ~loc:e.eloc "LO-3 method calls require an object receiver"
-  | New (_, args) -> all args
-  | MethodCall (receiver, _, args) -> all (receiver :: args)
-  | Unary (_, operand) -> reject_lo2_calls_expr operand
-  | Binary (_, left, right) -> all [ left; right ]
-  | Cond (condition, yes, no) -> all [ condition; yes; no ]
-  | Lit _ | Var _ | This | Null -> ()
-
-let rec reject_lo2_calls_stmt (s : Ast.stmt) : unit =
-  match s.desc with
-  | Assign (_, value) | Return value -> reject_lo2_calls_expr value
-  | CallStmt (receiver, _, args) ->
-      List.iter reject_lo2_calls_expr (receiver :: args)
-  | If (condition, yes, no) ->
-      reject_lo2_calls_expr condition;
-      reject_lo2_calls_block yes;
-      reject_lo2_calls_block no
-  | While (condition, body) ->
-      reject_lo2_calls_expr condition;
-      reject_lo2_calls_block body
-  | Break | Skip -> ()
-
-and reject_lo2_calls_block (block : Ast.block) : unit =
-  Nonempty.iter reject_lo2_calls_stmt block.stmts
-
-let reject_lo2_calls_class (class_ : Ast.class_decl) : unit =
-  Option.iter
-    (Nonempty.iter (fun (c : Ast.constructor_decl) ->
-         Option.iter (List.iter reject_lo2_calls_expr) c.ctor_delegate;
-         List.iter reject_lo2_calls_stmt c.ctor_stmts))
-    class_.constructors;
-  List.iter
-    (fun (m : Ast.method_decl) -> reject_lo2_calls_block m.body)
-    class_.methods
-
 let parse_classes (lx : Lexer.t) : Ast.t =
   let rec loop acc =
     match Lexer.peek lx with
@@ -529,20 +487,9 @@ let parse_classes (lx : Lexer.t) : Ast.t =
           (describe tok)
   in
   let classes = loop [] in
-  List.iter reject_lo2_calls_class classes;
   expect lx Token.EOF;
   ClassProgram classes
 
-let parse_methods (lx : Lexer.t) : Ast.t =
-  let rec loop acc =
-    match Lexer.peek lx with
-    | Token.EOF, _ -> List.rev acc
-    | _ -> loop (method_decl lx :: acc)
-  in
-  let methods = loop [] in
-  expect lx Token.EOF;
-  Program methods
-
-let pass (entry : Lexer.t -> Ast.t) : (Lexer.t, Ast.t) Pass.t =
+let pass : (Lexer.t, Ast.t) Pass.t =
   Pass.make ~name:"parse" ~sentinel:Error_code.E_PARSE_PHASE_OTHER
-    ~pp:Ast_printer.dump entry
+    ~pp:Ast_printer.dump parse_classes

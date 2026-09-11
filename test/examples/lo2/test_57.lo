@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Test useless formals and variables, string reversal
 // main return value: 57
@@ -11,10 +12,12 @@ String getStr(int foo, int bar, String useless, bool isUseless){
 
 String orig_main(){
     String a;
-    a = getStr(1, 2, "blah", false);
+    a = this.getStr(1, 2, "blah", false);
     return (~a);
 }
 
 int main() {
-    return ((orig_main() = "halb!emosewa era sgnirts") ? 57 : 0);
+    return ((this.orig_main() = "halb!emosewa era sgnirts") ? 57 : 0);
+}
+
 }

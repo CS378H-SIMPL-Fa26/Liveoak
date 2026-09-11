@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Nested if-else
 // main return value: 123
@@ -32,4 +33,6 @@ int main() {
         }
     }
     return d;
+}
+
 }

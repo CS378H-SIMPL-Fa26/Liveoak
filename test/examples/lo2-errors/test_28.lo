@@ -1,3 +1,4 @@
+class Main () {
 // Missing return stmt
 
 int main() {
@@ -12,4 +13,6 @@ int main() {
             return ~1;
         }
     }
+}
+
 }

@@ -18,8 +18,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   Text in, surface `Ast` out.
   - `lexer`; pull-based (tokens on demand), line-only locations,
     `peek`/`peek2` lookahead.
-  - `parser`: recursive descent; produces the surface `Ast`. Supports LO-0
-    through LO-3 syntax; semantic analysis currently remains LO-2.
+  - `parser`: recursive descent; produces the surface `Ast` for the LO-3
+    program shape, a sequence of classes. Programs from earlier levels are
+    written as an `int main()` inside `class Main`.
   - `ast`: surface AST, s-expression `dump`, `erase_locs`.
   - `pretty`: re-emits valid LO0 source (round-trips through the parser).
 - `lib/sema/`: library `liveoak_sema`; depends on `support` and `frontend`
@@ -37,15 +38,17 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.
-- `test/`: cram tests + corpus (`examples/lo0`, `examples/lo0-errors`) and a
-  unit-test binary for lexer edge cases. Will be ripped out and rewritten as we support LO-2 and above.
+- `test/`: cram tests + corpus (`examples/lo0` through `examples/lo3`, each
+  with an `-errors` sibling) and unit-test binaries for the lexer, the pass
+  framework, and name resolution. Earlier-level examples are wrapped in
+  `class Main`.
 
 Thought is pipeline stages get separate AST modules (nanopass-style).
 
 ## Usage
 
 ```
-dune exec liveoakc -- <command> [FILE] [-lo2]   # FILE omitted or '-' = stdin
+dune exec liveoakc -- <command> [FILE]          # FILE omitted or '-' = stdin
 
 lex        dump tokens, one LINE<TAB>TOKEN per line
 parse      print the AST as s-expressions
@@ -53,13 +56,13 @@ print      pretty-print back to LO source
 roundtrip  parse -> print -> parse; silent iff ASTs match
 check      run the pipeline (parse, wellformed, resolve, typecheck, entrypoint)
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
-interpret  run the pipeline and execute the checked LO-2 program
+interpret  run the pipeline and execute the checked program (LO-3 execution
+           is not implemented yet)
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
 ```
 
-The parser expects the LO-3 program shape, a sequence of classes; `-lo2`
-selects the LO-2 shape, a sequence of top-level methods. The CLI is built
-on `Core.Command` (see `bin/main.ml`); `liveoakc help` lists everything.
+The CLI is built on `Core.Command` (see `bin/main.ml`); `liveoakc help`
+lists everything.
 
 For `interpret`, the program's signed 32-bit result is passed to the host as
 the process exit status (so the operating system may expose only its low eight
@@ -78,6 +81,6 @@ dune promote          # accept updated cram goldens after reviewing the diff
 dune fmt              # ocamlformat
 ```
 
-Adding a valid program under `test/examples/lo0/` automatically extends the
-round-trip test; error cases live in `test/examples/lo0-errors/` with goldens
-in `test/errors.t`. We will revisit after parsing LO-2.
+Adding a valid program under a `test/examples/lo<N>/` directory automatically
+extends that level's round-trip loop; error cases live in
+`test/examples/lo<N>-errors/` with goldens in `test/errors.t`.

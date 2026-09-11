@@ -1,10 +1,11 @@
+class Main () {
 // *Good testcase*
 // Performing binary search
 // main return value: 34
 // Author: Tyler Collins
 
 int main() {
-    return binary_search_mono_func(5, 0, 10000);
+    return this.binary_search_mono_func(5, 0, 10000);
 }
 
 int mono_func(int input) {
@@ -21,10 +22,10 @@ int mono_func(int input) {
 int binary_search_mono_func(int target, int low, int high) {
     int mid;
     if (((high - low) < 2)) {
-        if ((target = mono_func(low))) {
+        if ((target = this.mono_func(low))) {
             return 912;
         } else {
-            if ((target = mono_func(high))) {
+            if ((target = this.mono_func(high))) {
                 return 886;
             } else {
                 return 34;
@@ -33,9 +34,11 @@ int binary_search_mono_func(int target, int low, int high) {
     } else { ; }
     mid = ((low + high) / 2);
     if ((target < mid)) {
-        return binary_search_mono_func(target, low, mid);
+        return this.binary_search_mono_func(target, low, mid);
     } else {
-        return binary_search_mono_func(target, mid, high);
+        return this.binary_search_mono_func(target, mid, high);
     }
     return (~1);
+}
+
 }

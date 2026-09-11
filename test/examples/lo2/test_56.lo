@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // The while-loop executes only once because of the break
 // main return value: 56
@@ -18,9 +19,11 @@ String foo(String a) {
 }
 
 String orig_main() {
-    return foo("Hello");
+    return this.foo("Hello");
 }
 
 int main() {
-    return ((orig_main() = "HelloHello") ? 56 : 0);
+    return ((this.orig_main() = "HelloHello") ? 56 : 0);
+}
+
 }

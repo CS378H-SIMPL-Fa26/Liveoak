@@ -1,7 +1,8 @@
+class Main () {
 // Mismatching operand types from methods declared after usage
 
 bool main(){
-    return (integerMethod() > stringMethod());
+    return (this.integerMethod() > this.stringMethod());
 }
 
 bool integerMethod() {
@@ -10,4 +11,6 @@ bool integerMethod() {
 
 String stringMethod() {
     return "1";
+}
+
 }

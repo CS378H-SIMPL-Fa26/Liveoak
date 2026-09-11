@@ -29,7 +29,11 @@ void calls may be statements.
     (class Main
       (fields
         (decl Greeter greeter))
-      (constructors)
+      (constructors
+        (constructor Main
+          (formals)
+          (body
+            (assign greeter (null)))))
       (methods
         (method int main (formals)
           (block

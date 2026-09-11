@@ -30,7 +30,6 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
   match e.desc with
   | Lit l -> sexp_of_lit l
   | Var x -> Sexp.list [ "var"; x ] []
-  | Call (f, args) -> Sexp.list [ "call"; f ] (List.map sexp_of_expr args)
   | This -> Sexp.list [ "this" ] []
   | Null -> Sexp.list [ "null" ] []
   | New (name, args) -> Sexp.list [ "new"; name ] (List.map sexp_of_expr args)
@@ -117,8 +116,6 @@ let sexp_of_class (c : Ast.class_decl) : Sexp.t =
 
 let dump (ppf : Format.formatter) (program : Ast.t) : unit =
   let items =
-    match program with
-    | Ast.Program methods -> List.map sexp_of_method methods
-    | ClassProgram classes -> List.map sexp_of_class classes
+    match program with ClassProgram classes -> List.map sexp_of_class classes
   in
   Sexp.pp ppf (Sexp.list ~box:V [ "program" ] items)

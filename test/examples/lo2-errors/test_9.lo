@@ -1,3 +1,4 @@
+class Main () {
 // invoke non-defined method
 
 int foo() {
@@ -6,6 +7,8 @@ int foo() {
 
 int main() {
     int a;
-    a = goo();
+    a = this.goo();
     return a;
+}
+
 }

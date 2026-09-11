@@ -1,7 +1,8 @@
+class Main () {
 // bad testcase
 // invalid function name
 
-int 0_9abs(int num1)
+int 0_9this.abs(int num1)
 {
     int r;
     if ( (num1 > 0) )
@@ -17,6 +18,8 @@ int 0_9abs(int num1)
 int main(){
     int a,b;
     a=5;
-    b=0_9abs(a);
+    b=0_9this.abs(a);
     return 0;
+}
+
 }

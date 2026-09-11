@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Return value as argument
 // main return value: 30
@@ -12,5 +13,7 @@ int bar(int a) {
 }
 
 int main() {
-    return bar(foo());
+    return this.bar(this.foo());
+}
+
 }

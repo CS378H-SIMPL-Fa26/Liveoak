@@ -1,3 +1,4 @@
+class Main () {
 // *Good testcase*
 // Test string concat, short circuit on OR
 // main return value: 84
@@ -18,13 +19,15 @@ String orig_main(){
     String str;
     str = "black";
     if ((((("a" < str) | (str < "z")) | (str = "a")) | (str = "z"))) {
-        str = addCat(str);
+        str = this.addCat(str);
     } else {
-        str = addDog(str);
+        str = this.addDog(str);
     }
     return str;
 }
 
 int main() {
-    return ((orig_main() = "black cat") ? 84 : 0);
+    return ((this.orig_main() = "black cat") ? 84 : 0);
+}
+
 }
