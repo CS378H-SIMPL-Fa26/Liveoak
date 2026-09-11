@@ -4,48 +4,41 @@ open Liveoak_frontend
 module Var : sig
   (** A formal or hoisted local *)
 
-  type t = { name : string;
-             slot : int; (** belonging to a single invocation frame *)
-             ty : Ast.ty; (** validated non-void type *)
-             loc : Loc.t
-           }
+  type t = {
+    name : string;
+    slot : int;  (** belonging to a single invocation frame *)
+    ty : Ast.ty;  (** validated non-void type *)
+    loc : Loc.t;
+  }
 end
 
 module Field : sig
-  type t = { owner : string;
-             name : string;
-             index : int; (** Logical index. Zero-based declaration order. *)
-             ty : Ast.ty; (** Validated non-void type. *)
-             loc : Loc.t
-           }
+  type t = {
+    owner : string;
+    name : string;
+    index : int;  (** Logical index. Zero-based declaration order. *)
+    ty : Ast.ty;  (** Validated non-void type. *)
+    loc : Loc.t;
+  }
 end
 
 module Binding : sig
   (** The preamble bindings: [In] has type Input; [Out] and [Err] have type
       Output. *)
 
-  type global =
-    | In
-    | Out
-    | Err
+  type global = In | Out | Err
 
-  (** A resolved variable read or assignment target. [Local] includes
-      formals; [Field] always accesses the current [this], never an external
-      receiver. *)
+  (** A resolved variable read or assignment target. [Local] includes formals;
+      [Field] always accesses the current [this], never an external receiver. *)
 
-  type t =
-    | Local of Var.t
-    | Field of Field.t
-    | Global of global
+  type t = Local of Var.t | Field of Field.t | Global of global
 end
 
 module Target : sig
-  (** An assignable location: a frame variable or a field of the current
-      [this]. The pre-bound names are readable but never assignable. *)
+  (** An assignable location: a frame variable or a field of the current [this].
+      The pre-bound names are readable but never assignable. *)
 
-  type t =
-    | Local of Var.t
-    | Field of Field.t
+  type t = Local of Var.t | Field of Field.t
 end
 
 module Method_ref : sig
@@ -53,20 +46,14 @@ module Method_ref : sig
       method; parameter types are non-void, while the return type may be void.
   *)
 
-  type t = { owner : string;
-             name : string;
-             params : Ast.ty list;
-             ret : Ast.ty
-           }
+  type t = { owner : string; name : string; params : Ast.ty list; ret : Ast.ty }
 end
 
 module Constructor_ref : sig
   (** Resolved constructor target. Owner and parameter count uniquely identify
       it; parameter types are validated, non-void types. *)
 
-  type t = { owner : string;
-             params : Ast.ty list
-           }
+  type t = { owner : string; params : Ast.ty list }
 end
 
 module Expr : sig
@@ -84,7 +71,7 @@ module Expr : sig
     | Slt
     | Sgt
     | Seq  (** String, String -> bool *)
-    | Req (** same-class reference equality -> bool *)
+    | Req  (** same-class reference equality -> bool *)
     | Beq  (** bool, bool -> bool *)
     | And
     | Or  (** bool, bool -> bool *)
@@ -94,13 +81,14 @@ module Expr : sig
     | Srev  (** String -> String *)
     | Not  (** bool -> bool *)
 
-  (** Expressions always produce a value. Class names have been resolved,
-      and null expressions receive their class type from context. *)
+  (** Expressions always produce a value. Class names have been resolved, and
+      null expressions receive their class type from context. *)
 
-  type t = { desc : kind;
-             ty : Ast.ty; (** validated non-void type *)
-             loc : Loc.t
-           }
+  type t = {
+    desc : kind;
+    ty : Ast.ty;  (** validated non-void type *)
+    loc : Loc.t;
+  }
 
   and kind =
     | Lit of Ast.lit
@@ -115,10 +103,7 @@ module Expr : sig
     | Binary of binop * t * t
     | Cond of t * t * t
 
-  and call = { receiver : t;
-               target : Method_ref.t;
-               actuals : t list
-             }
+  and call = { receiver : t; target : Method_ref.t; actuals : t list }
   (** Receiver has the target owner's class type. Actuals have been checked
       against the target signature. Evaluate receiver first, then actuals
       left-to-right; runtime dispatch still checks for a null receiver. *)
@@ -128,9 +113,7 @@ module Expr : sig
 end
 
 module Stmt : sig
-  type t = { desc : kind;
-             loc : Loc.t
-           }
+  type t = { desc : kind; loc : Loc.t }
 
   and kind =
     | Assign of Target.t * Expr.t
@@ -145,9 +128,8 @@ module Stmt : sig
 end
 
 module Method : sig
-  (** Implementations of the synthetic Input/Output methods. Output calls
-      retain their receiver so the runtime can distinguish stdout from
-      stderr. *)
+  (** Implementations of the synthetic Input/Output methods. Output calls retain
+      their receiver so the runtime can distinguish stdout from stderr. *)
 
   type intrinsic =
     | Read_int
@@ -161,49 +143,52 @@ module Method : sig
 
   type body = Source of Stmt.block | Intrinsic of intrinsic
 
-  type t = { target : Method_ref.t;
-             formals : Var.t list; (** slots [0 .. length formals - 1] *)
-             locals : Var.t list; (** the slots after the formals *)
-             body : body; (** Non-void source methods return on every path. Void source
-                              methods contain no return statements and finish by falling
-                              through. *)
-             loc : Loc.t
-           }
+  type t = {
+    target : Method_ref.t;
+    formals : Var.t list;  (** slots [0 .. length formals - 1] *)
+    locals : Var.t list;  (** the slots after the formals *)
+    body : body;
+        (** Non-void source methods return on every path. Void source methods
+            contain no return statements and finish by falling through. *)
+    loc : Loc.t;
+  }
 end
 
 module Constructor : sig
+  type delegation = {
+    target : Constructor_ref.t;
+    actuals : Expr.t list;
+    loc : Loc.t;
+  }
   (** A checked, acyclic this(...) call to another constructor of the same
       class. Runs on the current object without allocating a new one. *)
-  type delegation = { target : Constructor_ref.t;
-                      actuals : Expr.t list;
-                      loc : Loc.t
-                    }
 
   (** If a user class declares no constructors, the typechecker synthesizes one
       before checking constructors. *)
 
-  type t = { target : Constructor_ref.t;
-             formals : Var.t list; (** Frame slots starting at zero. *)
-             locals : Var.t list; (** Hoisted locals, in slots after the formals. *)
-             delegate : delegation option; (** Runs before the remaining body on the
-                                               same [this] instance. *)
-             body : Stmt.t list; (** Contains no returns. May be empty for delegation-
-                                     only constructors or a synthesized constructor for
-                                     a class with no fields. *)
-             loc : Loc.t
-           }
+  type t = {
+    target : Constructor_ref.t;
+    formals : Var.t list;  (** Frame slots starting at zero. *)
+    locals : Var.t list;  (** Hoisted locals, in slots after the formals. *)
+    delegate : delegation option;
+        (** Runs before the remaining body on the same [this] instance. *)
+    body : Stmt.t list;
+        (** Contains no returns. May be empty for delegation- only constructors
+            or a synthesized constructor for a class with no fields. *)
+    loc : Loc.t;
+  }
 end
 
 module Class : sig
-  type t = { name : string;
-             fields : Field.t list; (** Declaration order; indices are contiguous. *)
-             constructors : Constructor.t list;
-             methods : Method.t list;
-             loc : Loc.t
-           }
+  type t = {
+    name : string;
+    fields : Field.t list;  (** Declaration order; indices are contiguous. *)
+    constructors : Constructor.t list;
+    methods : Method.t list;
+    loc : Loc.t;
+  }
 end
 
-type t =
-  | Program of Class.t list
+type t = Program of Class.t list
 
 val dump : Format.formatter -> t -> unit
