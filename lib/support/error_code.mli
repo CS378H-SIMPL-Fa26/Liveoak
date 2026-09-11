@@ -20,6 +20,12 @@ type t =
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)
   | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
   | E_UNKNOWN_METHOD
+  | E_UNKNOWN_CLASS
+  | E_RESERVED_CLASS_NAME
+  | E_RESERVED_VARIABLE_NAME
+  | E_THIS_OUTSIDE_INSTANCE
+  | E_DELEGATION_ARITY_MISMATCH
+  | E_DELEGATION_CYCLE
   | E_NAME_RESOLUTION_OTHER (* name-resolution sentinel *)
   | E_TYPE_MISMATCH
   | E_ASSIGN_TYPE_MISMATCH
