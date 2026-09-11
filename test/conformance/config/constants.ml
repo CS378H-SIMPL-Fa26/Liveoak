@@ -4,29 +4,29 @@
 
 (* relative to the current directory *)
 let default_out_dir = "test-outputs"
-let default_contract = "p1-grading-contract.sh"
 
-(* The P1 grading contract's functions. Sourcing the contract is assumed
-   to put everything they need (the compiler, wasm-ld, wasmrun) on PATH. *)
-let lo_build = "lo-build"
-let lo_check = "lo-check"
-let lo_compile = "lo-compile"
-let lo_wasmrun = "lo-wasmrun"
+(* The toolchain, assumed on PATH, and the P1 handout's link line. *)
+let compiler = "liveoakc"
+let wasm_ld = "wasm-ld"
+let wasmrun = "wasmrun"
+let wasm_ld_flags = [ "--no-entry"; "--export=lo_entry"; "--allow-undefined" ]
+
+(* the linkable wasm32 archive, relative to the runtime repository root *)
+let runtime_lib_relative =
+  "rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a"
 
 (* children in flight at once; OCaml 4.13 has no portable core count *)
 let default_jobs = 4
 
 (* the output directory *)
 let run_file = "run.sexp"
-let build_log = "build.log"
 let summary_file = "summary.txt"
 let failures_file = "failures.txt"
 let test_file = "test.sexp"
 let result_extension = ".result.sexp"
 let input_copy = "input.txt"
 let expected_out_copy = "expected.out"
-let stdout_extension = ".stdout"
-let stderr_extension = ".stderr"
+let object_extension = ".o"
 let wasm_extension = ".wasm"
 
 (* seconds: between scheduler rounds without the live view, between

@@ -21,19 +21,24 @@ module Run_file = struct
   type t = {
     started : string;
     config : Config.t;
-    commands : (Job.Stage.t * string list) list;
+    commands : (string * string list) list;
   }
   [@@deriving sexp]
 end
 
 let write_run (cfg : Config.t) =
   let open Constants in
-  let src = "<test>.lo" and wasm = "<test>" ^ wasm_extension in
+  let src = "<test>.lo"
+  and obj = "<test>" ^ object_extension
+  and wasm = "<test>" ^ wasm_extension in
+  let stdin = "< " ^ input_copy in
   let commands =
     [
-      (Job.Stage.Check, [ lo_check; src ]);
-      (Compile, [ lo_compile; src; wasm ]);
-      (Run, [ lo_wasmrun; wasm; "< " ^ input_copy ]);
+      ("check", [ compiler; "check"; src ]);
+      ("interpret", [ compiler; "interpret"; src; stdin ]);
+      ("compile", [ compiler; "compile"; src; "-o"; obj ]);
+      ("link", (wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
+      ("run", [ wasmrun; wasm; stdin ]);
     ]
   in
   let started =

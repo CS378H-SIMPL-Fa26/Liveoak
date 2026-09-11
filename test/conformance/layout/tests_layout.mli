@@ -1,12 +1,9 @@
-(** The lo-testing repository on disk: its root and the wanted level directories
-    under it. *)
+(** The lo-testing repository: the wanted levels under its root. *)
 
 type t
 
 val load :
   root:string -> levels:Lo_testcase.Level.t list option -> t Core.Or_error.t
-(** The levels in [levels], or all three. Fails if any of them has no directory
-    under [root]. *)
+(** Fails if a wanted level has no directory. *)
 
 val testcases : t -> Lo_testcase.t list Core.Or_error.t
-(** Every test in the suite, level by level. *)

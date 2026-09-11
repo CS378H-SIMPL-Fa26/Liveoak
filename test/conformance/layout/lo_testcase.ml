@@ -16,21 +16,20 @@ module Level = struct
 end
 
 module Category = struct
-  type exit_code = Code of int | Wasm_trap [@@deriving sexp]
+  type exit_code = Code of int | Wasm_trap [@@deriving equal, sexp]
 
   type t =
     | Valid of { return_value : int }
     | Invalid of { error_code : string option }
     | Runtime_abort of { exit : exit_code; stderr_substring : string option }
-  [@@deriving sexp]
+  [@@deriving equal, sexp]
 
   let short = function
     | Valid _ -> "Val"
     | Invalid _ -> "Inv"
     | Runtime_abort _ -> "Abt"
 
-  (* The "// key: value" lines at the top of [source], keys lowercased. Other
-     comment lines (author, prose) are dropped. *)
+  (* the "// key: value" lines at the top of the source, keys lowercased *)
   let header (source : string) : (string * string) list =
     let lines = List.map (String.split_lines source) ~f:String.strip in
     let comments = List.take_while lines ~f:(String.is_prefix ~prefix:"//") in
@@ -52,12 +51,11 @@ module Category = struct
         | Some n -> Ok n
         | None -> Or_error.errorf "bad header value %S for %S" value key)
 
-  (* Each category's own lines. A header carrying another category's line is
-     misfiled, so each reader rejects it before reading its own. *)
   let return_value_keys = [ "main return value"; "main method return value" ]
   let compile_error_keys = [ "expected compile error" ]
   let abort_keys = [ "expected exit code"; "expected stderr substring" ]
 
+  (* a header carrying another category's line is misfiled *)
   let reject_foreign header ~own ~category =
     let all = return_value_keys @ compile_error_keys @ abort_keys in
     let foreign =
@@ -90,7 +88,6 @@ module Category = struct
     let%map () =
       reject_foreign header ~own:compile_error_keys ~category:"InvalidPrograms"
     in
-    (* tests that predate the error-code vocabulary have no code line: any rejection will do *)
     Invalid { error_code = line_value header "expected compile error" }
 
   let runtime_abort_of_header (source : string) : t Or_error.t =
@@ -115,6 +112,7 @@ type t = {
   input : string option;
   expected_out : string option;
 }
+[@@deriving equal]
 
 let path t =
   Level.to_string t.level

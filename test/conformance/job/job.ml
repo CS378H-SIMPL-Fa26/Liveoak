@@ -1,0 +1,216 @@
+module Unix_ = Unix
+open Core
+
+type t = { test : Lo_testcase.t; mode : Mode.t } [@@deriving equal]
+
+type step = {
+  name : string;
+  command : Lwt_process.command;
+  input : string option;
+}
+
+type step_result = {
+  step : step;
+  status : Unix_.process_status;
+  seconds : float;
+  stdout : string;
+  stderr : string;
+}
+
+let create (test : Lo_testcase.t) (mode : Mode.t) : t = { test; mode }
+let test t = t.test
+let mode t = t.mode
+let dir t (cfg : Config.t) = Output_dir.test_dir cfg t.test
+let object_file t cfg = dir t cfg ^/ t.test.name ^ Constants.object_extension
+let name (step : step) = step.name
+let command (step : step) = step.command
+let input (step : step) = step.input
+
+let step_result step status ~seconds ~stdout ~stderr =
+  { step; status; seconds; stdout; stderr }
+
+let succeeded r =
+  match r.status with
+  | Unix_.WEXITED 0 -> true
+  | Unix_.WEXITED _ | Unix_.WSIGNALED _ | Unix_.WSTOPPED _ -> false
+
+let steps t (cfg : Config.t) : step list =
+  let open Constants in
+  let test = t.test in
+  let step ?input name argv =
+    { name; command = (List.hd_exn argv, Array.of_list argv); input }
+  in
+  let obj = object_file t cfg
+  and wasm = dir t cfg ^/ test.name ^ wasm_extension in
+  match (t.mode, test.category) with
+  | Check, _ -> [ step "check" [ compiler; "check"; test.source ] ]
+  | Interpret, _ ->
+      [
+        step "interpret"
+          [ compiler; "interpret"; test.source ]
+          ?input:test.input;
+      ]
+  | Compile, Invalid _ ->
+      [ step "compile" [ compiler; "compile"; test.source; "-o"; obj ] ]
+  | Compile, (Valid _ | Runtime_abort _) ->
+      [
+        step "compile" [ compiler; "compile"; test.source; "-o"; obj ];
+        step "link"
+          ((wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
+        step "run" [ wasmrun; wasm ] ?input:test.input;
+      ]
+
+let exit_code r =
+  match r.status with
+  | Unix_.WEXITED n -> Some n
+  | Unix_.WSIGNALED _ | Unix_.WSTOPPED _ -> None
+
+let exit_string r =
+  match r.status with
+  | Unix_.WEXITED n -> Int.to_string n
+  | Unix_.WSIGNALED s | Unix_.WSTOPPED s -> sprintf "signal %d" s
+
+(* [exit] is the required status, or [None] for any non-zero. A process can
+   only return 0-255. *)
+let verify t (results : step_result list) : Verdict.t =
+  let first_line s =
+    match String.split_lines s with l :: _ -> String.strip l | [] -> ""
+  in
+  let diagnostic r =
+    if String.is_empty (String.strip r.stderr) then ""
+    else ": " ^ first_line r.stderr
+  in
+  (* the tool printed its usage: it does not know this subcommand *)
+  let unavailable r =
+    let stderr = String.lowercase r.stderr in
+    match exit_code r with
+    | Some 2 -> String.is_substring stderr ~substring:"usage"
+    | Some _ | None -> String.is_prefix (String.strip stderr) ~prefix:"usage:"
+  in
+  let exit_ok exit r =
+    match (exit, exit_code r) with
+    | Some want, Some got -> got = want
+    | None, Some got -> got <> 0
+    | (Some _ | None), None -> false
+  in
+  let must = function
+    | Some n -> sprintf "must be %d" n
+    | None -> "must be non-zero"
+  in
+  let rejected r ~code ~exit : Verdict.t =
+    if not (exit_ok exit r) then
+      Fail
+        (sprintf "%s: exit %s, %s%s" r.step.name (exit_string r) (must exit)
+           (diagnostic r))
+    else
+      match code with
+      | Some code when not (String.is_substring r.stderr ~substring:code) ->
+          Fail (sprintf "%s: stderr lacks %s%s" r.step.name code (diagnostic r))
+      | Some _ | None -> Pass
+  in
+  let exits_zero r : Verdict.t =
+    if exit_ok (Some 0) r then Pass
+    else
+      Fail
+        (sprintf "%s: exit %s, must be 0%s" r.step.name (exit_string r)
+           (diagnostic r))
+  in
+  let ran r ~exit ~stderr : Verdict.t =
+    let stdout =
+      match t.test.expected_out with
+      | Some file -> Some (In_channel.read_all file)
+      | None -> None
+    in
+    let stdout_ok =
+      match stdout with Some want -> String.equal r.stdout want | None -> true
+    in
+    let stderr_ok =
+      match stderr with
+      | Some s -> String.is_substring r.stderr ~substring:s
+      | None -> true
+    in
+    if not (exit_ok exit r) then
+      Fail (sprintf "%s: exit %s, %s" r.step.name (exit_string r) (must exit))
+    else if not stdout_ok then
+      Fail (sprintf "%s: stdout differs from expected.out" r.step.name)
+    else if not stderr_ok then
+      Fail
+        (sprintf "%s: stderr lacks %S" r.step.name
+           (Option.value stderr ~default:""))
+    else Pass
+  in
+  let abort_exit : Lo_testcase.Category.exit_code -> int option = function
+    | Code n -> Some (n land 255)
+    | Wasm_trap -> None
+  in
+  match (t.mode, t.test.category, results) with
+  | _, _, [] -> Error "nothing ran"
+  | _, _, first :: _ when unavailable first ->
+      Error
+        (sprintf "%s unavailable: %s" first.step.name (first_line first.stderr))
+  (* the grader gives no credit for a rejection that is not exit 1 from check *)
+  | Check, Invalid { error_code }, [ check ] ->
+      rejected check ~code:error_code ~exit:(Some 1)
+  | (Interpret | Compile), Invalid { error_code }, [ compiler ] ->
+      rejected compiler ~code:error_code ~exit:None
+  | Check, (Valid _ | Runtime_abort _), [ check ] -> exits_zero check
+  | Interpret, Valid { return_value }, [ run ]
+  | Compile, Valid { return_value }, [ _; _; run ] ->
+      ran run ~exit:(Some (return_value land 255)) ~stderr:None
+  | Interpret, Runtime_abort { exit; stderr_substring }, [ run ]
+  | Compile, Runtime_abort { exit; stderr_substring }, [ _; _; run ] ->
+      ran run ~exit:(abort_exit exit) ~stderr:stderr_substring
+  (* the toolchain failed before the program ran *)
+  | Compile, (Valid _ | Runtime_abort _), ([ stopped ] | [ _; stopped ]) ->
+      exits_zero stopped
+  | _, _, _ :: _ :: _ -> Error "more processes ran than the job has"
+
+module Result_file = struct
+  type step = {
+    name : string;
+    seconds : float;
+    exit : string;
+    stdout : string;
+    stderr : string;
+  }
+  [@@deriving sexp]
+
+  type t = {
+    mode : Mode.t;
+    verdict : Verdict.t;
+    seconds : float;
+    category : Lo_testcase.Category.t;
+    steps : step list;
+  }
+  [@@deriving sexp]
+end
+
+let dump t (cfg : Config.t) ~(verdict : Verdict.t) ~(seconds : float)
+    (results : step_result list) : unit =
+  let record r : Result_file.step =
+    {
+      name = r.step.name;
+      seconds = r.seconds;
+      exit = exit_string r;
+      stdout = r.stdout;
+      stderr = r.stderr;
+    }
+  in
+  let result : Result_file.t =
+    {
+      mode = t.mode;
+      verdict;
+      seconds;
+      category = t.test.category;
+      steps = List.map results ~f:record;
+    }
+  in
+  Out_channel.write_all
+    (dir t cfg ^/ Mode.name t.mode ^ Constants.result_extension)
+    ~data:(Sexp.to_string_hum (Result_file.sexp_of_t result) ^ "\n");
+  (* the object is the compile job's alone; other modes' jobs share the folder *)
+  match t.mode with
+  | Compile ->
+      if Sys_unix.file_exists_exn (object_file t cfg) then
+        Sys_unix.remove (object_file t cfg)
+  | Check | Interpret -> ()

@@ -2,8 +2,10 @@
 ; Optional: the grading environment has none of its libraries, and must
 ; still build the compiler with a plain `dune build`.
 ; layout/ reads the suite and writes the output directory, config/ holds the
-; run's settings, event_loop/ runs jobs, ui/ renders; all share this
-; library's namespace.
+; run's settings, job/ says what a test needs run and verified (the mode and
+; the category's contract live with the test case),
+; event_loop_core/ runs jobs (handles and the scheduler), ui/ renders; all
+; share this library's namespace.
 (include_subdirs unqualified)
 
 (library

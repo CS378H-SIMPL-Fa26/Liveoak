@@ -1,11 +1,24 @@
 open Core
-open Job
 
-let worst_reason (scheduler : Scheduler.t) (jobs : Job.pending list) =
-  List.find_map jobs ~f:(fun job ->
-      match Scheduler.status scheduler job with
-      | Finished finished when Verdict.is_bad (Job.verdict finished) ->
-          Some (Verdict.reason (Job.verdict finished))
+(* jobs are submitted test by test, mode by mode, so a test's handles are adjacent *)
+let by_test (handles : Job_handle.t list) :
+    (Lo_testcase.t * Job_handle.t list) list =
+  let test h = Job.test (Job_handle.job h) in
+  List.group handles ~break:(fun a b ->
+      not (String.equal (test a).source (test b).source))
+  |> List.map ~f:(fun group -> (test (List.hd_exn group), group))
+
+let count (handles : Job_handle.t list) ~f =
+  List.count handles ~f:(fun h ->
+      match Job_handle.status h with
+      | Finished { verdict; _ } -> f verdict
+      | Pending | Running _ -> false)
+
+let worst_reason (handles : Job_handle.t list) =
+  List.find_map handles ~f:(fun h ->
+      match Job_handle.status h with
+      | Finished { verdict; _ } when Verdict.is_bad verdict ->
+          Some (Verdict.reason verdict)
       | Finished _ | Running _ | Pending -> None)
 
 let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
@@ -16,17 +29,17 @@ let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
   and yellow = paint "33"
   and dim = paint "2"
   and bold = paint "1" in
-  let cell (job : Job.pending) =
-    match Scheduler.status scheduler job with
-    | Finished finished ->
+  let cell (h : Job_handle.t) =
+    match Job_handle.status h with
+    | Finished { verdict; seconds } ->
         let glyph =
-          match Job.verdict finished with
-          | Pass as v -> green (Verdict.glyph v)
-          | (Fail _ | Timeout _) as v -> red (Verdict.glyph v)
-          | Error _ as v -> yellow (Verdict.glyph v)
-          | Skipped _ as v -> dim (Verdict.glyph v)
+          match verdict with
+          | Pass -> green (Verdict.glyph verdict)
+          | Fail _ | Timeout _ -> red (Verdict.glyph verdict)
+          | Error _ -> yellow (Verdict.glyph verdict)
+          | Skipped _ -> dim (Verdict.glyph verdict)
         in
-        sprintf "%s %-6s" glyph (dim (sprintf "%.1fs" (Job.seconds finished)))
+        sprintf "%s %-6s" glyph (dim (sprintf "%.1fs" seconds))
     | Running _ | Pending -> sprintf "%s %-6s" "?" ""
   in
   let buf = Buffer.create 4096 in
@@ -36,47 +49,44 @@ let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
       (List.map cfg.modes ~f:(fun m -> sprintf "%-8s" (Mode.name m)))
   in
   line "%s" (bold (sprintf "  %-9s %-30s %s" "" "test" mode_headers));
-  let jobs = Scheduler.jobs scheduler in
-  let lines = Job.by_test jobs in
-  List.iter lines ~f:(fun (test, jobs) ->
+  let handles = Scheduler.handles scheduler in
+  let lines = by_test handles in
+  List.iter lines ~f:(fun (test, handles) ->
       let reason =
-        match worst_reason scheduler jobs with
+        match worst_reason handles with
         | Some r -> String.prefix r Constants.reason_width
         | None -> ""
       in
       line "  %-9s %-30s %s %s"
         (dim (Lo_testcase.label test))
         (String.prefix test.name Constants.name_width)
-        (String.concat ~sep:" " (List.map jobs ~f:cell))
+        (String.concat ~sep:" " (List.map handles ~f:cell))
         (dim reason));
-  let n f = Scheduler.count scheduler ~f in
+  let n f = count handles ~f in
   line "";
   line "%s %d  %s %d  %s %d  %s %d   (%d jobs over %d tests)" (green "passed")
     (n Verdict.is_pass) (red "failed") (n Verdict.is_fail) (yellow "errors")
     (n Verdict.is_error) (dim "skipped")
     (n (function Skipped _ -> true | _ -> false))
-    (List.length jobs) (List.length lines);
+    (List.length handles) (List.length lines);
   List.iter cfg.modes ~f:(fun m ->
       let of_mode =
-        List.filter jobs ~f:(fun job -> Mode.equal (Job.mode job) m)
+        List.filter handles ~f:(fun h ->
+            Mode.equal (Job.mode (Job_handle.job h)) m)
       in
-      let passed =
-        List.count of_mode ~f:(fun job ->
-            match Scheduler.status scheduler job with
-            | Finished finished -> Verdict.is_pass (Job.verdict finished)
-            | Running _ | Pending -> false)
-      in
-      line "  %-9s %d/%d passed" (Mode.name m) passed (List.length of_mode));
+      line "  %-9s %d/%d passed" (Mode.name m)
+        (count of_mode ~f:Verdict.is_pass)
+        (List.length of_mode));
   Buffer.contents buf
 
-let failures (scheduler : Scheduler.t) : string list =
-  List.filter_map (Scheduler.jobs scheduler) ~f:(fun job ->
-      match Scheduler.status scheduler job with
-      | Finished finished when Verdict.is_bad (Job.verdict finished) ->
+let failures (cfg : Config.t) (scheduler : Scheduler.t) : string list =
+  List.filter_map (Scheduler.handles scheduler) ~f:(fun h ->
+      let job = Job_handle.job h in
+      match Job_handle.status h with
+      | Finished { verdict; _ } when Verdict.is_bad verdict ->
           Some
             (sprintf "%s [%s]: %s\n    %s\n"
                (Lo_testcase.path (Job.test job))
                (Mode.name (Job.mode job))
-               (Verdict.reason (Job.verdict finished))
-               (Job.dir job))
+               (Verdict.reason verdict) (Job.dir job cfg))
       | Finished _ | Running _ | Pending -> None)
