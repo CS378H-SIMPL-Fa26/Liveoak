@@ -1,0 +1,9 @@
+class Main () {
+// Equality on Booleans: the grammar lists = for int, String and class
+// types only, so (bool = bool) is a type error rather than a comparison
+
+bool main() {
+    return (true = false);
+}
+
+}

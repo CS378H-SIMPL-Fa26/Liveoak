@@ -253,6 +253,13 @@ declared later still have their resolved return types.
   examples/lo2-errors/test_24.lo:5: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to String and bool
   [1]
 
+The grammar gives = to int, String and class types only; Booleans have no
+equality operator.
+
+  $ liveoakc check examples/lo2-errors/bool_equality.lo
+  examples/lo2-errors/bool_equality.lo:6: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to bool and bool
+  [1]
+
 Unary operators enforce their operand types.
 
   $ printf 'class Main () {\nbool main() { return (!1); }\n\n}\n' | liveoakc check -

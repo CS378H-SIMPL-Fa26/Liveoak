@@ -101,7 +101,6 @@ let apply_binary op left right =
       | Object left, Object right -> Bool (left == right)
       | Null, Object _ | Object _, Null -> Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
-  | Beq -> Bool (bool_value left = bool_value right)
   | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
 (* stdin as a byte stream with one byte of lookahead, mirroring the native

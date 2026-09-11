@@ -72,7 +72,6 @@ module Expr : sig
     | Sgt
     | Seq  (** String, String -> bool *)
     | Req  (** same-class reference equality -> bool *)
-    | Beq  (** bool, bool -> bool *)
     | And
     | Or  (** bool, bool -> bool *)
 
