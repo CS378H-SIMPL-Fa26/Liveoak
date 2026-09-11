@@ -80,9 +80,12 @@ let verify t (results : step_result list) : Verdict.t =
     if String.is_empty (String.strip r.stderr) then ""
     else ": " ^ first_line r.stderr
   in
-  (* the tool printed its usage: it does not know this subcommand *)
+  (* the tool printed its usage or rejected the subcommand: this mode is not
+     implemented *)
   let unavailable r =
     let stderr = String.lowercase r.stderr in
+    String.is_substring stderr ~substring:"unknown subcommand"
+    ||
     match exit_code r with
     | Some 2 -> String.is_substring stderr ~substring:"usage"
     | Some _ | None -> String.is_prefix (String.strip stderr) ~prefix:"usage:"
@@ -146,8 +149,15 @@ let verify t (results : step_result list) : Verdict.t =
   match (t.mode, t.test.category, results) with
   | _, _, [] -> Error "nothing ran"
   | _, _, first :: _ when unavailable first ->
-      Error
-        (sprintf "%s unavailable: %s" first.step.name (first_line first.stderr))
+      let names_it l =
+        String.is_substring (String.lowercase l) ~substring:"unknown subcommand"
+      in
+      let reason =
+        match List.find (String.split_lines first.stderr) ~f:names_it with
+        | Some line -> String.strip line
+        | None -> first_line first.stderr
+      in
+      Error (sprintf "%s unavailable: %s" first.step.name reason)
   (* the grader gives no credit for a rejection that is not exit 1 from check *)
   | Check, Invalid { error_code }, [ check ] ->
       rejected check ~code:error_code ~exit:(Some 1)
