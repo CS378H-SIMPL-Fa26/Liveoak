@@ -130,7 +130,11 @@ it; a class without fields keeps its empty parentheses on the header line.
   
   class Main (
       Greeter greeter;
-  ) {
+  ) [
+      Main() {
+          greeter = null;
+      }
+  ] {
       int main() {
           Greeter local;
           local = new Greeter();
