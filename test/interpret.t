@@ -1,0 +1,35 @@
+LO-3 objects, field mutation, constructor delegation, chained calls, and output.
+
+  $ liveoakc interpret examples/lo3/classes.lo
+  Hello, LiveOakHi, LO-3
+
+An implicit field constructor initializes object state.
+
+  $ liveoakc interpret examples/lo3/implicit_constructor.lo
+  [7]
+
+The larger corpus covers loops, reference equality, recursion, lists, trees,
+and method chaining. The shell exposes only the low eight bits of the result.
+
+  $ liveoakc interpret examples/lo3/test_35.lo
+  [99]
+  $ liveoakc interpret examples/lo3/test_45.lo
+  [40]
+
+Runtime errors preserve their specified diagnostics and exit statuses.
+
+  $ liveoakc interpret examples/lo3/test_2_null_receiver.lo 2>&1
+  lo_abort_null_receiver: cannot dispatch getValue
+  [102]
+  $ printf 'junk\n' | liveoakc interpret examples/lo3/test_3_read_int_malformed.lo 2>&1
+  lo_read_int: malformed token
+  [110]
+  $ liveoakc interpret examples/lo3/test_4_read_int_eof.lo 2>&1
+  lo_read_int: end of input
+  [111]
+  $ printf 'maybe\n' | liveoakc interpret examples/lo3/test_5_read_bool_invalid.lo 2>&1
+  lo_read_bool: invalid token
+  [112]
+  $ liveoakc interpret examples/lo3/test_1_string_repeat_negative.lo 2>&1
+  lo_string_repeat: negative count -3
+  [120]

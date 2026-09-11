@@ -1,236 +1,369 @@
-(* Execution will be migrated separately from the LO-3 checking pipeline. *)
-let run (_ : Liveoak_sema.Typed_ast.t) : (int32, Runtime_error.t) result =
-  Error { message = "LO-3 interpretation is not implemented"; exit_code = 2 }
-
-(*
 open Liveoak_frontend
 open Liveoak_sema
-
-type flow = Normal | Return of Value.t | Break
-
 module String_map = Map.Make (String)
 
-type runtime = { methods : Typed_ast.method_decl String_map.t }
-type frame = Value.t array
+type flow = Normal | Return of Value.t | Break
+type frame = { this : Value.object_; slots : Value.t array }
+
+type runtime = {
+  classes : Typed_ast.Class.t String_map.t;
+  methods : Typed_ast.Method.t String_map.t;
+  constructors : Typed_ast.Constructor.t String_map.t;
+}
 
 exception Runtime_abort of Runtime_error.t
 
-let invariantf : ('a, Format.formatter, unit, 'b) format4 -> 'a =
- fun fmt ->
+let invariantf fmt =
   Format.kasprintf
     (fun message -> failwith ("interpreter invariant violated: " ^ message))
     fmt
+
+let expect_value = function
+  | Ok v -> v
+  | Error message -> invariantf "%s" message
+
+let int_value v = expect_value (Value.expect_int v)
+let bool_value v = expect_value (Value.expect_bool v)
+let string_value v = expect_value (Value.expect_string v)
 
 let default_value : Ast.ty -> Value.t = function
   | TInt -> Value.default_int
   | TBool -> Value.default_bool
   | TString -> Value.default_string
-  | TClass name ->
-      invariantf "class type '%s' reached the LO-2 interpreter" name
+  | TClass _ -> Value.Null
   | TVoid -> invariantf "void type has no default value"
 
-let expect_value : ('a, string) result -> 'a = function
-  | Ok value -> value
-  | Error message -> invariantf "%s" message
+let key owner name = owner ^ "\000" ^ name
+let ctor_key owner arity = key owner (string_of_int arity)
 
-let int_value value = expect_value (Value.expect_int value)
-let bool_value value = expect_value (Value.expect_bool value)
-let string_value value = expect_value (Value.expect_string value)
+let get_binding fr : Typed_ast.Binding.t -> Value.t = function
+  | Local v -> fr.slots.(v.slot)
+  | Field f -> fr.this.fields.(f.index)
+  | Global In -> Input
+  | Global Out -> Output Stdout
+  | Global Err -> Output Stderr
 
-let get_var (fr : frame) (v : Typed_ast.var) : Value.t =
-  match v.slot with
-  | slot when slot >= 0 && slot < Array.length fr -> fr.(slot)
-  | slot ->
-      invariantf "slot %d for variable '%s' is outside a frame of size %d" slot
-        v.name (Array.length fr)
+let set_target fr target value =
+  match target with
+  | Typed_ast.Target.Local v -> fr.slots.(v.slot) <- value
+  | Field f -> fr.this.fields.(f.index) <- value
 
-let set_var (fr : frame) (v : Typed_ast.var) (value : Value.t) : unit =
-  match v.slot with
-  | slot when slot >= 0 && slot < Array.length fr -> fr.(slot) <- value
-  | slot ->
-      invariantf "slot %d for variable '%s' is outside a frame of size %d" slot
-        v.name (Array.length fr)
-
-let reverse_utf8 (s : string) : string =
-  let rec codepoints_reversed pos acc =
-    match pos with
-    | pos when pos = String.length s -> acc
-    | pos -> (
-        let decoded = String.get_utf_8_uchar s pos in
-        match Uchar.utf_decode_is_valid decoded with
-        | false -> invariantf "a runtime String contains malformed UTF-8"
-        | true ->
-            codepoints_reversed
-              (pos + Uchar.utf_decode_length decoded)
-              (Uchar.utf_decode_uchar decoded :: acc))
+let reverse_utf8 s =
+  let rec collect pos acc =
+    if pos = String.length s then acc
+    else
+      let u = String.get_utf_8_uchar s pos in
+      if not (Uchar.utf_decode_is_valid u) then
+        invariantf "a runtime String contains malformed UTF-8";
+      collect (pos + Uchar.utf_decode_length u) (Uchar.utf_decode_uchar u :: acc)
   in
-  let codepoints = codepoints_reversed 0 [] in
   let out = Buffer.create (String.length s) in
-  List.iter (Buffer.add_utf_8_uchar out) codepoints;
+  List.iter (Buffer.add_utf_8_uchar out) (collect 0 []);
   Buffer.contents out
 
-let repeat_string (s : string) (count : int32) : string =
-  (match Int32.compare count 0l with
-  | ordering when ordering < 0 ->
-      raise (Runtime_abort (Runtime_error.negative_string_repeat count))
-  | _ -> ());
+let repeat_string s count =
+  if Int32.compare count 0l < 0 then
+    raise (Runtime_abort (Runtime_error.negative_string_repeat count));
   let count = Int32.to_int count in
-  (match String.length s with
-  | 0 -> ()
-  | length when count > Sys.max_string_length / length -> raise Out_of_memory
-  | _ -> ());
+  if String.length s <> 0 && count > Sys.max_string_length / String.length s
+  then raise Out_of_memory;
   let out = Buffer.create (count * String.length s) in
   for _ = 1 to count do
     Buffer.add_string out s
   done;
   Buffer.contents out
 
-let apply_unary (op : Typed_ast.unop) (operand : Value.t) : Value.t =
+let apply_unary op operand =
   match op with
-  | Ineg -> Value.Int (Integer.neg (int_value operand))
-  | Srev -> Value.String (reverse_utf8 (string_value operand))
-  | Not -> Value.Bool (not (bool_value operand))
+  | Typed_ast.Expr.Ineg -> Value.Int (Integer.neg (int_value operand))
+  | Srev -> String (reverse_utf8 (string_value operand))
+  | Not -> Bool (not (bool_value operand))
 
-let apply_binary (op : Typed_ast.binop) (left : Value.t) (right : Value.t) :
-    Value.t =
+let apply_binary op left right =
+  let open Typed_ast.Expr in
   match op with
   | Iadd -> Value.Int (Integer.add (int_value left) (int_value right))
-  | Isub -> Value.Int (Integer.sub (int_value left) (int_value right))
-  | Imul -> Value.Int (Integer.mul (int_value left) (int_value right))
-  | Idiv -> Value.Int (Integer.div (int_value left) (int_value right))
-  | Imod -> Value.Int (Integer.rem (int_value left) (int_value right))
-  | Ilt -> Value.Bool (Int32.compare (int_value left) (int_value right) < 0)
-  | Igt -> Value.Bool (Int32.compare (int_value left) (int_value right) > 0)
-  | Ieq -> Value.Bool (int_value left = int_value right)
-  | Sconcat -> Value.String (string_value left ^ string_value right)
-  | Srepeat ->
-      Value.String (repeat_string (string_value left) (int_value right))
-  | Slt ->
-      Value.Bool (String.compare (string_value left) (string_value right) < 0)
-  | Sgt ->
-      Value.Bool (String.compare (string_value left) (string_value right) > 0)
-  | Seq -> Value.Bool (String.equal (string_value left) (string_value right))
-  | Beq -> Value.Bool (bool_value left = bool_value right)
-  | And | Or ->
-      invariantf "short-circuit operator reached eager binary evaluation"
+  | Isub -> Int (Integer.sub (int_value left) (int_value right))
+  | Imul -> Int (Integer.mul (int_value left) (int_value right))
+  | Idiv -> Int (Integer.div (int_value left) (int_value right))
+  | Imod -> Int (Integer.rem (int_value left) (int_value right))
+  | Ilt -> Bool (Int32.compare (int_value left) (int_value right) < 0)
+  | Igt -> Bool (Int32.compare (int_value left) (int_value right) > 0)
+  | Ieq -> Bool (int_value left = int_value right)
+  | Sconcat -> String (string_value left ^ string_value right)
+  | Srepeat -> String (repeat_string (string_value left) (int_value right))
+  | Slt -> Bool (String.compare (string_value left) (string_value right) < 0)
+  | Sgt -> Bool (String.compare (string_value left) (string_value right) > 0)
+  | Seq -> Bool (String.equal (string_value left) (string_value right))
+  | Req -> Bool (left == right)
+  | Beq -> Bool (bool_value left = bool_value right)
+  | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
-let lookup_method (rt : runtime) (name : string) : Typed_ast.method_decl =
-  match String_map.find_opt name rt.methods with
-  | Some meth -> meth
-  | None -> invariantf "resolved method '%s' is absent from the program" name
+let raw_next_token () =
+  let whitespace = function ' ' | '\n' | '\r' | '\t' -> true | _ -> false in
+  let b = Buffer.create 16 in
+  let rec skip () =
+    match In_channel.input_char In_channel.stdin with
+    | None -> None
+    | Some c when whitespace c -> skip ()
+    | Some c ->
+        Buffer.add_char b c;
+        take ()
+  and take () =
+    match In_channel.input_char In_channel.stdin with
+    | None -> Some (Buffer.contents b)
+    | Some c when whitespace c -> Some (Buffer.contents b)
+    | Some c ->
+        Buffer.add_char b c;
+        take ()
+  in
+  skip ()
 
-let rec eval_expr (rt : runtime) (fr : frame) (e : Typed_ast.expr) : Value.t =
+let pending_token = ref None
+
+let next_token () =
+  match !pending_token with
+  | Some token ->
+      pending_token := None;
+      Some token
+  | None -> raw_next_token ()
+
+let input_eof () =
+  match next_token () with
+  | None -> true
+  | Some token ->
+      pending_token := Some token;
+      false
+
+let lookup table kind key =
+  match String_map.find_opt key table with
+  | Some value -> value
+  | None -> invariantf "resolved %s '%s' is absent" kind key
+
+let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
+  let open Typed_ast.Expr in
   match e.desc with
   | Lit (LInt n) -> Value.Int n
-  | Lit (LBool b) -> Value.Bool b
-  | Lit (LString s) -> Value.String s
-  | Var v -> get_var fr v
-  | Call (name, args) ->
-      let values = eval_exprs rt fr args in
-      call_method rt (lookup_method rt name) values
+  | Lit (LBool b) -> Bool b
+  | Lit (LString s) -> String s
+  | Var binding -> get_binding fr binding
+  | This -> Object fr.this
+  | Null -> Null
+  | New (target, args) ->
+      let actuals = eval_exprs rt fr args in
+      let cls = lookup rt.classes "class" target.owner in
+      let fields =
+        Array.of_list
+          (List.map
+             (fun (f : Typed_ast.Field.t) -> default_value f.ty)
+             cls.fields)
+      in
+      let obj = { Value.class_name = target.owner; fields } in
+      call_constructor rt obj target actuals;
+      Object obj
+  | MethodCall call_expr -> invoke rt fr call_expr
   | Unary (op, operand) -> apply_unary op (eval_expr rt fr operand)
-  | Binary (And, left, right) -> (
-      match bool_value (eval_expr rt fr left) with
-      | true -> eval_expr rt fr right
-      | false -> Value.Bool false)
-  | Binary (Or, left, right) -> (
-      match bool_value (eval_expr rt fr left) with
-      | true -> Value.Bool true
-      | false -> eval_expr rt fr right)
+  | Binary (And, left, right) ->
+      if bool_value (eval_expr rt fr left) then eval_expr rt fr right
+      else Bool false
+  | Binary (Or, left, right) ->
+      if bool_value (eval_expr rt fr left) then Bool true
+      else eval_expr rt fr right
   | Binary (op, left, right) ->
       let left = eval_expr rt fr left in
-      let right = eval_expr rt fr right in
-      apply_binary op left right
-  | Cond (condition, yes, no) -> (
-      match bool_value (eval_expr rt fr condition) with
-      | true -> eval_expr rt fr yes
-      | false -> eval_expr rt fr no)
+      apply_binary op left (eval_expr rt fr right)
+  | Cond (condition, yes, no) ->
+      if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
+      else eval_expr rt fr no
 
-and eval_exprs (rt : runtime) (fr : frame) (args : Typed_ast.expr list) :
-    Value.t list =
-  match args with
+and eval_exprs rt fr = function
   | [] -> []
-  | arg :: rest ->
-      let value = eval_expr rt fr arg in
-      let values = eval_exprs rt fr rest in
-      value :: values
+  | expr :: rest -> eval_expr rt fr expr :: eval_exprs rt fr rest
 
-and exec_stmt (rt : runtime) (fr : frame) (s : Typed_ast.stmt) : flow =
+and invoke rt fr (call : Typed_ast.Expr.call) =
+  let receiver = eval_expr rt fr call.receiver in
+  (match receiver with
+  | Null -> raise (Runtime_abort (Runtime_error.null_receiver call.target.name))
+  | _ -> ());
+  let actuals = eval_exprs rt fr call.actuals in
+  let meth =
+    lookup rt.methods "method" (key call.target.owner call.target.name)
+  in
+  call_method rt receiver meth actuals
+
+and make_frame this formals locals actuals =
+  if List.length formals <> List.length actuals then invariantf "arity mismatch";
+  let slots =
+    Array.make (List.length formals + List.length locals) Value.default_int
+  in
+  let fr = { this; slots } in
+  List.iter
+    (fun (v : Typed_ast.Var.t) -> fr.slots.(v.slot) <- default_value v.ty)
+    locals;
+  List.iter2
+    (fun (v : Typed_ast.Var.t) value -> fr.slots.(v.slot) <- value)
+    formals actuals;
+  fr
+
+and call_method rt receiver (meth : Typed_ast.Method.t) actuals =
+  match meth.body with
+  | Intrinsic intrinsic -> call_intrinsic receiver intrinsic actuals
+  | Source body -> (
+      let this = expect_value (Value.expect_object receiver) in
+      let fr = make_frame this meth.formals meth.locals actuals in
+      match exec_block rt fr body with
+      | Return value -> value
+      | Normal when meth.target.ret = TVoid -> Value.Null
+      | Normal ->
+          invariantf "non-void method '%s' fell through" meth.target.name
+      | Break -> invariantf "method '%s' leaked break" meth.target.name)
+
+and call_intrinsic receiver intrinsic actuals =
+  let open Typed_ast.Method in
+  match (intrinsic, receiver, actuals) with
+  | Read_int, Input, [] -> (
+      match next_token () with
+      | None -> raise (Runtime_abort Runtime_error.read_int_eof)
+      | Some s -> (
+          match Int32.of_string_opt s with
+          | Some n -> Value.Int n
+          | None -> raise (Runtime_abort Runtime_error.read_int_malformed)))
+  | Read_bool, Input, [] -> (
+      match next_token () with
+      | None -> raise (Runtime_abort Runtime_error.read_bool_eof)
+      | Some "true" -> Bool true
+      | Some "false" -> Bool false
+      | Some _ -> raise (Runtime_abort Runtime_error.read_bool_invalid))
+  | Read_string, Input, [] -> (
+      match next_token () with
+      | Some s -> String s
+      | None -> raise (Runtime_abort Runtime_error.read_string_eof))
+  | Eof, Input, [] -> Bool (input_eof ())
+  | Print_int, Output channel, [ value ] ->
+      output channel (Int32.to_string (int_value value));
+      Value.Null
+  | Print_bool, Output channel, [ value ] ->
+      output channel (string_of_bool (bool_value value));
+      Value.Null
+  | Print_string, Output channel, [ value ] ->
+      output channel (string_value value);
+      Value.Null
+  | Println, Output channel, [] ->
+      output channel "\n";
+      Value.Null
+  | _ -> invariantf "invalid intrinsic invocation"
+
+and output channel text =
+  let oc =
+    match channel with
+    | Value.Stdout -> Out_channel.stdout
+    | Stderr -> Out_channel.stderr
+  in
+  Out_channel.output_string oc text;
+  Out_channel.flush oc
+
+and exec_stmt rt fr (s : Typed_ast.Stmt.t) =
+  let open Typed_ast.Stmt in
   match s.desc with
-  | Assign (var, expr) ->
-      let value = eval_expr rt fr expr in
-      set_var fr var value;
+  | Assign (target, expr) ->
+      set_target fr target (eval_expr rt fr expr);
       Normal
-  | If (condition, yes, no) -> (
-      match bool_value (eval_expr rt fr condition) with
-      | true -> exec_block rt fr yes
-      | false -> exec_block rt fr no)
+  | CallStmt call_expr ->
+      ignore (invoke rt fr call_expr);
+      Normal
+  | If (condition, yes, no) ->
+      if bool_value (eval_expr rt fr condition) then exec_block rt fr yes
+      else exec_block rt fr no
   | While (condition, body) ->
       let rec loop () =
-        match bool_value (eval_expr rt fr condition) with
-        | false -> Normal
-        | true -> (
-            match exec_block rt fr body with
-            | Normal -> loop ()
-            | Break -> Normal
-            | Return value -> Return value)
+        if not (bool_value (eval_expr rt fr condition)) then Normal
+        else
+          match exec_block rt fr body with
+          | Normal -> loop ()
+          | Break -> Normal
+          | Return _ as flow -> flow
       in
       loop ()
   | Break -> Break
   | Return expr -> Return (eval_expr rt fr expr)
   | Skip -> Normal
 
-and exec_block (rt : runtime) (fr : frame) (block : Typed_ast.block) : flow =
-  let rec exec = function
+and exec_block rt fr block =
+  let rec go = function
     | [] -> Normal
     | stmt :: rest -> (
         match exec_stmt rt fr stmt with
-        | Normal -> exec rest
-        | (Return _ | Break) as abrupt -> abrupt)
+        | Normal -> go rest
+        | (Break | Return _) as flow -> flow)
   in
-  exec (Liveoak_support.Nonempty.to_list block)
+  go (Liveoak_support.Nonempty.to_list block)
 
-and call_method (rt : runtime) (meth : Typed_ast.method_decl)
-    (actuals : Value.t list) : Value.t =
-  let actual_count = List.length actuals in
-  let formal_count = List.length meth.formals in
-  (match actual_count = formal_count with
-  | true -> ()
-  | false ->
-      invariantf "method '%s' received %d values for %d formals" meth.mname
-        actual_count formal_count);
-  let frame_size = List.length meth.formals + List.length meth.locals in
-  let fr = Array.make frame_size Value.default_int in
-  List.iter (fun var -> set_var fr var (default_value var.vty)) meth.locals;
-  List.iter2 (set_var fr) meth.formals actuals;
-  match exec_block rt fr meth.body with
-  | Return value -> value
-  | Normal ->
-      invariantf "non-void method '%s' reached the end without returning"
-        meth.mname
-  | Break ->
-      invariantf "method '%s' leaked a break past its enclosing loop" meth.mname
-
-let build_runtime (methods : Typed_ast.method_decl list) : runtime =
-  let methods =
-    List.fold_left
-      (fun table (meth : Typed_ast.method_decl) ->
-        match String_map.find_opt meth.mname table with
-        | Some _ ->
-            invariantf "duplicate method '%s' reached interpretation" meth.mname
-        | None -> String_map.add meth.mname meth table)
-      String_map.empty methods
+and call_constructor rt obj target actuals =
+  let ctor =
+    lookup rt.constructors "constructor"
+      (ctor_key target.owner (List.length target.params))
   in
-  { methods }
+  let fr = make_frame obj ctor.formals ctor.locals actuals in
+  Option.iter
+    (fun (d : Typed_ast.Constructor.delegation) ->
+      call_constructor rt obj d.target (eval_exprs rt fr d.actuals))
+    ctor.delegate;
+  List.iter
+    (fun stmt ->
+      match exec_stmt rt fr stmt with
+      | Normal -> ()
+      | Break | Return _ -> invariantf "abrupt constructor flow")
+    ctor.body
 
-let run_program (Typed_ast.Program methods : Typed_ast.t) : int32 =
-  let rt = build_runtime methods in
-  let main = lookup_method rt "main" in
-  match call_method rt main [] with
-  | Value.Int result -> result
-  | Value.Bool _ | Value.String _ -> invariantf "main returned a non-int value"
+let build_runtime classes =
+  let add_unique kind key value table =
+    if String_map.mem key table then invariantf "duplicate %s '%s'" kind key;
+    String_map.add key value table
+  in
+  List.fold_left
+    (fun rt (cls : Typed_ast.Class.t) ->
+      let classes = add_unique "class" cls.name cls rt.classes in
+      let methods =
+        List.fold_left
+          (fun table (m : Typed_ast.Method.t) ->
+            add_unique "method" (key m.target.owner m.target.name) m table)
+          rt.methods cls.methods
+      in
+      let constructors =
+        List.fold_left
+          (fun table (c : Typed_ast.Constructor.t) ->
+            add_unique "constructor"
+              (ctor_key c.target.owner (List.length c.target.params))
+              c table)
+          rt.constructors cls.constructors
+      in
+      { classes; methods; constructors })
+    {
+      classes = String_map.empty;
+      methods = String_map.empty;
+      constructors = String_map.empty;
+    }
+    classes
 
-let run (program : Typed_ast.t) : (int32, Runtime_error.t) result =
+let run_program (Typed_ast.Program classes) =
+  let rt = build_runtime classes in
+  let main_class = lookup rt.classes "class" "Main" in
+  let main_obj =
+    {
+      Value.class_name = "Main";
+      fields =
+        Array.of_list
+          (List.map
+             (fun (f : Typed_ast.Field.t) -> default_value f.ty)
+             main_class.fields);
+    }
+  in
+  let ctor = { Typed_ast.Constructor_ref.owner = "Main"; params = [] } in
+  call_constructor rt main_obj ctor [];
+  let meth = lookup rt.methods "method" (key "Main" "main") in
+  int_value (call_method rt (Value.Object main_obj) meth [])
+
+let run program =
   try Ok (run_program program) with
   | Runtime_abort error -> Error error
-  | Out_of_memory -> Error Runtime_error.out_of_memory *)
+  | Out_of_memory -> Error Runtime_error.out_of_memory
