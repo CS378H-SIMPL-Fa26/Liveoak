@@ -81,14 +81,15 @@ every failure after the summary.
 
 ## The live view
 
-With stdout on a terminal, and without `--no-tui`, the table is drawn live and
-stays open after the run for browsing. Keys:
+With stdout on a terminal, and without `--no-tui`, the table is drawn live,
+grouped into finished, running and pending tests, and stays open after the
+run for browsing. Keys:
 
 | key | action |
 |---|---|
 | ↑ ↓, PgUp PgDn | select a test; this turns following off |
-| f | follow the active tests again |
-| Enter | open the selected test's window: its contract, its results folder, then for each mode the verdict and every step's command, exit, stdout and stderr |
+| f | follow the running tests again |
+| Enter | open the selected test's window: its contract, its results folder, then for each mode the verdict and every step's command, exit, stdout and stderr; a program's stdout is shown as a diff against `expected.out` when the test has one |
 | Esc, q | close the window, or at the table quit; the report is printed on the way out |
 | Ctrl-C | quit from anywhere |
 

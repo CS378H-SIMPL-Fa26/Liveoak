@@ -21,6 +21,10 @@ val name : step -> string
 val command : step -> Lwt_process.command
 val input : step -> string option
 
+val runs_program : step -> bool
+(** The step is the test program itself: its stdout is what expected output is
+    compared against. *)
+
 val step_result :
   step ->
   Unix.process_status ->

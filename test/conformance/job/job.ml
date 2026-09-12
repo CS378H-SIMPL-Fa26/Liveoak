@@ -7,6 +7,8 @@ type step = {
   name : string;
   command : Lwt_process.command;
   input : string option;
+  program : bool;
+      (** the step runs the test program: stdin, stdout and exit are its own *)
 }
 
 type step_result = {
@@ -25,6 +27,7 @@ let object_file t cfg = dir t cfg ^/ t.test.name ^ Constants.object_extension
 let name (step : step) = step.name
 let command (step : step) = step.command
 let input (step : step) = step.input
+let runs_program (step : step) = step.program
 
 let step_result step status ~seconds ~stdout ~stderr =
   { step; status; seconds; stdout; stderr }
@@ -37,27 +40,31 @@ let succeeded r =
 let steps t (cfg : Config.t) : step list =
   let open Constants in
   let test = t.test in
-  let step ?input name argv =
-    { name; command = (List.hd_exn argv, Array.of_list argv); input }
+  let tool name argv =
+    {
+      name;
+      command = (List.hd_exn argv, Array.of_list argv);
+      input = None;
+      program = false;
+    }
+  in
+  let program name argv =
+    { (tool name argv) with input = test.input; program = true }
   in
   let obj = object_file t cfg
   and wasm = dir t cfg ^/ test.name ^ wasm_extension in
   match (t.mode, test.category) with
-  | Check, _ -> [ step "check" [ compiler; "check"; test.source ] ]
+  | Check, _ -> [ tool "check" [ compiler; "check"; test.source ] ]
   | Interpret, _ ->
-      [
-        step "interpret"
-          [ compiler; "interpret"; test.source ]
-          ?input:test.input;
-      ]
+      [ program "interpret" [ compiler; "interpret"; test.source ] ]
   | Compile, Invalid _ ->
-      [ step "compile" [ compiler; "compile"; test.source; "-o"; obj ] ]
+      [ tool "compile" [ compiler; "compile"; test.source; "-o"; obj ] ]
   | Compile, (Valid _ | Runtime_abort _) ->
       [
-        step "compile" [ compiler; "compile"; test.source; "-o"; obj ];
-        step "link"
+        tool "compile" [ compiler; "compile"; test.source; "-o"; obj ];
+        tool "link"
           ((wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
-        step "run" [ wasmrun; wasm ] ?input:test.input;
+        program "run" [ wasmrun; wasm ];
       ]
 
 let exit_code r =
