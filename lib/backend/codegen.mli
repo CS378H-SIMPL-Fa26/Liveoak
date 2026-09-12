@@ -8,7 +8,7 @@
     allocation, strings, I/O and aborts.
 
     The modules of this library mirror the typed tree, each lowering its level
-    to the assembly model in [Wasm], a qualified subdirectory of this library: [Class] emits a class's functions and
+    to the assembly model in [Wasm]: [Class] emits a class's functions and
     descriptor, [Method] and [Constructor] its functions, [Stmt] and [Expr]
     their bodies, each against a [Frame]; [Abi] is the layout, [Classes] the
     pre-scanned class table, [Literals] the string pool, and [Runtime],

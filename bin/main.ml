@@ -219,7 +219,7 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Liveoak_backend.Program.write stdout (checked_program ctx src)
+      try Liveoak_backend.Codegen.write stdout (checked_program ctx src)
       with Pass.Stop -> ())
 
 (* The object is the contract with the grader and the test runner: write the
@@ -232,7 +232,7 @@ let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
         let program = checked_program ctx src in
         let asm = Filename.temp_file "liveoakc" ".s" in
         Out_channel.with_open_bin asm (fun oc ->
-            Liveoak_backend.Program.write oc program);
+            Liveoak_backend.Codegen.write oc program);
         let status =
           Sys.command
             (Printf.sprintf "clang --target=wasm32-unknown-unknown -c %s -o %s"
