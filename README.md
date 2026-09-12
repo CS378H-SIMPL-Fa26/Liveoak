@@ -39,7 +39,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   - `wasm`: the model of what is emitted, knowing nothing of LO: `Instr`
     (the i32 instruction subset, structured control carrying its body),
     `Func`, `Data`, `Decl`, and `Assembly` (one relocatable object), each
-    printing itself in LLVM's wasm32 syntax.
+    printing itself in LLVM's wasm32 syntax. `lib/backend/README.md` maps
+    every constructor to its production in the WebAssembly specification
+    and to LLVM's spelling of it.
   - `codegen/`: `Codegen.emit` lowers the checked `Typed_ast` to a
     `Wasm.Assembly.t`, per the runtime ABI (see below), in one pass over
     the tree after a pre-scan of the class declarations. Its modules mirror
