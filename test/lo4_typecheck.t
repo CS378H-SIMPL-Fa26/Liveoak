@@ -1,0 +1,182 @@
+Class types are assignment-compatible upward: a value flows into any location
+typed as one of its ancestors, whether by assignment, argument, or return.
+
+  $ cat > zoo.lo <<'LO'
+  > class Animal (int legs;) [ Animal(int l) { legs = l; } ] {
+  >     int legs() { return legs; }
+  > }
+  > class Dog extends Animal () [ Dog() { super(4); } ] {
+  >     int legs() { return 4; }
+  >     int fetch() { return 1; }
+  > }
+  > class Cat extends Animal () [ Cat() { super(4); } ] {}
+  > class Main () {
+  >     Animal pick(bool dog) { if (dog) { return new Dog(); } else { return new Cat(); } }
+  >     int count(Animal a) { return a.legs(); }
+  >     int main() {
+  >         Animal a;
+  >         Dog d;
+  >         d = new Dog();
+  >         a = d;
+  >         a = this.pick(true);
+  >         return (this.count(d) + (a.legs() + d.fetch()));
+  >     }
+  > }
+  > LO
+  $ liveoakc check zoo.lo
+
+The typed tree keeps the declaring class of every method target, so a call
+through a parent-typed receiver names the parent's method; the receiver's
+runtime class picks the override.
+
+  $ liveoakc check -dump-after typecheck examples/lo4/test_8_vtable_dispatch_polymorphic.lo
+  === after typecheck ===
+  (program
+    (class Input
+      (fields)
+      (constructors)
+      (methods
+        (method int read_int (formals)
+          (locals)
+          (intrinsic read_int))
+        (method bool read_bool (formals)
+          (locals)
+          (intrinsic read_bool))
+        (method String read_string (formals)
+          (locals)
+          (intrinsic read_string))
+        (method bool eof (formals)
+          (locals)
+          (intrinsic eof))))
+    (class Output
+      (fields)
+      (constructors)
+      (methods
+        (method void print_int (formals (0 arg0 int))
+          (locals)
+          (intrinsic print_int))
+        (method void print_bool (formals (0 arg0 bool))
+          (locals)
+          (intrinsic print_bool))
+        (method void print_string (formals (0 arg0 String))
+          (locals)
+          (intrinsic print_string))
+        (method void println (formals)
+          (locals)
+          (intrinsic println))))
+    (class Main
+      (fields)
+      (constructors
+        (constructor Main 0
+          (formals)
+          (locals)
+          (body)))
+      (methods
+        (method int main (formals)
+          (locals (0 a1 Animal) (1 a2 Animal))
+          (block
+            (assign 0 a1 (typed Dog (new (constructor-ref Dog 0 (params)))))
+            (assign 1 a2 (typed Cat (new (constructor-ref Cat 0 (params)))))
+            (return
+              (typed int
+                (binary i+
+                  (typed int
+                    (invoke
+                      (typed Animal (var 0 a1))
+                      (method-ref Animal speak int (params))))
+                  (typed int
+                    (invoke
+                      (typed Animal (var 1 a2))
+                      (method-ref Animal speak int (params)))))))))))
+    (class Animal
+      (fields)
+      (constructors
+        (constructor Animal 0
+          (formals)
+          (locals)
+          (body
+            (skip))))
+      (methods
+        (method int speak (formals)
+          (locals)
+          (block
+            (return (typed int (int 1)))))))
+    (class Dog
+      (extends Animal)
+      (fields)
+      (constructors
+        (constructor Dog 0
+          (formals)
+          (locals)
+          (delegate (constructor-ref Animal 0 (params)))
+          (body)))
+      (methods
+        (method int speak (formals)
+          (locals)
+          (block
+            (return (typed int (int 2)))))))
+    (class Cat
+      (extends Animal)
+      (fields)
+      (constructors
+        (constructor Cat 0
+          (formals)
+          (locals)
+          (delegate (constructor-ref Animal 0 (params)))
+          (body)))
+      (methods
+        (method int speak (formals)
+          (locals)
+          (block
+            (return (typed int (int 3))))))))
+
+The other direction needs a cast.
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int main() { A a; B b; a = new B(); b = a; return 0; } }\n' | liveoakc check -
+  <stdin>:3: error[E_ASSIGN_TYPE_MISMATCH]: assignment value has type A; expected B
+  [1]
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int f(B b) { return 0; } int main() { return this.f(new A()); } }\n' | liveoakc check -
+  <stdin>:3: error[E_ACTUAL_TYPE_MISMATCH]: argument 1 of method 'Main.f' has type A; expected B
+  [1]
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { B f() { return new A(); } int main() { return 0; } }\n' | liveoakc check -
+  <stdin>:3: error[E_RETURN_TYPE_MISMATCH]: return expression has type A; expected B
+  [1]
+
+Siblings are unrelated.
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass C extends A () [ C() { super(); } ] {}\nclass Main () { int main() { B b; b = new C(); return 0; } }\n' | liveoakc check -
+  <stdin>:4: error[E_ASSIGN_TYPE_MISMATCH]: assignment value has type C; expected B
+  [1]
+
+Reference equality compares related class types only.
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int main() { A a; B b; a = new B(); b = new B(); return ((a = b) ? 1 : 0); } }\n' | liveoakc check -
+
+  $ printf 'class A () {}\nclass B () {}\nclass Main () { int main() { A a; B b; a = new A(); b = new B(); return ((a = b) ? 1 : 0); } }\n' | liveoakc check -
+  <stdin>:3: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to A and B
+  [1]
+
+Conditional branches of two class types join at their nearest common
+ancestor.
+
+  $ printf 'class A () { int f() { return 0; } }\nclass B extends A () [ B() { super(); } ] {}\nclass C extends A () [ C() { super(); } ] {}\nclass Main () { int main() { return (true ? new B() : new C()).f(); } }\n' | liveoakc check -dump-after typecheck - 2>&1 | grep -A2 'invoke'
+                (invoke
+                  (typed A
+                    (cond
+
+  $ printf 'class A () {}\nclass B () {}\nclass Main () { int main() { A x; x = (true ? new A() : new B()); return 0; } }\n' | liveoakc check -
+  <stdin>:3: error[E_CONDITIONAL_TYPE_MISMATCH]: conditional branches have incompatible types: A and B
+  [1]
+
+A subclass value calls inherited methods, and the corpus programs that need
+only subtyping now check.
+
+  $ printf 'class A () { int f() { return 1; } }\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int main() { B b; b = new B(); return b.f(); } }\n' | liveoakc check -
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int main() { B b; b = new B(); return b.f(); } }\n' | liveoakc check -
+  <stdin>:3: error[E_UNKNOWN_METHOD]: class 'B' has no method 'f'
+  [1]
+
+  $ liveoakc check examples/lo4/test_8_vtable_dispatch_polymorphic.lo

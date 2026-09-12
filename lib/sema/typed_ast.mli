@@ -105,9 +105,11 @@ module Expr : sig
     | Cond of t * t * t
 
   and call = { receiver : t; target : Method_ref.t; actuals : t list }
-  (** Receiver has the target owner's class type. Actuals have been checked
-      against the target signature. Evaluate receiver first, then actuals
-      left-to-right; runtime dispatch still checks for a null receiver. *)
+  (** The receiver's class is the target owner or one of its descendants, which
+      may override the target: dispatch goes through the receiver's runtime
+      class. Actuals have been checked against the target signature. Evaluate
+      receiver first, then actuals left-to-right; runtime dispatch still checks
+      for a null receiver. *)
 
   val string_of_binop : binop -> string
   val string_of_unop : unop -> string
@@ -184,7 +186,10 @@ end
 module Class : sig
   type t = {
     name : string;
-    fields : Field.t list;  (** Declaration order; indices are contiguous. *)
+    parent : string option;
+    fields : Field.t list;
+        (** The class's own fields in declaration order; their indices follow
+            the parent's effective fields. *)
     constructors : Constructor.t list;
     methods : Method.t list;
     loc : Loc.t;

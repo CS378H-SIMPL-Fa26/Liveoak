@@ -149,6 +149,7 @@ end
 module Class = struct
   type t = {
     name : string;
+    parent : string option;
     fields : Field.t list;
     constructors : Constructor.t list;
     methods : Method.t list;
@@ -290,13 +291,15 @@ let sexp_of_constructor (c : Constructor.t) =
     @ [ Sexp.list ~box:V [ "body" ] (List.map sexp_of_stmt c.body) ])
 
 let sexp_of_class (c : Class.t) =
+  let parent = Option.map (fun p -> Sexp.list [ "extends"; p ] []) c.parent in
   Sexp.list ~box:V [ "class"; c.name ]
-    [
-      Sexp.list ~box:V [ "fields" ] (List.map sexp_of_field c.fields);
-      Sexp.list ~box:V [ "constructors" ]
-        (List.map sexp_of_constructor c.constructors);
-      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
-    ]
+    (Option.to_list parent
+    @ [
+        Sexp.list ~box:V [ "fields" ] (List.map sexp_of_field c.fields);
+        Sexp.list ~box:V [ "constructors" ]
+          (List.map sexp_of_constructor c.constructors);
+        Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
+      ])
 
 let dump ppf (Program classes : t) =
   Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_class classes))

@@ -13,16 +13,35 @@ let require ~loc message = function
   | Some value -> value
   | None -> internal ~loc message
 
+type context = {
+  symbols : Symtab.t;
+  owner : string;
+  scope : Symtab.Method_scope.t;
+  return_ty : Ast.ty option; (* None for constructors. *)
+}
+
 let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
     ~actual =
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
     (string_of_ty actual) (string_of_ty expected)
 
-let expect ?code ~loc ~context expected actual =
-  if actual <> expected then mismatch ?code ~loc ~context ~expected ~actual
+(* Assignment compatibility: identical types, or a class below the expected
+   one. *)
+let compatible ctx ~(expected : Ast.ty) ~(actual : Ast.ty) : bool =
+  match (expected, actual) with
+  | TClass super, TClass sub -> Symtab.subtype ctx.symbols ~sub ~super
+  | _ -> actual = expected
+
+let expect ctx ?code ~loc ~context expected actual =
+  if not (compatible ctx ~expected ~actual) then
+    mismatch ?code ~loc ~context ~expected ~actual
+
+let related ctx a b =
+  Symtab.subtype ctx.symbols ~sub:a ~super:b
+  || Symtab.subtype ctx.symbols ~sub:b ~super:a
 
 (* Operand types select the monomorphic operator and its result type. *)
-let resolve_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
+let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
     (right : Ast.ty) : Expr.binop * Ast.ty =
   match (op, left, right) with
   | Add, TInt, TInt -> (Iadd, TInt)
@@ -38,7 +57,7 @@ let resolve_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
   | Lt, TString, TString -> (Slt, TBool)
   | Gt, TString, TString -> (Sgt, TBool)
   | Eq, TString, TString -> (Seq, TBool)
-  | Eq, TClass a, TClass b when a = b -> (Req, TBool)
+  | Eq, TClass a, TClass b when related ctx a b -> (Req, TBool)
   | And, TBool, TBool -> (And, TBool)
   | Or, TBool, TBool -> (Or, TBool)
   | _ ->
@@ -59,13 +78,6 @@ let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ast.ty) :
   | Not, actual ->
       mismatch ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
         ~context:"operand of '!'" ~expected:TBool ~actual
-
-type context = {
-  symbols : Symtab.t;
-  owner : string;
-  scope : Symtab.Method_scope.t;
-  return_ty : Ast.ty option; (* None for constructors. *)
-}
 
 let class_scope ctx ~loc owner =
   Symtab.get_class ctx.symbols ~name:owner
@@ -130,9 +142,9 @@ let inferred_name = function
   | Known e -> string_of_ty e.ty
   | Needs_class _ -> "null"
 
-let materialize ~code ~loc ~context expected = function
+let materialize ctx ~code ~loc ~context expected = function
   | Known e ->
-      expect ~code ~loc ~context expected e.ty;
+      expect ctx ~code ~loc ~context expected e.ty;
       e
   | Needs_class build -> (
       match expected with
@@ -188,7 +200,7 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
       in
       match operands with
       | Some (l, r) ->
-          let op, ty = resolve_binary ~loc op l.ty r.ty in
+          let op, ty = resolve_binary ctx ~loc op l.ty r.ty in
           known ty (Binary (op, l, r))
       | None ->
           Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
@@ -210,8 +222,16 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
       in
       match (yes, no) with
       | Known y, Known n ->
-          if y.ty <> n.ty then mismatch ();
-          known y.ty (Cond (condition, y, n))
+          let ty =
+            match (y.ty, n.ty) with
+            | a, b when a = b -> a
+            | TClass a, TClass b -> (
+                match Symtab.join ctx.symbols a b with
+                | Some c -> TClass c
+                | None -> mismatch ())
+            | _ -> mismatch ()
+          in
+          known ty (Cond (condition, y, n))
       | Known ({ ty = TClass name; _ } as y), Needs_class build ->
           known y.ty (Cond (condition, y, build name))
       | Needs_class build, Known ({ ty = TClass name; _ } as n) ->
@@ -225,7 +245,7 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
   | InstanceOf _ -> internal ~loc "instanceof reached typechecking"
 
 and check_expr ctx ~code ~context expected source =
-  materialize ~code ~loc:source.Ast.eloc ~context expected
+  materialize ctx ~code ~loc:source.Ast.eloc ~context expected
     (infer_expr ctx source)
 
 and check_actuals ctx ~loc ~context params args =
@@ -258,9 +278,7 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
     match receiver.ty with TClass name -> name | _ -> assert false
   in
   let sg =
-    match
-      Symtab.Class_scope.get_method_sig (class_scope ctx ~loc owner) ~name
-    with
+    match Symtab.lookup_method ctx.symbols ~owner ~name with
     | Some sg -> sg
     | None ->
         Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
@@ -460,7 +478,7 @@ let check_preamble owner loc scope : Class.t =
         })
       (Symtab.Class_scope.get_methods scope)
   in
-  { name = owner; fields = []; constructors = []; methods; loc }
+  { name = owner; parent = None; fields = []; constructors = []; methods; loc }
 
 let run (Ast.ClassProgram classes, symbols) : Typed_ast.t =
   let typed =
@@ -491,7 +509,14 @@ let run (Ast.ClassProgram classes, symbols) : Typed_ast.t =
           let methods =
             List.map (check_method symbols owner scope) source.methods
           in
-          { Class.name = owner; fields; constructors; methods; loc })
+          {
+            Class.name = owner;
+            parent = Symtab.Class_scope.get_parent scope;
+            fields;
+            constructors;
+            methods;
+            loc;
+          })
       (Symtab.get_classes symbols)
   in
   Program typed

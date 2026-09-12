@@ -257,6 +257,12 @@ let lookup_instance t ~owner ~scope ~name =
 let lookup_method t ~owner ~name =
   find_in_chain t ~owner (fun _ sc -> Class_scope.get_method_sig sc ~name)
 
+let subtype t ~sub ~super =
+  sub = super || List.mem super (ancestors t ~name:sub)
+
+let join t a b =
+  List.find_opt (fun c -> subtype t ~sub:b ~super:c) (a :: ancestors t ~name:a)
+
 let sexp_of_scope scope =
   Sexp.list [ "scope" ]
     (List.map

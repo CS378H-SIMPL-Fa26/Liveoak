@@ -136,4 +136,10 @@ val lookup_instance :
 val lookup_method : t -> owner:string -> name:string -> Method_sig.t option
 (** The nearest declaration of [name] in [owner] or its ancestors. *)
 
+val subtype : t -> sub:string -> super:string -> bool
+(** The reflexive, transitive closure of the parent relation. *)
+
+val join : t -> string -> string -> string option
+(** The nearest common ancestor of two classes, if any. *)
+
 val dump : Format.formatter -> t -> unit
