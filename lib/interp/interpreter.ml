@@ -201,10 +201,10 @@ and eval_exprs rt fr = function
 
 and invoke rt fr (call : Typed_ast.Expr.call) =
   let receiver = eval_expr rt fr call.receiver in
+  let actuals = eval_exprs rt fr call.actuals in
   (match receiver with
   | Null -> raise (Runtime_abort (Runtime_error.null_receiver call.target.name))
   | _ -> ());
-  let actuals = eval_exprs rt fr call.actuals in
   let meth =
     lookup rt.methods "method" (key call.target.owner call.target.name)
   in

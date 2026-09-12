@@ -1,0 +1,19 @@
+// The actuals of a call are evaluated before the receiver is checked for null.
+// With empty stdin the read aborts first: exit 111, not 102.
+
+class Main () {
+    int main() {
+        Box b;
+        return b.take(in.read_int());
+    }
+}
+
+class Box () [
+    Box() {
+        ;
+    }
+] {
+    int take(int x) {
+        return x;
+    }
+}

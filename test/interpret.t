@@ -44,3 +44,10 @@ Runtime errors preserve their specified diagnostics and exit statuses.
   $ liveoakc interpret examples/lo3/test_1_string_repeat_negative.lo 2>&1
   lo_string_repeat: negative count -3
   [120]
+
+The actuals of a call are evaluated before the null-receiver check, so a read
+in argument position aborts first.
+
+  $ liveoakc interpret examples/lo3/null_receiver_actuals.lo 2>&1
+  lo_read_int: end of input
+  [111]
