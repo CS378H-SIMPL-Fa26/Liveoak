@@ -166,9 +166,12 @@ let read_line () =
 
 let input_eof () = Option.is_none (peek_byte ())
 
+(* An optional sign followed by one or more decimal digits. *)
 let is_decimal_int_token token =
   let length = String.length token in
-  let first_digit = if length > 0 && token.[0] = '-' then 1 else 0 in
+  let first_digit =
+    if length > 0 && (token.[0] = '-' || token.[0] = '+') then 1 else 0
+  in
   if first_digit = length then false
   else
     let rec digits index =

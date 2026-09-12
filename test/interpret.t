@@ -71,3 +71,16 @@ end of input, and eof() consumes nothing.
   $ liveoakc interpret examples/lo3/test_5_read_bool_invalid.lo 2>&1
   lo_read_bool: invalid token
   [112]
+
+read_int accepts an optional sign; the rest of the token must be decimal
+digits.
+
+  $ printf '+5\n' | liveoakc interpret examples/lo3/eof_after_token.lo
+  false
+  [5]
+  $ printf '+\n' | liveoakc interpret examples/lo3/eof_after_token.lo 2>&1
+  lo_read_int: malformed token
+  [110]
+  $ printf '+-5\n' | liveoakc interpret examples/lo3/eof_after_token.lo 2>&1
+  lo_read_int: malformed token
+  [110]
