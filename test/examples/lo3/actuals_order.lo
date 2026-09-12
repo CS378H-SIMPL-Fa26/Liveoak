@@ -1,0 +1,26 @@
+// Actuals are evaluated left to right, for method calls and for new alike.
+// With input "1 2 3 4": (1 - 2) + (3 - 4) is -2, so main returns 254.
+
+class Pair (int a; int b;) [
+    Pair(int x, int y) {
+        a = x;
+        b = y;
+    }
+] {
+    int diff() {
+        return (a - b);
+    }
+}
+
+class Main () {
+    int minus(int x, int y) {
+        return (x - y);
+    }
+    int main() {
+        Pair p;
+        int first;
+        first = this.minus(in.read_int(), in.read_int());
+        p = new Pair(in.read_int(), in.read_int());
+        return (first + p.diff());
+    }
+}

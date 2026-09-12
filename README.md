@@ -56,8 +56,7 @@ print      pretty-print back to LO source
 roundtrip  parse -> print -> parse; silent iff ASTs match
 check      run the pipeline (parse, wellformed, resolve, typecheck, entrypoint)
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
-interpret  run the pipeline and execute the checked program (LO-3 execution
-           is not implemented yet)
+interpret  run the pipeline and execute the checked LO-3 program
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
 ```
 

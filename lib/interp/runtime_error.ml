@@ -7,3 +7,17 @@ let negative_string_repeat count =
   }
 
 let out_of_memory = { message = "lo_alloc: out of memory"; exit_code = 137 }
+
+let null_receiver name =
+  {
+    message = Printf.sprintf "lo_abort_null_receiver: cannot dispatch %s" name;
+    exit_code = 102;
+  }
+
+let read_int_eof = { message = "lo_read_int: end of input"; exit_code = 111 }
+
+let read_int_malformed =
+  { message = "lo_read_int: malformed token"; exit_code = 110 }
+
+let read_bool_invalid =
+  { message = "lo_read_bool: invalid token"; exit_code = 112 }

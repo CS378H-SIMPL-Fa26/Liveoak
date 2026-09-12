@@ -1,0 +1,17 @@
+// read_string returns whole lines: the newline is consumed and excluded, a blank
+// line is the empty string, and immediate end of input is also the empty string.
+
+class Main () {
+    int main() {
+        String s;
+        s = in.read_string();
+        out.print_string((("[" + s) + "]"));
+        s = in.read_string();
+        out.print_string((("[" + s) + "]"));
+        s = in.read_string();
+        out.print_string((("[" + s) + "]"));
+        out.print_bool(in.eof());
+        out.println();
+        return 0;
+    }
+}
