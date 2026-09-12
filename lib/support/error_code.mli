@@ -4,7 +4,8 @@ type t =
   | E_RESERVED_KEYWORD_AS_IDENTIFIER
   | E_MALFORMED_CLASS_DECL (* class sections missing, misordered, or empty [] *)
   | E_MALFORMED_CONSTRUCTOR (* constructor not named after its class *)
-  | E_DELEGATION_NOT_FIRST_STATEMENT (* this(...) not the constructor prefix *)
+  | E_DELEGATION_NOT_FIRST_STATEMENT (* delegation not the constructor prefix *)
+  | E_DELEGATION_BOTH_SUPER_AND_THIS
   | E_DUPLICATE_CLASS_NAME
   | E_DUPLICATE_FIELD
   | E_DUPLICATE_CONSTRUCTOR_ARITY

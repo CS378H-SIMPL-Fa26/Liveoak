@@ -53,7 +53,7 @@ type method_decl = {
 }
 
 (** The optional leading delegation of a constructor body, with its actuals. *)
-type delegation = This of expr list
+type delegation = This of expr list | Super of expr list
 
 (* A constructor body is Delegation? VarDecl* Stmt*: unlike a Block it may be
    empty, and the delegation is a prefix rather than a statement. *)

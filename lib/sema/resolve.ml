@@ -251,6 +251,10 @@ let resolve_class st (c : Ast.class_decl) =
         let cs =
           match ctor.ctor_delegate with
           | None -> cs
+          | Some (Super _) ->
+              Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER
+                ~loc:ctor.ctor_loc
+                "super(...) delegation in '%s' is not supported yet" owner
           | Some (This args) ->
               let target = List.length args in
 

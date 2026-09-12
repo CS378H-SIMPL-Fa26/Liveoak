@@ -271,6 +271,11 @@ let var_decls (lx : Lexer.t) : Ast.var_decl list =
   in
   loop []
 
+let not_first_delegation ~(loc : Loc.t) (kw : Token.t) : 'a =
+  Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
+    "a %s(...) delegation may only be the first statement of a constructor"
+    (Option.get (keyword_text kw))
+
 let rec stmt (lx : Lexer.t) : Ast.stmt =
   reject_keyword_as_type lx;
   match Lexer.peek lx with
@@ -317,14 +322,17 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
   | Token.KW_THIS, loc -> (
       skip lx;
       match Lexer.peek lx with
-      | Token.LPAREN, _ ->
-          Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
-            "a this(...) delegation may only be the first statement of a \
-             constructor"
+      | Token.LPAREN, _ -> not_first_delegation ~loc Token.KW_THIS
       | Token.DOT, _ -> call_stmt lx (mk_expr ~loc This)
       | tok, found ->
           syntax_error ~loc:found "expected '(' or '.' but found %s"
             (describe tok))
+  | Token.KW_SUPER, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.LPAREN, _ -> not_first_delegation ~loc Token.KW_SUPER
+      | tok, found ->
+          syntax_error ~loc:found "expected '(' but found %s" (describe tok))
   | Token.LPAREN, loc ->
       (* A parenthesized expression can only start a call statement. *)
       skip lx;
@@ -400,18 +408,33 @@ let constructor_decl (lx : Lexer.t) ~(class_name : string) :
   expect lx Token.LBRACE;
   let ctor_delegate =
     match (Lexer.peek lx, Lexer.peek2 lx) with
-    | (Token.KW_THIS, _), (Token.LPAREN, _) ->
+    | (((Token.KW_THIS | KW_SUPER) as kw), _), (Token.LPAREN, _) ->
         skip lx;
         skip lx;
         let args = actuals lx in
         expect lx Token.RPAREN;
         expect lx Token.SEMI;
-        Some (Ast.This args)
+        Some (if kw = Token.KW_THIS then Ast.This args else Ast.Super args)
     | _ -> None
   in
   let ctor_decls = var_decls lx in
-  let ctor_stmts = stmts lx in
+  (* A statement-level delegation is the grammar's one rejected prefix: name
+     the mixed-kind case, and let [stmt] classify the rest. *)
+  let rec body acc =
+    match (Lexer.peek lx, Lexer.peek2 lx) with
+    | (Token.RBRACE, _), _ -> List.rev acc
+    | (((Token.KW_THIS | KW_SUPER) as kw), loc), (Token.LPAREN, _) -> (
+        match (ctor_delegate, kw) with
+        | Some (This _), Token.KW_SUPER | Some (Super _), Token.KW_THIS ->
+            Diag.errorf ~code:Error_code.E_DELEGATION_BOTH_SUPER_AND_THIS ~loc
+              "constructor '%s' delegates with both super(...) and this(...)"
+              ctor_name
+        | _ -> not_first_delegation ~loc kw)
+    | _ -> body (stmt lx :: acc)
+  in
+  let ctor_stmts = body [] in
   expect lx Token.RBRACE;
+
   {
     Ast.ctor_name;
     ctor_formals;
