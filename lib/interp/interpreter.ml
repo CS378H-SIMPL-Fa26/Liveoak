@@ -95,7 +95,12 @@ let apply_binary op left right =
   | Slt -> Bool (String.compare (string_value left) (string_value right) < 0)
   | Sgt -> Bool (String.compare (string_value left) (string_value right) > 0)
   | Seq -> Bool (String.equal (string_value left) (string_value right))
-  | Req -> Bool (left == right)
+  | Req -> (
+      match (left, right) with
+      | Null, Null -> Bool true
+      | Object left, Object right -> Bool (left == right)
+      | Null, Object _ | Object _, Null -> Bool false
+      | _ -> invariantf "non-reference operands reached reference equality")
   | Beq -> Bool (bool_value left = bool_value right)
   | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
@@ -134,6 +139,20 @@ let input_eof () =
   | Some token ->
       pending_token := Some token;
       false
+
+let is_decimal_int_token token =
+  let length = String.length token in
+  let first_digit = if length > 0 && token.[0] = '-' then 1 else 0 in
+  if first_digit = length then false
+  else
+    let rec digits index =
+      index = length
+      ||
+      match token.[index] with
+      | '0' .. '9' -> digits (index + 1)
+      | _ -> false
+    in
+    digits first_digit
 
 let lookup table kind key =
   match String_map.find_opt key table with
@@ -224,10 +243,11 @@ and call_intrinsic receiver intrinsic actuals =
   | Read_int, Input, [] -> (
       match next_token () with
       | None -> raise (Runtime_abort Runtime_error.read_int_eof)
-      | Some s -> (
+      | Some s when is_decimal_int_token s -> (
           match Int32.of_string_opt s with
           | Some n -> Value.Int n
-          | None -> raise (Runtime_abort Runtime_error.read_int_malformed)))
+          | None -> raise (Runtime_abort Runtime_error.read_int_malformed))
+      | Some _ -> raise (Runtime_abort Runtime_error.read_int_malformed))
   | Read_bool, Input, [] -> (
       match next_token () with
       | None -> raise (Runtime_abort Runtime_error.read_bool_eof)

@@ -8,6 +8,11 @@ An implicit field constructor initializes object state.
   $ liveoakc interpret examples/lo3/implicit_constructor.lo
   [7]
 
+Reference equality compares the underlying object identity rather than the
+temporary value wrappers used by the interpreter.
+
+  $ liveoakc interpret examples/lo3/reference_identity.lo
+
 The larger corpus covers loops, reference equality, recursion, lists, trees,
 and method chaining. The shell exposes only the low eight bits of the result.
 
@@ -22,6 +27,12 @@ Runtime errors preserve their specified diagnostics and exit statuses.
   lo_abort_null_receiver: cannot dispatch getValue
   [102]
   $ printf 'junk\n' | liveoakc interpret examples/lo3/test_3_read_int_malformed.lo 2>&1
+  lo_read_int: malformed token
+  [110]
+  $ printf '0x123\n' | liveoakc interpret examples/lo3/test_3_read_int_malformed.lo 2>&1
+  lo_read_int: malformed token
+  [110]
+  $ printf '1_000\n' | liveoakc interpret examples/lo3/test_3_read_int_malformed.lo 2>&1
   lo_read_int: malformed token
   [110]
   $ liveoakc interpret examples/lo3/test_4_read_int_eof.lo 2>&1

@@ -1,0 +1,14 @@
+// Reference equality compares object identity, including values produced by this.
+// main method return value: 0
+
+class Main () {
+    Main self() {
+        return this;
+    }
+
+    int main() {
+        Main other;
+        other = new Main();
+        return ((this = this) ? ((this = this.self()) ? ((this = other) ? 3 : 0) : 2) : 1);
+    }
+}
