@@ -222,6 +222,9 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | Cond (condition, yes, no) ->
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
+  (* LO-4: the interpreter does not yet model the class hierarchy. *)
+  | Cast _ -> failwith "interpreter: LO-4 casts are not implemented"
+  | InstanceOf _ -> failwith "interpreter: LO-4 instanceof is not implemented"
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function

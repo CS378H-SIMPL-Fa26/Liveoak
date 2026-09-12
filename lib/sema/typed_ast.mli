@@ -103,6 +103,15 @@ module Expr : sig
     | Unary of unop * t
     | Binary of binop * t * t
     | Cond of t * t * t
+    | Cast of cast * t
+        (** [ty] is the target class. An [Upcast] is the identity; a [Downcast]
+            checks the operand's runtime class and aborts on failure. Null
+            passes either way. *)
+    | InstanceOf of t * string
+        (** [ty] is bool: whether the operand is non-null and its runtime class
+            is the named class or a descendant. *)
+
+  and cast = Upcast | Downcast
 
   and call = {
     receiver : t;

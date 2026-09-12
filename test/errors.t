@@ -249,3 +249,7 @@ The LO-4 corpus: inheritance checks.
   $ liveoakc check examples/lo4-errors/test_1_field_shadowing.lo
   examples/lo4-errors/test_1_field_shadowing.lo:9: error[E_FIELD_SHADOWING]: field 'x' of class 'Child' shadows the field declared by class 'Parent'
   [1]
+
+  $ liveoakc check examples/lo4-errors/test_5_cast_target_not_class_type.lo
+  examples/lo4-errors/test_5_cast_target_not_class_type.lo:10: error[E_CAST_TARGET_NOT_CLASS]: cast target int is not a class type
+  [1]

@@ -243,8 +243,37 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
             (fun name ->
               expr ~loc (TClass name) (Cond (condition, y name, n name)))
       | _ -> mismatch ())
-  | Cast _ -> internal ~loc "cast reached typechecking"
-  | InstanceOf _ -> internal ~loc "instanceof reached typechecking"
+  | Cast (target, operand) -> (
+      let target =
+        match target with
+        | TClass name -> name
+        | ty ->
+            Diag.errorf ~code:Error_code.E_CAST_TARGET_NOT_CLASS ~loc
+              "cast target %s is not a class type" (string_of_ty ty)
+      in
+      match infer_expr ctx operand with
+      | Needs_class build -> known (TClass target) (Cast (Upcast, build target))
+      | Known ({ ty = TClass source; _ } as e) ->
+          if Symtab.subtype ctx.symbols ~sub:source ~super:target then
+            known (TClass target) (Cast (Upcast, e))
+          else if Symtab.subtype ctx.symbols ~sub:target ~super:source then
+            known (TClass target) (Cast (Downcast, e))
+          else
+            Diag.errorf ~code:Error_code.E_CAST_UNRELATED_TYPES ~loc
+              "cannot cast %s to %s: neither class extends the other" source
+              target
+      | Known e ->
+          Diag.errorf ~code:Error_code.E_CAST_SOURCE_NOT_CLASS ~loc
+            "cast operand has type %s; expected a class type"
+            (string_of_ty e.ty))
+  | InstanceOf (operand, name) -> (
+      match infer_expr ctx operand with
+      | Needs_class build -> known TBool (InstanceOf (build name, name))
+      | Known ({ ty = TClass _; _ } as e) -> known TBool (InstanceOf (e, name))
+      | Known e ->
+          Diag.errorf ~code:Error_code.E_INSTANCEOF_SOURCE_NOT_CLASS ~loc
+            "instanceof operand has type %s; expected a class type"
+            (string_of_ty e.ty))
 
 and check_expr ctx ~code ~context expected source =
   materialize ctx ~code ~loc:source.Ast.eloc ~context expected

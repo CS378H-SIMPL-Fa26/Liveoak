@@ -213,3 +213,61 @@ The statement and expression rules apply to super calls too.
   $ printf 'class A () { int f(int x) { return x; } }\nclass B extends A () [ B() { super(); } ] { int f(int x) { return super.f(true); } }\n' | liveoakc check -
   <stdin>:2: error[E_ACTUAL_TYPE_MISMATCH]: argument 1 of method 'A.f' has type bool; expected int
   [1]
+
+A cast moves between related class types: upward it is the identity, downward
+it checks the runtime class. A null operand takes the target type.
+
+  $ liveoakc check examples/lo4/test_5_cast_null_passes.lo
+  $ liveoakc check examples/lo4/test_1_cast_failure.lo
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass Main () { int main() { A a; B b; a = ((A) new B()); b = ((B) a); a = ((A) null); return 0; } }\n' | liveoakc check -dump-after typecheck - 2>&1 | grep -A1 'assign'
+            (assign 0 a
+              (typed A (upcast (typed B (new (constructor-ref B 0 (params)))))))
+            (assign 1 b (typed B (downcast (typed A (var 0 a)))))
+            (assign 0 a (typed A (upcast (typed A (null)))))
+            (return (typed int (int 0))))))))
+
+A cast result can be a receiver.
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] { int f() { return 1; } }\nclass Main () { int main() { A a; a = new B(); return (((B) a)).f(); } }\n' | liveoakc check -
+
+Crossing the hierarchy takes two casts.
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass C extends A () [ C() { super(); } ] {}\nclass Main () { int main() { B b; C c; b = new B(); c = ((C) ((A) b)); return 0; } }\n' | liveoakc check -
+
+  $ printf 'class A () {}\nclass B extends A () [ B() { super(); } ] {}\nclass C extends A () [ C() { super(); } ] {}\nclass Main () { int main() { B b; C c; b = new B(); c = ((C) b); return 0; } }\n' | liveoakc check -
+  <stdin>:4: error[E_CAST_UNRELATED_TYPES]: cannot cast B to C: neither class extends the other
+  [1]
+
+Both sides of a cast must be class types, and the classes must exist.
+
+  $ printf 'class Main () { int main() { return ((int) "s"); } }\n' | liveoakc check -
+  <stdin>:1: error[E_CAST_TARGET_NOT_CLASS]: cast target int is not a class type
+  [1]
+
+  $ printf 'class Main () { int main() { Main m; m = ((Main) 1); return 0; } }\n' | liveoakc check -
+  <stdin>:1: error[E_CAST_SOURCE_NOT_CLASS]: cast operand has type int; expected a class type
+  [1]
+
+  $ printf 'class Main () { int main() { Main m; m = ((Missing) m); return 0; } }\n' | liveoakc check -
+  <stdin>:1: error[E_UNKNOWN_CLASS]: class 'Missing' is not declared
+  [1]
+
+instanceof accepts any pair of class types, null included, and yields bool.
+
+  $ liveoakc check examples/lo4/test_10_instanceof_unrelated_classes.lo
+
+  $ printf 'class A () {}\nclass B () {}\nclass Main () { int main() { A a; a = new A(); return (((a instanceof B) | (null instanceof A)) ? 1 : 0); } }\n' | liveoakc check -dump-after typecheck - 2>&1 | grep -B1 -A2 'instanceof'
+                    (binary |
+                      (typed bool (instanceof (typed A (var 0 a)) B))
+                      (typed bool (instanceof (typed A (null)) A))))
+                  (typed int (int 1))
+                  (typed int (int 0))))))))))
+
+  $ printf 'class Main () { int main() { return ((1 instanceof Main) ? 1 : 0); } }\n' | liveoakc check -
+  <stdin>:1: error[E_INSTANCEOF_SOURCE_NOT_CLASS]: instanceof operand has type int; expected a class type
+  [1]
+
+  $ printf 'class Main () { int main() { return ((this instanceof Missing) ? 1 : 0); } }\n' | liveoakc check -
+  <stdin>:1: error[E_UNKNOWN_CLASS]: class 'Missing' is not declared
+  [1]

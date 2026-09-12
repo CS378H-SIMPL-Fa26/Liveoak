@@ -49,6 +49,11 @@ type t =
   | E_SUPER_METHOD_IN_ROOT_CLASS (* super.m(...) without a parent *)
   | E_SUPER_METHOD_UNRESOLVED (* no ancestor declares the method *)
   | E_INHERITANCE_CHECK_OTHER (* inheritance-check sentinel *)
+  | E_CAST_TARGET_NOT_CLASS
+  | E_CAST_SOURCE_NOT_CLASS
+  | E_CAST_UNRELATED_TYPES (* neither side is a subtype of the other *)
+  | E_INSTANCEOF_SOURCE_NOT_CLASS
+  | E_CAST_INSTANCEOF_OTHER (* cast-and-instanceof sentinel *)
   | E_NO_MAIN_CLASS
   | E_MAIN_CLASS_EXTENDS
   | E_MAIN_NO_ZERO_ARG_CONSTRUCTOR

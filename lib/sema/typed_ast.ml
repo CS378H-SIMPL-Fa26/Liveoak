@@ -65,6 +65,10 @@ module Expr = struct
     | Unary of unop * t
     | Binary of binop * t * t
     | Cond of t * t * t
+    | Cast of cast * t
+    | InstanceOf of t * string
+
+  and cast = Upcast | Downcast
 
   and call = {
     receiver : t;
@@ -222,6 +226,10 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
           [ sexp_of_expr l; sexp_of_expr r ]
     | Cond (c, a, b) ->
         Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
+    | Cast (Upcast, e) -> Sexp.list [ "upcast" ] [ sexp_of_expr e ]
+    | Cast (Downcast, e) -> Sexp.list [ "downcast" ] [ sexp_of_expr e ]
+    | InstanceOf (e, name) ->
+        Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
   in
   Sexp.list [ "typed"; string_of_ty e.ty ] [ desc ]
 
