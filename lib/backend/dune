@@ -1,3 +1,5 @@
+(include_subdirs qualified)
+
 (library
  (name liveoak_backend)
  (libraries liveoak_support liveoak_frontend liveoak_sema))

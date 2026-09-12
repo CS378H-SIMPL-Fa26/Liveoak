@@ -35,22 +35,23 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
-- `lib/backend/`: library `liveoak_backend`, two files.
+- `lib/backend/`: library `liveoak_backend`.
   - `wasm`: the model of what is emitted, knowing nothing of LO: `Instr`
     (the i32 instruction subset, structured control carrying its body),
     `Func`, `Data`, `Decl`, and `Assembly` (one relocatable object), each
     printing itself in LLVM's wasm32 syntax.
-  - `codegen`: lowers the checked `Typed_ast` to those values, per the
-    runtime ABI (see below), in one pass over the tree after a pre-scan of
-    the class declarations. Its submodules mirror the tree: `Class` (a
-    class's functions and descriptor data), `Method` and `Constructor` (one
-    function each), `Stmt` and `Expr` (their bodies, as instruction lists),
-    with `Construct` (`new`) and `Call` (dispatch) over `Operands`, which
-    stages an operand list safely across collections; all against a
-    `Frame`, the function under emission (roots, temporaries, prologue,
-    epilogue). Beside them `Abi`, `Classes`, `Literals`, and the program's
-    fixed parts `Runtime`, `Preamble` and `Entry`. `assemble` builds the
-    object; `write` is what the CLI calls.
+  - `codegen/`: `Codegen.emit` lowers the checked `Typed_ast` to a
+    `Wasm.Assembly.t`, per the runtime ABI (see below), in one pass over
+    the tree after a pre-scan of the class declarations. Its modules mirror
+    the tree: `class` (a class's functions and descriptor data), `method`
+    and `constructor` (one function each), `stmt` and `expr` (their bodies,
+    as instruction lists), with `construct` (`new`) and `call` (dispatch)
+    over `operands`, which stages an operand list safely across
+    collections; all against a `frame`, the function under emission
+    (roots, temporaries, prologue, epilogue). Beside them `abi`, `classes`,
+    `literals`, and the program's fixed parts `runtime`, `preamble` and
+    `entry`. Every module has an interface.
+  Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.

@@ -216,11 +216,15 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   with_diagnostics ~file:name (fun () ->
       try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
 
+(* The assembly text for a checked program. *)
+let assembly (ctx : Pass.ctx) (src : string) : string =
+  Liveoak_backend.Wasm.Assembly.to_string
+    (Liveoak_backend.Codegen.emit (checked_program ctx src))
+
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Liveoak_backend.Codegen.write stdout (checked_program ctx src)
-      with Pass.Stop -> ())
+      try print_string (assembly ctx src) with Pass.Stop -> ())
 
 (* The object is the contract with the grader and the test runner: write the
    assembly to a temporary file and let clang encode the relocatable object. *)
@@ -229,10 +233,9 @@ let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let program = checked_program ctx src in
+        let text = assembly ctx src in
         let asm = Filename.temp_file "liveoakc" ".s" in
-        Out_channel.with_open_bin asm (fun oc ->
-            Liveoak_backend.Codegen.write oc program);
+        Out_channel.with_open_bin asm (fun oc -> output_string oc text);
         let status =
           Sys.command
             (Printf.sprintf "clang --target=wasm32-unknown-unknown -c %s -o %s"
