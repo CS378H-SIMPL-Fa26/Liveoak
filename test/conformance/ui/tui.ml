@@ -160,8 +160,8 @@ let draw_table ctx size (cfg : Config.t) view handles now =
     Report.layout ~width:(Some size.cols) ~modes:(List.length cfg.modes)
       ~longest_name
   in
-  let column j = 13 + layout.name_width + (j * Constants.cell_width) in
-  put ~style:heading 2 11 "test";
+  let column j = Report.cells_column layout + (j * Constants.cell_width) in
+  put ~style:heading 2 Report.name_column "test";
   List.iteri cfg.modes ~f:(fun j m ->
       put ~style:heading 2 (column j) (Mode.name m));
   let visible = Int.max 1 (size.rows - 3) and nlines = List.length lines in
@@ -219,7 +219,7 @@ let draw_table ctx size (cfg : Config.t) view handles now =
           put ~style:dim row 1 (Lo_testcase.label test);
           put
             ~style:(if selected then heading else plain)
-            row 11
+            row Report.name_column
             (Report.fit test.name layout.name_width);
           List.iteri handles ~f:(fun j h ->
               let glyph, st, elapsed = cell h in

@@ -10,6 +10,11 @@ type layout = { name_width : int; reason_width : int }
 val layout : width:int option -> modes:int -> longest_name:int -> layout
 (** Column widths for a terminal [width] columns wide, or unlimited. *)
 
+val name_column : int
+val cells_column : layout -> int
+(** Where the name column and the first mode's cell start; each further mode
+    starts [Constants.cell_width] later. *)
+
 val columns : string -> int
 val fit : string -> int -> string
 (** [fit s width] is [s] cut to [width] columns, ending in an ellipsis if cut. *)

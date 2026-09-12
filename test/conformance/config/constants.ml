@@ -34,7 +34,10 @@ let wasm_extension = ".wasm"
 let poll_interval = 0.03
 let tui_tick = 0.05
 
-(* live view and report layout *)
-let cell_width = 9
+(* live view and report layout: the label column, then the name, then one
+   cell per mode holding a glyph, the seconds and a gutter (the widest mode
+   name, interpret, is nine columns) *)
+let label_width = 10
+let cell_width = 12
 
 let spinner = [| "⠋"; "⠙"; "⠹"; "⠸"; "⠼"; "⠴"; "⠦"; "⠧"; "⠇"; "⠏" |]

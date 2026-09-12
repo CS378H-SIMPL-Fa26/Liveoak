@@ -30,6 +30,11 @@ let summary (handles : Job_handle.t list) : string =
 
 type layout = { name_width : int; reason_width : int }
 
+(* a leading space, the label, the name, a gutter, the cells, the reasons *)
+let name_column = 1 + Constants.label_width
+let gutter = 3
+let cells_column layout = name_column + layout.name_width + gutter
+
 (* the name column is as wide as the longest name; on a terminal it gives way
    before the reasons do, down to ten characters *)
 let layout ~width ~modes ~longest_name =
@@ -37,10 +42,9 @@ let layout ~width ~modes ~longest_name =
   | None -> { name_width = longest_name; reason_width = Int.max_value }
   | Some cols ->
       let cells = modes * Constants.cell_width in
-      let name_width =
-        Int.max 10 (Int.min longest_name (cols - 14 - cells - 24))
-      in
-      { name_width; reason_width = Int.max 0 (cols - 14 - name_width - cells) }
+      let fixed = name_column + gutter + cells in
+      let name_width = Int.max 10 (Int.min longest_name (cols - fixed - 24)) in
+      { name_width; reason_width = Int.max 0 (cols - fixed - name_width) }
 
 (* one column per code point: enough for names, reasons and program text *)
 let columns s = String.count s ~f:(fun c -> Char.to_int c land 0xC0 <> 0x80)
@@ -73,13 +77,15 @@ let render ~(colour : bool) ~width (cfg : Config.t) (scheduler : Scheduler.t) :
     | Error _ -> yellow
     | Skipped _ -> dim
   in
+  (* padding goes on before painting: the escape codes have no width *)
   let cell (h : Job_handle.t) =
+    let width = Constants.cell_width in
     match Job_handle.status h with
     | Finished { verdict; seconds } ->
-        sprintf "%s %-6s"
-          (painted verdict (Verdict.glyph verdict))
-          (dim (sprintf "%.1fs" seconds))
-    | Running _ | Pending -> sprintf "%s %-6s" "?" ""
+        painted verdict (Verdict.glyph verdict)
+        ^ " "
+        ^ dim (pad (sprintf "%.1fs" seconds) (width - 2))
+    | Running _ | Pending -> pad "?" width
   in
   let handles = Scheduler.handles scheduler in
   let lines = by_test handles in
@@ -91,18 +97,25 @@ let render ~(colour : bool) ~width (cfg : Config.t) (scheduler : Scheduler.t) :
     layout ~width ~modes:(List.length cfg.modes) ~longest_name
   in
   let buf = Buffer.create 4096 in
-  let line fmt = ksprintf (fun s -> Buffer.add_string buf (s ^ "\n")) fmt in
+  let line fmt =
+    ksprintf (fun s -> Buffer.add_string buf (String.rstrip s ^ "\n")) fmt
+  in
+  let gutter = String.make gutter ' ' in
   let mode_headers =
-    String.concat ~sep:" "
-      (List.map cfg.modes ~f:(fun m -> sprintf "%-8s" (Mode.name m)))
+    String.concat
+      (List.map cfg.modes ~f:(fun m -> pad (Mode.name m) Constants.cell_width))
   in
   line "%s"
-    (bold (sprintf " %-10s%s   %s" "" (pad "test" name_width) mode_headers));
+    (bold
+       (sprintf " %s%s%s%s"
+          (pad "" Constants.label_width)
+          (pad "test" name_width) gutter mode_headers));
   List.iter lines ~f:(fun (test, handles) ->
-      line " %s%s   %s %s"
-        (dim (sprintf "%-10s" (Lo_testcase.label test)))
+      line " %s%s%s%s%s"
+        (dim (pad (Lo_testcase.label test) Constants.label_width))
         (pad (fit test.name name_width) name_width)
-        (String.concat ~sep:" " (List.map handles ~f:cell))
+        gutter
+        (String.concat (List.map handles ~f:cell))
         (dim (fit (summary handles) reason_width)));
   let n f = count handles ~f in
   line "";
