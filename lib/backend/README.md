@@ -171,6 +171,147 @@ once, after that block (see `Codegen.Frame.define`).
 | `Decl.Global` | `global ::= { type, init }`, here imported from the linker | `.globaltype` |
 | `Assembly.t` | `module ::= { types, funcs, globals, mems, datas, imports, ... }` | the pieces the linker fills in — memory, table, the type section's numbering — are absent |
 
+## Where LO does not map onto an instruction
+
+The reference is explicit that several LO operations are *not* the wasm
+instruction they resemble, and a few more follow from the runtime ABI. Each
+case below names the requirement, where it is stated, and what `codegen/`
+emits instead. These are the places a one-to-one translation would be
+wrong.
+
+**Division and modulo are total; `i32.div_s` and `i32.rem_s` are partial.**
+LiveOak-2 chapter §2.3.1 defines `/` and `%` on every operand pair, after
+the RISC-V M extension: `x / 0 = -1`, `x % 0 = x`, `INT_MIN / -1 = INT_MIN`,
+`INT_MIN % -1 = 0`. The specification makes `i32.div_s` trap on a zero
+divisor and on `INT_MIN / -1`, and `i32.rem_s` trap on a zero divisor
+(`INT_MIN % -1` is already `0`). Reference §7.3.1 prescribes a guard around
+each. `Expr` lowers `Idiv` and `Imod` to calls of two helper functions,
+`lo.idiv` and `lo.imod` (`Runtime.helpers`), whose bodies are those guards:
+
+```
+lo.idiv a b = if b = 0 then -1
+              else if a = INT_MIN & b = -1 then a
+              else i32.div_s a b
+lo.imod a b = if b = 0 then a else i32.rem_s a b
+```
+
+`+`, `-`, `*` and `~` need nothing: `i32.add`/`sub`/`mul` wrap modulo 2^32,
+which §2.3.1 defines as LO's overflow behaviour; `~x` is `0 - x`, since
+`i32` has no negation instruction.
+
+**`&` and `|` short-circuit** (§2.3.1: "with short-circuit evaluation, as in
+Java and C"). `i32.and`/`i32.or` evaluate both operands, so `Expr` lowers
+them to an `If`: `l & r` is `l; if i32 (r) else (0)`, `l | r` is
+`l; if i32 (1) else (r)`. The conformance suite's `test_43` depends on this.
+
+**Comparisons produce `0`/`1` directly**, so `bool` needs no
+materialization (§7.3.1); `!` is `i32.eqz`. Booleans are `i32` 0 or 1
+throughout (§7.1.2).
+
+**Strings are runtime calls, never instructions** (§7.2: "Student codegen
+never touches string bytes"). `+`, `*`, `~` on strings call
+`lo_string_concat`, `lo_string_repeat`, `lo_string_reverse`; `<`, `>`, `=`
+call `lo_string_compare` and test its sign (`i32.eqz`, `0 lt_s`, `0 gt_s`
+against the result), which is byte-wise, hence code-point, order (§2.3.1).
+A non-empty literal is `lo_string_new` on its pooled bytes each time it is
+evaluated; `""` is the address of the runtime's `LO_EMPTY_STRING` (ABI
+§2.3), never an allocation.
+
+**`null` is the offset 0** (§7.1.2); `=` on class types is `i32.eq` of
+offsets.
+
+**Every runtime call is a safepoint** (ABI §1, §3.3), and the collector
+moves objects. So: pointer-typed variables live only in shadow-frame roots
+(`Frame`), never in wasm locals; and an operand list whose later entries
+may collect is staged into temporary roots before any of it is pushed
+(`Operands.stage`), because a pointer sitting on the operand stack is
+invisible to the collector. The frame itself is registered with
+`lo_push_frame` on entry and `lo_pop_frame` on exit (ABI §3.3), carved
+from the linker's `__stack_pointer` stack (§7.3.2).
+
+**`return` is a branch, not `return`.** The epilogue must run once, after
+the body, so a body is one `Block` and `Return e` is `e; br` to it
+(`Stmt`); the function's result type is the block's.
+
+**Method calls** evaluate the receiver, then the actuals left to right
+(LO-3 §3.4.3), then check the receiver for null and call
+`lo_abort_null_receiver` with the method's name (ABI §3.8), then dispatch
+through the receiver's descriptor: `i32.load 0` (the descriptor),
+`i32.load 28` (its vtable), `i32.load 4·slot`, `call_indirect` (§7.5).
+Constructors and the runtime are direct `call`s.
+
+**`new`** evaluates the actuals first (LO-3 §3.4.1), then `lo_alloc`, then
+stores `LO_EMPTY_STRING` into every String-typed field before the
+constructor runs (ABI §3.1: `lo_alloc` zero-fills, but a String's default is
+the empty string, and that is codegen's job), then calls the constructor.
+
+**Field stores of pointers go through `lo_gc_write_barrier`** (ABI §3.4);
+scalar stores are `i32.store` at the field's offset, `12 + 4·index`.
+
+**The preamble is codegen's, not the runtime's** (LO-3 §3.4.6). `in`,
+`out`, `err` are static objects in `.data`, outside the collected heap
+(safe by the ABI's rule that a collector never touches objects outside its
+heap, §2.3); `Input`/`Output` methods are ordinary vtable entries whose
+bodies call `lo_read_*`/`lo_print_*`. `err` branches on a hidden stream
+field and writes through the host's `host_write_stderr` import, formatting
+integers itself (`lo.stderr.int`, `Preamble.helpers`), which is why
+`Div_u`, `Rem_u` and `Store8` are in the instruction type at all.
+
+**`lo_entry`** (§7.7) calls `lo_runtime_init`, allocates `Main`, runs its
+zero-argument constructor, calls `main`, and returns the `i32` as the exit
+status, under a one-root frame of its own.
+
+## How the model becomes text
+
+`Wasm.Assembly.to_string` is the only serializer; nothing in `codegen/`
+produces text. The output is one `.s` file for
+`clang --target=wasm32-unknown-unknown -c`, laid out as:
+
+1. **Declarations** (`Decl.to_lines`), one per line, first. LLVM requires a
+   function's `.functype` before any `call` of it, so every function the
+   object calls or defines is declared here: the runtime entry points
+   (`Runtime.declarations`), the host import with its
+   `.import_module`/`.import_name` pair, `.globaltype __stack_pointer, i32`,
+   the helpers, `lo_entry`, and every method and constructor.
+2. **Functions** (`Func.to_string`), each in its own section
+   `.section .text.<symbol>,"",@`, as `.globl`, `.type <symbol>,@function`,
+   the label, `.functype`, `.local i32, …` when there are locals, the body,
+   `end_function`.
+3. **Data** (`Data.to_string`), each object in its own
+   `.section .rodata.<symbol>` or `.data.<symbol>`, `.p2align 2`,
+   `.type <symbol>,@object`, the label, its contents, and
+   `.size <symbol>, <bytes>` — LLVM refuses a data symbol without a size.
+   Sizes are computed from the contents (`Data.size`): 4 per `Int32` or
+   `Address`, 1 per `Byte`, the string length per `Bytes`/`Ascii`.
+
+`Instr.to_lines` serializes a body. Each instruction is one line with no
+indentation beyond the function's two spaces — nesting is expressed by
+the keywords, not layout, which is what the assembler reads. The mapping
+is the table above; the structural cases are:
+
+- `Block (r, body)` → `block` or `block i32`, the body's lines, `end_block`;
+  `Loop body` → `loop` … `end_loop`; `If (r, yes, no)` → `if` or `if i32`,
+  the `yes` lines, then `else` and the `no` lines only if `no` is non-empty,
+  then `end_if`. These are LLVM's keywords; the standard text format ends
+  all three with `end`.
+- `Const n` prints the `int32` in decimal, so `Int32.min_int` prints as
+  `-2147483648`; `Address s` prints `i32.const s` and the assembler emits
+  the relocation.
+- `Load`/`Store`/`Store8 off` print the offset as a bare immediate
+  (`i32.load 12`); alignment is left to its natural default.
+- `Call_indirect sig` prints `call_indirect (i32, …) -> (i32)` with no
+  table operand; the linker supplies `__indirect_function_table`.
+
+Data contents print as `.int32 <n>`, `.int32 <symbol>` (a data address, or
+a function's table index when the symbol is a function, as in vtables),
+`.int8 <n>`, one `.int8` per byte of a `Bytes` (so UTF-8 and NUL need no
+escaping), or `.ascii "…"` for a class name.
+
+What the printer does *not* do: no peephole changes, no reordering, no
+dead-code removal. The text is the tree, line for line, which is what lets
+`test/asm.t` state expected output and the conformance runner check the
+result end to end.
+
 ## Why this restriction is the right one
 
 The value model (reference §7.1.2) collapses LO to one WebAssembly type,
