@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 module T = Liveoak_sema.Typed_ast
 
 (* Labels are counted from the function's outermost block, index 0, which a
@@ -28,7 +28,7 @@ let rec emit frame control (s : T.Stmt.t) : Instr.t list =
               @ [ Instr.Store (Abi.field_offset f.index) ]
           in
           Frame.park frame value (Expr.emit frame e) @ Frame.this frame @ store)
-  | CallStmt c -> Expr.dispatch frame c
+  | CallStmt c -> Expr.call frame c
   | If (c, yes, no) ->
       let inner = { control with depth = control.depth + 1 } in
       Expr.emit frame c

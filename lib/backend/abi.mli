@@ -26,7 +26,7 @@ val stream_offset : int
 val is_pointer : Ast.ty -> bool
 (** Strings and objects are references into linear memory. *)
 
-val signature_of : T.Method_ref.t -> Liveoak_wasm.Signature.t
+val signature_of : T.Method_ref.t -> Wasm.Signature.t
 (** [this] first; one result unless the method returns void. *)
 
 val method_symbol : owner:string -> string -> string

@@ -3,7 +3,7 @@
     block's type is the function's result. *)
 
 module T := Liveoak_sema.Typed_ast
-open Liveoak_wasm
+open Wasm
 
 val block : Frame.t -> T.Stmt.block -> Instr.t list
 (** A method body. *)

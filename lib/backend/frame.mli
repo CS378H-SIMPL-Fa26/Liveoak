@@ -7,7 +7,7 @@
     temporaries. *)
 
 module T := Liveoak_sema.Typed_ast
-open Liveoak_wasm
+open Wasm
 
 type t
 

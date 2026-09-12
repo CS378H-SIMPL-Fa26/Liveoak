@@ -10,12 +10,12 @@ let emit classes literals ~owner (c : T.Constructor.t) =
         let self = Frame.hold frame ~pointer:true in
         let stores, loads =
           Expr.stage frame
-            (Parked self :: List.map (fun e -> Expr.Value e) d.actuals)
+            (Parked self :: List.map (fun e -> Operands.Value e) d.actuals)
         in
         Frame.park frame self (Frame.this frame)
         @ stores @ loads
         @ [
-            Liveoak_wasm.Instr.Call
+            Wasm.Instr.Call
               (Abi.constructor_symbol ~owner (List.length d.actuals));
           ])
   in

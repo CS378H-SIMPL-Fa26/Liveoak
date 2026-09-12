@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 
 let scratch = "lo.scratch"
 

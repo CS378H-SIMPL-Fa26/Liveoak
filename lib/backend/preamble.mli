@@ -3,7 +3,7 @@
     through the host import, which takes bytes, so it brings its own integer
     formatter. *)
 
-open Liveoak_wasm
+open Wasm
 
 val declarations : Decl.t list
 val helpers : Func.t list

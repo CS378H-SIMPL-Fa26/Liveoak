@@ -8,13 +8,13 @@
     allocation, strings, I/O and aborts.
 
     The modules of this library mirror the typed tree, each lowering its level
-    to the assembly model in [Liveoak_wasm]: [Class] emits a class's functions
-    and descriptor, [Method] and [Constructor] its functions, [Stmt] and [Expr]
+    to the assembly model in [Wasm], a qualified subdirectory of this library: [Class] emits a class's functions and
+    descriptor, [Method] and [Constructor] its functions, [Stmt] and [Expr]
     their bodies, each against a [Frame]; [Abi] is the layout, [Classes] the
     pre-scanned class table, [Literals] the string pool, and [Runtime],
     [Preamble] and [Entry] the program's fixed parts. *)
 
-val assemble : Liveoak_sema.Typed_ast.t -> Liveoak_wasm.Assembly.t
+val assemble : Liveoak_sema.Typed_ast.t -> Wasm.Assembly.t
 (** Everything the object holds: declarations, helpers, the classes' functions
     and data, the entry point, the preamble and the literals. *)
 

@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 
 let signature : Signature.t = { params = 0; results = 1 }
 let declarations = [ Decl.Functype ("lo_entry", signature) ]

@@ -1,0 +1,26 @@
+open Wasm
+module T = Liveoak_sema.Typed_ast
+
+let emit ~expr frame (target : T.Constructor_ref.t) actuals =
+  Frame.with_temps frame (fun () ->
+      (* The allocation is a safepoint after the actuals, so they are parked. *)
+      let stores, loads =
+        Operands.stage ~always:true ~expr frame
+          (List.map (fun e -> Operands.Value e) actuals)
+      in
+      let obj = Frame.hold frame ~pointer:true in
+      let empty_string (f : T.Field.t) =
+        Frame.unpark frame obj
+        @ [ Instr.Address Abi.empty_string; Store (Abi.field_offset f.index) ]
+      in
+      stores
+      @ Frame.park frame obj
+          [ Instr.Address (Abi.class_symbol target.owner); Call "lo_alloc" ]
+      @ List.concat_map empty_string
+          (Classes.string_fields (Frame.classes frame) target.owner)
+      @ Frame.unpark frame obj @ loads
+      @ [
+          Instr.Call
+            (Abi.constructor_symbol ~owner:target.owner (List.length actuals));
+        ]
+      @ Frame.unpark frame obj)

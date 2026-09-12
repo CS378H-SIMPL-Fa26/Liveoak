@@ -35,22 +35,24 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
-- `lib/wasm/`: library `liveoak_wasm`; a typed model of what the back end
-  emits, knowing nothing of LO: `instr` (the i32 instruction subset, with
-  structured control carrying its body), `func`, `data`, `decl`, and
-  `assembly` (one relocatable object), each printing itself in LLVM's
-  wasm32 assembly syntax.
 - `lib/backend/`: library `liveoak_backend`; lowers the checked `Typed_ast`
-  to `liveoak_wasm` values, per the runtime ABI (see below), in one pass
-  over the tree after a pre-scan of the class declarations. Its modules
-  mirror the tree: `class` (a class's functions and descriptor data),
-  `method` and `constructor` (one function each), `stmt` and `expr` (their
-  bodies, as instruction lists), all against a `frame`, the function under
-  emission (roots, temporaries, prologue and epilogue). Beside them: `abi`
-  (layout and symbols), `classes` (the pre-scanned class table),
-  `literals` (the string pool), and the program's fixed parts, `runtime`,
-  `preamble` and `entry`. `program` assembles the whole object and is what
-  the CLI calls. Every module has an interface.
+  to WebAssembly, per the runtime ABI (see below), in one pass over the
+  tree after a pre-scan of the class declarations.
+  - `wasm/`: the model of what is emitted, knowing nothing of LO: `instr`
+    (the i32 instruction subset, structured control carrying its body),
+    `func`, `data`, `decl`, and `assembly` (one relocatable object), each
+    printing itself in LLVM's wasm32 syntax. Addressed as `Wasm.Instr` etc.
+  - The lowering mirrors the typed tree: `class` (a class's functions and
+    descriptor data), `method` and `constructor` (one function each),
+    `stmt` and `expr` (their bodies, as instruction lists). The two
+    expression forms with real machinery are their own modules: `construct`
+    (`new`) and `call` (dispatch), both over `operands`, which stages an
+    operand list safely across collections. All work against a `frame`,
+    the function under emission (roots, temporaries, prologue, epilogue).
+  - Beside them: `abi` (layout and symbols), `classes` (the pre-scanned
+    class table), `literals` (the string pool), the program's fixed parts
+    `runtime`, `preamble` and `entry`, and `program`, which assembles the
+    object and is what the CLI calls. Every module has an interface.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.

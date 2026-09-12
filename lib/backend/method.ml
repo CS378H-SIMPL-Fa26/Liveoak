@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 module T = Liveoak_sema.Typed_ast
 
 (* Output's methods branch on the receiver's stream field. *)

@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 module String_map = Map.Make (String)
 
 type t = string String_map.t ref

@@ -3,7 +3,7 @@
     linker's stack pointer, and the helpers that make LO's total integer
     division out of wasm's partial one. *)
 
-open Liveoak_wasm
+open Wasm
 
 val declarations : Decl.t list
 val helpers : Func.t list

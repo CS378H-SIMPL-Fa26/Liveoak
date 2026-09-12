@@ -15,7 +15,7 @@ let is_pointer : Ast.ty -> bool = function
   | TString | TClass _ -> true
   | TInt | TBool | TVoid -> false
 
-let signature_of (target : T.Method_ref.t) : Liveoak_wasm.Signature.t =
+let signature_of (target : T.Method_ref.t) : Wasm.Signature.t =
   {
     params = 1 + List.length target.params;
     results = (if target.ret = TVoid then 0 else 1);

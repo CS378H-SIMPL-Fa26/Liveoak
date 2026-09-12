@@ -6,7 +6,7 @@ type t
 
 val create : unit -> t
 
-val push : t -> string -> Liveoak_wasm.Instr.t list
+val push : t -> string -> Wasm.Instr.t list
 (** Push the literal's address and byte length. *)
 
-val data : t -> Liveoak_wasm.Data.t list
+val data : t -> Wasm.Data.t list

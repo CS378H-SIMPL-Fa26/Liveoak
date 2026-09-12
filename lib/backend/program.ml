@@ -1,4 +1,4 @@
-open Liveoak_wasm
+open Wasm
 
 let assemble (Liveoak_sema.Typed_ast.Program classes) : Assembly.t =
   let table = Classes.of_program classes and literals = Literals.create () in
