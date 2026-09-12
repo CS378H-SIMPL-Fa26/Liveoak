@@ -1,0 +1,12 @@
+// eof() consumes nothing, so trailing whitespace after the last token leaves
+// the stream not at end of input.
+
+class Main () {
+    int main() {
+        int n;
+        n = in.read_int();
+        out.print_bool(in.eof());
+        out.println();
+        return n;
+    }
+}

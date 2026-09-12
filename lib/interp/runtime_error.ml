@@ -19,10 +19,5 @@ let read_int_eof = { message = "lo_read_int: end of input"; exit_code = 111 }
 let read_int_malformed =
   { message = "lo_read_int: malformed token"; exit_code = 110 }
 
-let read_bool_eof = { message = "lo_read_bool: end of input"; exit_code = 112 }
-
 let read_bool_invalid =
   { message = "lo_read_bool: invalid token"; exit_code = 112 }
-
-let read_string_eof =
-  { message = "lo_read_string: end of input"; exit_code = 113 }

@@ -1,0 +1,16 @@
+// The canonical line-reading loop: one iteration per line, returning the count.
+
+class Main () {
+    int main() {
+        String s;
+        int count;
+        count = 0;
+        while ((!in.eof())) {
+            s = in.read_string();
+            out.print_string((("<" + s) + ">"));
+            count = (count + 1);
+        }
+        out.println();
+        return count;
+    }
+}

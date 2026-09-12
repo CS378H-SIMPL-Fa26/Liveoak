@@ -51,3 +51,23 @@ in argument position aborts first.
   $ liveoakc interpret examples/lo3/null_receiver_actuals.lo 2>&1
   lo_read_int: end of input
   [111]
+
+Input is a byte stream: read_string returns whole lines and the empty string at
+end of input, and eof() consumes nothing.
+
+  $ printf 'hello world\nfoo\n' | liveoakc interpret examples/lo3/read_lines.lo
+  [hello world][foo][]true
+  $ printf '\nx' | liveoakc interpret examples/lo3/read_lines.lo
+  [][x][]true
+  $ printf '5\n' | liveoakc interpret examples/lo3/eof_after_token.lo
+  false
+  [5]
+  $ printf '5' | liveoakc interpret examples/lo3/eof_after_token.lo
+  true
+  [5]
+  $ printf 'a b\nc d\n' | liveoakc interpret examples/lo3/line_loop.lo
+  <a b><c d>
+  [2]
+  $ liveoakc interpret examples/lo3/test_5_read_bool_invalid.lo 2>&1
+  lo_read_bool: invalid token
+  [112]

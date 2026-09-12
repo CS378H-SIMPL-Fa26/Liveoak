@@ -104,41 +104,67 @@ let apply_binary op left right =
   | Beq -> Bool (bool_value left = bool_value right)
   | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
-let raw_next_token () =
-  let whitespace = function ' ' | '\n' | '\r' | '\t' -> true | _ -> false in
-  let b = Buffer.create 16 in
-  let rec skip () =
-    match In_channel.input_char In_channel.stdin with
-    | None -> None
-    | Some c when whitespace c -> skip ()
-    | Some c ->
-        Buffer.add_char b c;
-        take ()
-  and take () =
-    match In_channel.input_char In_channel.stdin with
-    | None -> Some (Buffer.contents b)
-    | Some c when whitespace c -> Some (Buffer.contents b)
-    | Some c ->
-        Buffer.add_char b c;
-        take ()
-  in
-  skip ()
+(* stdin as a byte stream with one byte of lookahead, mirroring the native
+   runtime: [eof] peeks without consuming, token reads skip leading whitespace,
+   and line reads consume the terminating newline. *)
+let lookahead : char option ref = ref None
 
-let pending_token = ref None
+let peek_byte () =
+  match !lookahead with
+  | Some _ as c -> c
+  | None ->
+      let c = In_channel.input_char In_channel.stdin in
+      lookahead := c;
+      c
 
+let next_byte () =
+  let c = peek_byte () in
+  lookahead := None;
+  c
+
+let is_whitespace = function
+  | ' ' | '\t' | '\n' | '\r' | '\012' -> true
+  | _ -> false
+
+let rec skip_whitespace () =
+  match peek_byte () with
+  | Some c when is_whitespace c ->
+      ignore (next_byte ());
+      skip_whitespace ()
+  | _ -> ()
+
+(* The next whitespace-delimited token, or [None] at end of input. *)
 let next_token () =
-  match !pending_token with
-  | Some token ->
-      pending_token := None;
-      Some token
-  | None -> raw_next_token ()
+  skip_whitespace ();
+  match peek_byte () with
+  | None -> None
+  | Some _ ->
+      let b = Buffer.create 16 in
+      let rec take () =
+        match peek_byte () with
+        | Some c when not (is_whitespace c) ->
+            Buffer.add_char b c;
+            ignore (next_byte ());
+            take ()
+        | _ -> ()
+      in
+      take ();
+      Some (Buffer.contents b)
 
-let input_eof () =
-  match next_token () with
-  | None -> true
-  | Some token ->
-      pending_token := Some token;
-      false
+(* Bytes up to the next newline; the newline is consumed and excluded. *)
+let read_line () =
+  let b = Buffer.create 64 in
+  let rec go () =
+    match next_byte () with
+    | None | Some '\n' -> ()
+    | Some c ->
+        Buffer.add_char b c;
+        go ()
+  in
+  go ();
+  Buffer.contents b
+
+let input_eof () = Option.is_none (peek_byte ())
 
 let is_decimal_int_token token =
   let length = String.length token in
@@ -250,14 +276,10 @@ and call_intrinsic receiver intrinsic actuals =
       | Some _ -> raise (Runtime_abort Runtime_error.read_int_malformed))
   | Read_bool, Input, [] -> (
       match next_token () with
-      | None -> raise (Runtime_abort Runtime_error.read_bool_eof)
       | Some "true" -> Bool true
       | Some "false" -> Bool false
-      | Some _ -> raise (Runtime_abort Runtime_error.read_bool_invalid))
-  | Read_string, Input, [] -> (
-      match next_token () with
-      | Some s -> String s
-      | None -> raise (Runtime_abort Runtime_error.read_string_eof))
+      | Some _ | None -> raise (Runtime_abort Runtime_error.read_bool_invalid))
+  | Read_string, Input, [] -> String (read_line ())
   | Eof, Input, [] -> Bool (input_eof ())
   | Print_int, Output channel, [ value ] ->
       output channel (Int32.to_string (int_value value));
