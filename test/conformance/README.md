@@ -6,8 +6,7 @@ did what each test's header demands.
 
 ## Quick start
 
-From the repository root, inside the dev shell (direnv enters it on `cd`;
-otherwise `nix develop`):
+From the repository root:
 
 ```sh
 dune exec -- lo_test_runner --tests ../lo-testing --runtime ../lo-runtime --level LO-3 --mode check,interpret
@@ -21,16 +20,18 @@ are always required:
   `rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a` under it; build
   that with `cargo build --target wasm32-unknown-unknown` in `lo-runtime/rust`.
 
-Compile mode also needs `wasm-ld` and `wasmrun` on PATH, which the dev shell
-does not provide:
+## What has to be on PATH
 
-```sh
-export PATH="$(nix build --no-link --print-out-paths nixpkgs#lld)/bin:$PWD/../lo-runtime/tools/wasmrun/target/debug:$PATH"
-```
+The runner finds its tools on PATH and never guesses at their locations:
 
-(`wasmrun` is built with `cargo build` in `lo-runtime/tools/wasmrun`.) The
-runner checks the directories, the archive and the tools before starting and
-exits 2 naming whatever is missing.
+| tool | needed for | where it comes from |
+|---|---|---|
+| `liveoakc` | every mode | this repository; `dune exec` adds it |
+| `wasm-ld` | compile mode | LLVM's linker, from the `lld` package of your platform |
+| `wasmrun` | compile mode | `cargo build` in `lo-runtime/tools/wasmrun`, then `target/debug/` |
+
+The runner checks the directories, the archive and the tools it needs for the
+selected modes before starting, and exits 2 naming whatever is missing.
 
 ## What runs
 
