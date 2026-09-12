@@ -1,0 +1,17 @@
+// bad test case
+// Cast between sibling classes
+// expected compile error: E_CAST_UNRELATED_TYPES
+
+class Animal () [ Animal() { ; } ] {}
+class Cat extends Animal () [ Cat() { super(); } ] {}
+class Dog extends Animal () [ Dog() { super(); } ] {}
+
+class Main () {
+    int main() {
+        Dog d;
+        Cat c;
+        d = new Dog();
+        c = ( (Cat) d );
+        return 0;
+    }
+}

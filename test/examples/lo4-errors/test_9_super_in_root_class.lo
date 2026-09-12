@@ -1,0 +1,11 @@
+// bad test case
+// super(...) in a constructor of a class with no parent
+// expected compile error: E_SUPER_IN_ROOT_CLASS
+
+class Root ( int x; ) [
+    Root() { super(); x = 1; }
+] {}
+
+class Main () {
+    int main() { return 0; }
+}

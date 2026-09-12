@@ -1,0 +1,9 @@
+// bad test case
+// The entry-point class Main carries an extends clause
+// expected compile error: E_MAIN_CLASS_EXTENDS
+
+class App () [ App() { ; } ] {}
+
+class Main extends App () [ Main() { super(); } ] {
+    int main() { return 0; }
+}

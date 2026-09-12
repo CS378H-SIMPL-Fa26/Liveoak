@@ -1,0 +1,13 @@
+// bad test case
+// super(...) after another statement of the constructor body
+// expected compile error: E_DELEGATION_NOT_FIRST_STATEMENT
+
+class Animal () [ Animal() { ; } ] {}
+
+class Dog extends Animal ( int age; ) [
+    Dog(int a) { age = a; super(); }
+] {}
+
+class Main () {
+    int main() { return 0; }
+}

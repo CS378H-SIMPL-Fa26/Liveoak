@@ -60,7 +60,7 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.
-- `test/`: cram tests + corpus (`examples/lo0` through `examples/lo3`, each
+- `test/`: cram tests + corpus (`examples/lo0` through `examples/lo4`, each
   with an `-errors` sibling) and unit-test binaries for the lexer, the pass
   framework, and name resolution. Earlier-level examples are wrapped in
   `class Main`.

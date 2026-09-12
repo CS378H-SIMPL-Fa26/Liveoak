@@ -253,3 +253,25 @@ The LO-4 corpus: inheritance checks.
   $ liveoakc check examples/lo4-errors/test_5_cast_target_not_class_type.lo
   examples/lo4-errors/test_5_cast_target_not_class_type.lo:10: error[E_CAST_TARGET_NOT_CLASS]: cast target int is not a class type
   [1]
+
+  $ liveoakc check examples/lo4-errors/test_4_reserved_variable_name.lo
+  examples/lo4-errors/test_4_reserved_variable_name.lo:7: error[E_RESERVED_VARIABLE_NAME]: variable name 'out' is reserved by the preamble
+  [1]
+
+Hand-written LO-4 error programs, one per remaining LO-4 code.
+
+  $ for f in examples/lo4-errors/test_[6-9]_*.lo examples/lo4-errors/test_1[0-9]_*.lo; do liveoakc check "$f"; done
+  examples/lo4-errors/test_6_inheritance_cycle.lo:5: error[E_INHERITANCE_CYCLE]: inheritance cycle: Ping -> Pong -> Ping
+  examples/lo4-errors/test_7_override_signature_mismatch.lo:12: error[E_OVERRIDE_SIGNATURE_MISMATCH]: method 'Square.area' overrides 'Shape.area' with a different signature
+  examples/lo4-errors/test_8_missing_constructor_in_inheriting_class.lo:7: error[E_MISSING_CONSTRUCTOR_IN_INHERITING_CLASS]: class 'Dog' extends 'Animal' but declares no constructor section
+  examples/lo4-errors/test_9_super_in_root_class.lo:6: error[E_SUPER_IN_ROOT_CLASS]: constructor 'Root' delegates to super(...) but class 'Root' has no parent
+  examples/lo4-errors/test_10_super_method_in_root_class.lo:6: error[E_SUPER_METHOD_IN_ROOT_CLASS]: super.describe(...) in class 'Root', which has no parent
+  examples/lo4-errors/test_11_super_method_unresolved.lo:10: error[E_SUPER_METHOD_UNRESOLVED]: super.paws(...) in class 'Dog': no ancestor declares method 'paws'
+  examples/lo4-errors/test_12_main_class_extends.lo:7: error[E_MAIN_CLASS_EXTENDS]: the entry-point class 'Main' cannot extend 'App'
+  examples/lo4-errors/test_13_super_delegation_arity_mismatch.lo:7: error[E_DELEGATION_ARITY_MISMATCH]: parent class 'Animal' of 'Dog' has no constructor of arity 0
+  examples/lo4-errors/test_14_super_delegation_not_first.lo:8: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a super(...) delegation may only be the first statement of a constructor
+  examples/lo4-errors/test_15_cast_unrelated_types.lo:14: error[E_CAST_UNRELATED_TYPES]: cannot cast Dog to Cat: neither class extends the other
+  examples/lo4-errors/test_16_cast_source_not_class.lo:8: error[E_CAST_SOURCE_NOT_CLASS]: cast operand has type int; expected a class type
+  examples/lo4-errors/test_17_instanceof_source_not_class.lo:7: error[E_INSTANCEOF_SOURCE_NOT_CLASS]: instanceof operand has type String; expected a class type
+  examples/lo4-errors/test_18_downcast_without_cast.lo:13: error[E_ASSIGN_TYPE_MISMATCH]: assignment value has type Animal; expected Dog
+  [1]

@@ -1,0 +1,11 @@
+// bad test case
+// super.m(...) in a method of a class with no parent
+// expected compile error: E_SUPER_METHOD_IN_ROOT_CLASS
+
+class Root () {
+    int describe() { return super.describe(); }
+}
+
+class Main () {
+    int main() { return 0; }
+}
