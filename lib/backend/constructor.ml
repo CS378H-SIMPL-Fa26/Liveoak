@@ -1,31 +1,28 @@
-(* A constructor is a function taking the freshly allocated `this` first and
-   returning nothing; a delegation runs before its own body. *)
-
 module T = Liveoak_sema.Typed_ast
 
-let emit classes strings ~owner (c : T.Constructor.t) =
-  let env = Env.create classes strings ~formals:c.formals ~locals:c.locals in
+let emit classes literals ~owner (c : T.Constructor.t) =
+  let frame =
+    Frame.create classes literals ~formals:c.formals ~locals:c.locals
+  in
   let delegate (d : T.Constructor.delegation) =
     (* `this` is pushed like a receiver: parked if an actual may collect. *)
-    Env.with_temps env (fun () ->
-        let self : Expr.operand =
-          {
-            emit = (fun () -> Env.this env);
-            ty = TClass owner;
-            collects = false;
-          }
-        in
+    Frame.with_temps frame (fun () ->
+        let self = Frame.hold frame ~pointer:true in
         let stores, loads =
-          Expr.stage env (self :: List.map (Expr.operand env) d.actuals)
+          Expr.stage frame
+            (Parked self :: List.map (fun e -> Expr.Value e) d.actuals)
         in
-        stores ^ loads
-        ^ Asm.call (Abi.constructor_symbol ~owner (List.length d.actuals)))
+        Frame.park frame self (Frame.this frame)
+        @ stores @ loads
+        @ [
+            Liveoak_wasm.Instr.Call
+              (Abi.constructor_symbol ~owner (List.length d.actuals));
+          ])
   in
   let body =
-    Option.fold ~none:"" ~some:delegate c.delegate
-    ^ String.concat "" (List.map (Stmt.emit env Stmt.body) c.body)
+    Option.fold ~none:[] ~some:delegate c.delegate @ Stmt.stmts frame c.body
   in
-  Func.define env
+  Frame.define frame
     ~symbol:(Abi.constructor_symbol ~owner (List.length c.formals))
-    ~params:(1 + List.length c.formals)
-    ~results:0 ~locals:(List.length c.locals) body
+    { params = 1 + List.length c.formals; results = 0 }
+    body

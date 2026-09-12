@@ -1,15 +1,13 @@
-(* The declaration pre-scan: every class is known before any body is
-   emitted, so a call can find its vtable slot and a `new` its String
-   fields. *)
-
 module T = Liveoak_sema.Typed_ast
 
 type t = T.Class.t list
 
+let of_program classes = classes
+let all classes = classes
+
 let find (classes : t) name =
   List.find (fun (c : T.Class.t) -> c.name = name) classes
 
-(* Vtable slots follow declaration order. *)
 let slot classes (target : T.Method_ref.t) =
   let rec index i = function
     | [] -> invalid_arg ("Classes.slot: " ^ target.name)

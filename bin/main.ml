@@ -216,13 +216,10 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   with_diagnostics ~file:name (fun () ->
       try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
 
-let compiled_wasm (ctx : Pass.ctx) (src : string) : Liveoak_backend.Wasm.t =
-  Liveoak_backend.Wasm.create (checked_program ctx src)
-
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Liveoak_backend.Wasm.write stdout (compiled_wasm ctx src)
+      try Liveoak_backend.Program.write stdout (checked_program ctx src)
       with Pass.Stop -> ())
 
 (* The object is the contract with the grader and the test runner: write the
@@ -232,10 +229,10 @@ let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let wasm = compiled_wasm ctx src in
+        let program = checked_program ctx src in
         let asm = Filename.temp_file "liveoakc" ".s" in
         Out_channel.with_open_bin asm (fun oc ->
-            Liveoak_backend.Wasm.write oc wasm);
+            Liveoak_backend.Program.write oc program);
         let status =
           Sys.command
             (Printf.sprintf "clang --target=wasm32-unknown-unknown -c %s -o %s"
