@@ -1,0 +1,25 @@
+// good test case
+// reads lines until eof and echoes them numbered, then prints a bool, an int and a string
+// main method return value: 3
+// Author: Liveoak team (Fall 2026)
+
+class Main() {
+    int main() {
+        int n; String line; bool b;
+        n = 0;
+        while ((!in.eof())) {
+            line = in.read_string();
+            n = (n + 1);
+            out.print_int(n);
+            out.print_string(": ");
+            out.print_string(line);
+            out.println();
+        }
+        b = (n = 3);
+        out.print_bool(b);
+        out.print_int((~n));
+        out.print_string(("" + "!"));
+        out.println();
+        return n;
+    }
+}

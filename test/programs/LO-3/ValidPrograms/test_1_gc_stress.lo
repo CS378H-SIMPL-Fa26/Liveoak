@@ -1,0 +1,63 @@
+// good test case
+// objects held in locals, fields and staged call operands survive collections
+// main method return value: 42
+// Author: Liveoak team (Fall 2026)
+
+class Node(int v; Node next;) {
+    int value() { return v; }
+    Node tail() { return next; }
+}
+
+class Box(String s; Node n;) [
+    Box(String s0, Node n0) { s = s0; n = n0; }
+] {
+    String get() { return s; }
+    Node node() { return n; }
+    void set(Node n1) { n = n1; }
+}
+
+class Main() {
+    Node churn(int k) {
+        Node n;
+        n = null;
+        while ((0 < k)) { n = new Node(k, n); k = (k - 1); }
+        return n;
+    }
+    int sum(Node n) {
+        int t;
+        t = 0;
+        while ((!(n = null))) { t = (t + n.value()); n = n.tail(); }
+        return t;
+    }
+    Node identity(Node x) {
+        Node junk;
+        junk = this.churn(60000);
+        return x;
+    }
+    int pair(Node a, Node b) { return (this.sum(a) + this.sum(b)); }
+    int main() {
+        Node keep; Node a; int i; String s; Box b; Node first;
+        keep = this.churn(10);
+        s = ("ab" + "c");
+        b = new Box("xyz", this.churn(4));
+        i = 0;
+        while ((i < 40)) {
+            if ((!(this.sum(this.churn(20000)) = 200010000))) { return 1; } else { ; }
+            i = (i + 1);
+        }
+        if ((!(this.sum(keep) = 55))) { return 2; } else { ; }
+        if ((!(s = "abc"))) { return 3; } else { ; }
+        if ((!(b.get() = "xyz"))) { return 4; } else { ; }
+        if ((!(this.sum(b.node()) = 10))) { return 5; } else { ; }
+        a = this.churn(3);
+        if ((!(a = this.identity(a)))) { return 6; } else { ; }
+        if ((!(this.pair(a, this.churn(30000)) = (6 + 450015000)))) { return 7; } else { ; }
+        if ((!((this.churn(5)).value() = 1))) { return 8; } else { ; }
+        b.set(this.churn(7));
+        first = this.identity(b.node());
+        if ((!(this.sum(first) = 28))) { return 9; } else { ; }
+        if ((!((this.churn(1)).tail() = null))) { return 10; } else { ; }
+        if ((!(this.sum((new Box(s, this.churn(6))).node()) = 21))) { return 11; } else { ; }
+        return 42;
+    }
+}

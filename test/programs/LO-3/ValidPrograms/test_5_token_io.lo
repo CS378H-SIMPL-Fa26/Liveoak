@@ -1,0 +1,25 @@
+// good test case
+// token reads pass through a logging sink held in a field and passed as an actual
+// main method return value: 7
+// Author: Liveoak team (Fall 2026)
+
+class Logger(Output sink;) {
+    void note(Output where, int n) {
+        where.print_int(n);
+        sink.println();
+    }
+}
+
+class Main() {
+    int main() {
+        Logger log; int a; int b; bool flag;
+        log = new Logger(out);
+        a = in.read_int();
+        b = in.read_int();
+        flag = in.read_bool();
+        log.note(out, (a + b));
+        out.print_bool(flag);
+        out.println();
+        return (flag ? (a + b) : 0);
+    }
+}
