@@ -48,7 +48,6 @@ module Expr = struct
     | Sgt
     | Seq
     | Req
-    | Beq
     | And
     | Or
 
@@ -84,7 +83,6 @@ module Expr = struct
     | Sgt -> "s>"
     | Seq -> "s="
     | Req -> "r="
-    | Beq -> "b="
     | And -> "&"
     | Or -> "|"
 
