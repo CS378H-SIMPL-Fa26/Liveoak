@@ -14,12 +14,19 @@ let count (handles : Job_handle.t list) ~f =
       | Finished { verdict; _ } -> f verdict
       | Pending | Running _ -> false)
 
-let reasons (handles : Job_handle.t list) : (Mode.t * Verdict.t) list =
+(* modes that did not pass, named together where they share a reason *)
+let summary (handles : Job_handle.t list) : string =
   List.filter_map handles ~f:(fun h ->
       match Job_handle.status h with
       | Finished { verdict; _ } when Verdict.is_bad verdict ->
-          Some (Job.mode (Job_handle.job h), verdict)
+          Some (Mode.name (Job.mode (Job_handle.job h)), Verdict.reason verdict)
       | Finished _ | Running _ | Pending -> None)
+  |> List.group ~break:(fun (_, a) (_, b) -> not (String.equal a b))
+  |> List.map ~f:(fun group ->
+      sprintf "%s: %s"
+        (String.concat ~sep:", " (List.map group ~f:fst))
+        (snd (List.hd_exn group)))
+  |> String.concat ~sep:"  |  "
 
 let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
     =
@@ -53,17 +60,12 @@ let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
   line "%s" (bold (sprintf "  %-9s %-30s %s" "" "test" mode_headers));
   let handles = Scheduler.handles scheduler in
   let lines = by_test handles in
-  (* a row per test, then a line per mode that did not pass *)
   List.iter lines ~f:(fun (test, handles) ->
-      line "  %-9s %-30s %s"
+      line "  %-9s %-30s %s %s"
         (dim (Lo_testcase.label test))
         (String.prefix test.name Constants.name_width)
-        (String.concat ~sep:" " (List.map handles ~f:cell));
-      List.iter (reasons handles) ~f:(fun (mode, verdict) ->
-          line "  %-9s %s %s" ""
-            (painted verdict (sprintf "%-9s" (Mode.name mode)))
-            (dim
-               (String.prefix (Verdict.reason verdict) Constants.reason_width))));
+        (String.concat ~sep:" " (List.map handles ~f:cell))
+        (dim (String.prefix (summary handles) Constants.reason_width)));
   let n f = count handles ~f in
   line "";
   line "%s %d  %s %d  %s %d  %s %d   (%d jobs over %d tests)" (green "passed")

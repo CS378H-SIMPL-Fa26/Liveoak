@@ -30,6 +30,11 @@ val step_result :
   step_result
 
 val succeeded : step_result -> bool
+val step : step_result -> step
+val exit_string : step_result -> string
+val seconds : step_result -> float
+val stdout : step_result -> string
+val stderr : step_result -> string
 
 val verify : t -> step_result list -> Verdict.t
 (** The category matched against what ran: a rejection is exit 1 from check

@@ -1,27 +1,37 @@
-(* Live view: redrawn on a tick while the jobs run. q / Esc / Ctrl-C cancel,
-   up/down scroll, f toggles following the active tests. *)
+(* Live view, redrawn on a tick while the jobs run and kept open afterwards
+   for browsing. Up and down select a test; Enter opens its window: every
+   mode's verdict, then each step's command, exit, stdout and stderr. Esc or q
+   closes the window, or quits at the table; f toggles following the active
+   tests. *)
 
 open Core
 open Lwt.Syntax
 
 type view = {
   mutable frame : int;
-  mutable scroll : int;
+  mutable scroll : int;  (** the first table row on screen *)
+  mutable cursor : int;  (** the selected test *)
+  mutable page : int;  (** rows on screen, set by the last draw *)
   mutable follow : bool;
+  mutable detail : int option;  (** the open window's scroll, when open *)
   started : float;
 }
 
-type action = Quit | Scroll of int | Toggle_follow | Redraw | Ignore
-
-(* what one screen line shows *)
-type line =
-  | Row of Lo_testcase.t * Job_handle.t list
-  | Reason of Mode.t * Verdict.t
+type action =
+  | Quit
+  | Back
+  | Open
+  | Move of int
+  | Page of int
+  | Toggle_follow
+  | Redraw
+  | Ignore
 
 let style ?(bold = false) colour =
   { LTerm_style.none with foreground = Some colour; bold = Some bold }
 
-let dim = { LTerm_style.none with foreground = Some (LTerm_style.index 8) }
+let plain = LTerm_style.none
+let dim = { plain with foreground = Some (LTerm_style.index 8) }
 let heading = style ~bold:true LTerm_style.default
 let column j = 11 + Constants.name_width + (j * Constants.cell_width)
 
@@ -34,34 +44,39 @@ let verdict_style : Verdict.t -> LTerm_style.t = function
 let action : LTerm_event.t -> action =
   let is c u = Stdlib.Uchar.equal u (Stdlib.Uchar.of_char c) in
   function
-  | Key { code = Escape; _ } -> Quit
-  | Key { code = Char u; control; _ } when is 'q' u || (control && is 'c' u) ->
-      Quit
-  | Key { code = Up; _ } -> Scroll (-1)
-  | Key { code = Down; _ } -> Scroll 1
+  | Key { code = Char u; control = true; _ } when is 'c' u -> Quit
+  | Key { code = Escape; _ } -> Back
+  | Key { code = Char u; _ } when is 'q' u -> Back
+  | Key { code = Enter; _ } -> Open
+  | Key { code = Up; _ } -> Move (-1)
+  | Key { code = Down; _ } -> Move 1
+  | Key { code = Prev_page; _ } -> Page (-1)
+  | Key { code = Next_page; _ } -> Page 1
   | Key { code = Char u; _ } when is 'f' u -> Toggle_follow
   | Resize _ -> Redraw
   | _ -> Ignore
 
-let draw (cfg : Config.t) scheduler view ui matrix =
-  let handles = Scheduler.handles scheduler in
-  let size = LTerm_ui.size ui in
-  let ctx = LTerm_draw.context matrix size in
-  LTerm_draw.clear ctx;
-  let put ?(style = LTerm_style.none) row col s =
-    if row >= 0 && row < size.rows && col < size.cols then
-      LTerm_draw.draw_string ctx row col ~style (Zed_string.unsafe_of_utf8 s)
-  in
-  let now = Core_unix.gettimeofday () in
-  (* header: title, progress bar, column names *)
+let put ctx (size : LTerm_geom.size) ?(style = plain) row col s =
+  if row >= 0 && row < size.rows && col < size.cols then
+    LTerm_draw.draw_string ctx row col ~style (Zed_string.unsafe_of_utf8 s)
+
+let unfinished h =
+  match Job_handle.status h with
+  | Finished _ -> false
+  | Running _ | Pending -> true
+
+(* title, progress bar, counts and the key hints *)
+let draw_header ctx size (cfg : Config.t) view handles now =
+  let put = put ctx size in
   let total = List.length handles
   and finished = Report.count handles ~f:(fun _ -> true) in
   let n f = Report.count handles ~f in
   let bar_w = Int.max 10 (Int.min 40 (size.cols - 50)) in
   let filled = if total = 0 then 0 else finished * bar_w / total in
   put ~style:heading 0 1
-    (sprintf "lo_test_runner  %s   jobs %d   %.1fs" cfg.tests_dir cfg.jobs
-       (now -. view.started));
+    (sprintf "lo_test_runner  %s   jobs %d   %.1fs%s" cfg.tests_dir cfg.jobs
+       (now -. view.started)
+       (if finished = total then "   done" else ""));
   put 1 1
     (sprintf "[%s%s] %d/%d" (String.make filled '#')
        (String.make (bar_w - filled) '-')
@@ -73,36 +88,34 @@ let draw (cfg : Config.t) scheduler view ui matrix =
   put ~style:(style LTerm_style.yellow) 1 (bar_w + 28)
     (sprintf "! %d" (n Verdict.is_error));
   put ~style:dim 1 (bar_w + 36)
-    (sprintf "q quit  ↑↓ scroll  f follow:%s"
-       (if view.follow then "on" else "off"));
+    (match view.detail with
+    | None ->
+        sprintf "↑↓ select  ⏎ open  f follow:%s  q quit"
+          (if view.follow then "on" else "off")
+    | Some _ -> "↑↓ PgUp PgDn scroll  esc back")
+
+(* one row per test: a cell per mode, then the modes that did not pass *)
+let draw_table ctx size (cfg : Config.t) view lines now =
+  let put = put ctx size in
   put ~style:heading 2 1 (sprintf "%-9s %-*s" "" Constants.name_width "test");
   List.iteri cfg.modes ~f:(fun j m ->
       put ~style:heading 2 (column j) (Mode.name m));
-  (* a row per test and a line per mode that did not pass; following keeps
-     the first unfinished test in view *)
-  let lines =
-    List.concat_map (Report.by_test handles) ~f:(fun (test, handles) ->
-        Row (test, handles)
-        :: List.map (Report.reasons handles) ~f:(fun (m, v) -> Reason (m, v)))
-  in
   let visible = Int.max 1 (size.rows - 3) and nlines = List.length lines in
-  let unfinished h =
-    match Job_handle.status h with
-    | Finished _ -> false
-    | Running _ | Pending -> true
-  in
-  let active = function
-    | Row (_, handles) -> List.exists handles ~f:unfinished
-    | Reason _ -> false
-  in
-  if view.follow then begin
-    let first_active =
-      match List.findi lines ~f:(fun _ l -> active l) with
+  view.page <- visible;
+  if view.follow then
+    view.cursor <-
+      (match
+         List.findi lines ~f:(fun _ (_, handles) ->
+             List.exists handles ~f:unfinished)
+       with
       | Some (i, _) -> i
-      | None -> nlines
-    in
-    view.scroll <- first_active - (visible / 2)
-  end;
+      | None -> nlines - 1);
+  view.cursor <- Int.max 0 (Int.min view.cursor (nlines - 1));
+  (* following centres the selection; otherwise it just stays on screen *)
+  if view.follow then view.scroll <- view.cursor - (visible / 2)
+  else if view.cursor < view.scroll then view.scroll <- view.cursor
+  else if view.cursor >= view.scroll + visible then
+    view.scroll <- view.cursor - visible + 1;
   view.scroll <- Int.max 0 (Int.min view.scroll (Int.max 0 (nlines - visible)));
   let cell h =
     match Job_handle.status h with
@@ -117,67 +130,170 @@ let draw (cfg : Config.t) scheduler view ui matrix =
   in
   List.iteri
     (List.take (List.drop lines view.scroll) visible)
-    ~f:(fun i l ->
-      let row = 3 + i in
-      match l with
-      | Row (test, handles) ->
-          put ~style:dim row 1 (Lo_testcase.label test);
-          put row 11 (String.prefix test.name Constants.name_width);
-          List.iteri handles ~f:(fun j h ->
-              let glyph, st, elapsed = cell h in
-              put ~style:st row (column j) glyph;
-              match elapsed with
-              | Some t -> put ~style:dim row (column j + 2) (sprintf "%.1fs" t)
-              | None -> ())
-      | Reason (mode, verdict) ->
-          put ~style:(verdict_style verdict) row 11 (Mode.name mode);
-          put ~style:dim row 21
-            (String.prefix (Verdict.reason verdict)
-               (Int.max 0 (size.cols - 22))))
+    ~f:(fun i ((test : Lo_testcase.t), handles) ->
+      let row = 3 + i and selected = view.scroll + i = view.cursor in
+      if selected then put ~style:heading row 0 "›";
+      put ~style:dim row 1 (Lo_testcase.label test);
+      put
+        ~style:(if selected then heading else plain)
+        row 11
+        (String.prefix test.name Constants.name_width);
+      List.iteri handles ~f:(fun j h ->
+          let glyph, st, elapsed = cell h in
+          put ~style:st row (column j) glyph;
+          Option.iter elapsed ~f:(fun t ->
+              put ~style:dim row (column j + 2) (sprintf "%.1fs" t)));
+      let col = column (List.length cfg.modes) in
+      put ~style:dim row col
+        (String.prefix (Report.summary handles)
+           (Int.max 0 (size.cols - col - 1))))
+
+let describe : Lo_testcase.Category.t -> string = function
+  | Valid { return_value } -> sprintf "valid, returns %d" return_value
+  | Invalid { error_code = Some code } -> "invalid, " ^ code
+  | Invalid { error_code = None } -> "invalid"
+  | Runtime_abort { exit; stderr_substring } -> (
+      let exit =
+        match exit with Code n -> sprintf "aborts %d" n | Wasm_trap -> "traps"
+      in
+      match stderr_substring with
+      | Some s -> sprintf "%s with %S" exit s
+      | None -> exit)
+
+(* the selected test's window: each mode's verdict, then every step's
+   command, exit, stdout and stderr *)
+let detail_lines (cfg : Config.t) (test : Lo_testcase.t) handles now =
+  let block label text =
+    match String.split_lines text with
+    | [] -> [ (dim, sprintf "  %s: (empty)" label) ]
+    | lines ->
+        (dim, sprintf "  %s:" label)
+        :: List.map lines ~f:(fun l -> (plain, "    " ^ l))
+  in
+  let step r =
+    let _, argv = Job.command (Job.step r) in
+    [
+      (dim, "  $ " ^ String.concat ~sep:" " (Array.to_list argv));
+      (dim, sprintf "  exit %s  %.2fs" (Job.exit_string r) (Job.seconds r));
+    ]
+    @ block "stdout" (Job.stdout r)
+    @ block "stderr" (Job.stderr r)
+  in
+  let job h =
+    let mode = Mode.name (Job.mode (Job_handle.job h)) in
+    let head =
+      match Job_handle.status h with
+      | Pending -> (dim, mode ^ "  pending")
+      | Running { since } ->
+          ( style LTerm_style.cyan,
+            sprintf "%s  running %.1fs" mode (now -. since) )
+      | Finished { verdict; seconds } ->
+          ( verdict_style verdict,
+            sprintf "%s  %s %s  %.1fs" mode (Verdict.glyph verdict)
+              (Verdict.reason verdict) seconds )
+    in
+    (head :: List.concat_map (Job_handle.results h) ~f:step) @ [ (plain, "") ]
+  in
+  let fixture label = function
+    | Some file -> [ (dim, sprintf "%s: %s" label file) ]
+    | None -> []
+  in
+  [
+    (heading, sprintf "%s   %s" (Lo_testcase.path test) (describe test.category));
+    (dim, "results: " ^ Output_dir.test_dir cfg test);
+  ]
+  @ fixture "stdin" test.input
+  @ fixture "expected stdout" test.expected_out
+  @ [ (plain, "") ]
+  @ List.concat_map handles ~f:job
+
+let draw_detail ctx size cfg view offset (test, handles) now =
+  let put = put ctx size in
+  let lines = detail_lines cfg test handles now in
+  let visible = Int.max 1 (size.rows - 2) in
+  view.page <- visible;
+  let offset = Int.max 0 (Int.min offset (List.length lines - visible)) in
+  view.detail <- Some offset;
+  List.iteri
+    (List.take (List.drop lines offset) visible)
+    ~f:(fun i (st, s) ->
+      put ~style:st (2 + i) 1 (String.prefix s (Int.max 0 (size.cols - 2))))
+
+let draw cfg scheduler view ui matrix =
+  let size = LTerm_ui.size ui in
+  let ctx = LTerm_draw.context matrix size in
+  LTerm_draw.clear ctx;
+  let handles = Scheduler.handles scheduler in
+  let now = Core_unix.gettimeofday () in
+  draw_header ctx size cfg view handles now;
+  let lines = Report.by_test handles in
+  match view.detail with
+  | None -> draw_table ctx size cfg view lines now
+  | Some offset -> (
+      match List.nth lines view.cursor with
+      | Some line -> draw_detail ctx size cfg view offset line now
+      | None -> view.detail <- None)
 
 let run (cfg : Config.t) (scheduler : Scheduler.t) : unit Lwt.t =
   let view =
     {
       frame = 0;
       scroll = 0;
+      cursor = 0;
+      page = 1;
       follow = true;
+      detail = None;
       started = Core_unix.gettimeofday ();
     }
   in
   let* term = Lazy.force LTerm.stdout in
   let* ui = LTerm_ui.create term (draw cfg scheduler view) in
   let rec tick () =
-    if Scheduler.is_finished scheduler then Lwt.return_unit
-    else begin
-      view.frame <- view.frame + 1;
-      LTerm_ui.draw ui;
-      let* () = Lwt_unix.sleep Constants.tui_tick in
-      tick ()
-    end
+    view.frame <- view.frame + 1;
+    LTerm_ui.draw ui;
+    let* () =
+      Lwt_unix.sleep
+        (if Scheduler.is_finished scheduler then 1. else Constants.tui_tick)
+    in
+    tick ()
   in
   let rec keys () =
     let* event = LTerm_ui.wait ui in
-    match action event with
-    | Quit ->
-        Scheduler.cancel scheduler;
-        Lwt.return_unit
-    | Scroll by ->
+    let redraw () =
+      LTerm_ui.draw ui;
+      keys ()
+    in
+    match (action event, view.detail) with
+    | Quit, _ | Back, None -> Lwt.return_unit
+    | Back, Some _ ->
+        view.detail <- None;
+        redraw ()
+    | Open, None ->
         view.follow <- false;
-        view.scroll <- view.scroll + by;
-        LTerm_ui.draw ui;
-        keys ()
-    | Toggle_follow ->
+        view.detail <- Some 0;
+        redraw ()
+    | Move by, None ->
+        view.follow <- false;
+        view.cursor <- view.cursor + by;
+        redraw ()
+    | Page by, None ->
+        view.follow <- false;
+        view.cursor <- view.cursor + (by * view.page);
+        redraw ()
+    | Move by, Some offset ->
+        view.detail <- Some (offset + by);
+        redraw ()
+    | Page by, Some offset ->
+        view.detail <- Some (offset + (by * view.page));
+        redraw ()
+    | Toggle_follow, _ ->
         view.follow <- not view.follow;
-        LTerm_ui.draw ui;
-        keys ()
-    | Redraw ->
-        LTerm_ui.draw ui;
-        keys ()
-    | Ignore -> keys ()
+        redraw ()
+    | Redraw, _ -> redraw ()
+    | Open, Some _ | Ignore, _ -> keys ()
   in
-  let* () = Lwt.pick [ tick (); keys () ] in
-  (* after a cancel, the killed and skipped jobs still have to finish *)
+  let* () = Lwt.pick [ keys (); tick () ] in
+  (* after a quit mid-run, the killed and skipped jobs still have to finish *)
+  Scheduler.cancel scheduler;
   let* () = Scheduler.wait scheduler in
-  LTerm_ui.draw ui;
-  let* () = Lwt_unix.sleep Constants.tui_linger in
   LTerm_ui.quit ui

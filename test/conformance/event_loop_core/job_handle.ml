@@ -2,7 +2,11 @@ module Unix_ = Unix
 open Core
 open Lwt.Infix
 
-type outcome = { verdict : Verdict.t; seconds : float }
+type outcome = {
+  verdict : Verdict.t;
+  seconds : float;
+  results : Job.step_result list;
+}
 
 type t = {
   job : Job.t;
@@ -34,11 +38,16 @@ let status t =
   | None -> Pending
   | Some promise -> (
       match (Lwt.state promise, !(t.started)) with
-      | Return { verdict; seconds }, _ -> Finished { verdict; seconds }
+      | Return { verdict; seconds; _ }, _ -> Finished { verdict; seconds }
       | Fail exn, _ ->
           Finished { verdict = Error (Exn.to_string exn); seconds = 0. }
       | Sleep, Some since -> Running { since }
       | Sleep, None -> Pending)
+
+let results t =
+  match Option.map t.outcome ~f:Lwt.state with
+  | Some (Return outcome) -> outcome.results
+  | Some (Fail _ | Sleep) | None -> []
 
 let now = Unix_.gettimeofday
 
@@ -83,8 +92,9 @@ let run (cfg : Config.t) pool t : outcome Lwt.t =
       t.started := Some since;
       let finish verdict results =
         let seconds = now () -. since in
-        Job.dump t.job cfg ~verdict ~seconds (List.rev results);
-        Lwt.return { verdict; seconds }
+        let results = List.rev results in
+        Job.dump t.job cfg ~verdict ~seconds results;
+        Lwt.return { verdict; seconds; results }
       in
       let rec go results = function
         | [] -> finish (Job.verify t.job (List.rev results)) results

@@ -76,9 +76,16 @@ let verify t (results : step_result list) : Verdict.t =
   let first_line s =
     match String.split_lines s with l :: _ -> String.strip l | [] -> ""
   in
+  (* the compiler names the file by the path it was given; the name will do *)
   let diagnostic r =
-    if String.is_empty (String.strip r.stderr) then ""
-    else ": " ^ first_line r.stderr
+    match first_line r.stderr with
+    | "" -> ""
+    | line -> (
+        ": "
+        ^
+        match String.chop_prefix line ~prefix:t.test.source with
+        | Some rest -> Filename.basename t.test.source ^ rest
+        | None -> line)
   in
   (* a step is named only when it is not the mode itself: link and run *)
   let where r =
@@ -229,3 +236,8 @@ let dump t (cfg : Config.t) ~(verdict : Verdict.t) ~(seconds : float)
       if Sys_unix.file_exists_exn (object_file t cfg) then
         Sys_unix.remove (object_file t cfg)
   | Check | Interpret -> ()
+
+let step r = r.step
+let seconds r = r.seconds
+let stdout r = r.stdout
+let stderr r = r.stderr

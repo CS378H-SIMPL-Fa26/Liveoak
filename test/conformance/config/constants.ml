@@ -33,7 +33,6 @@ let wasm_extension = ".wasm"
    live-view redraws, and how long the final frame stays up *)
 let poll_interval = 0.03
 let tui_tick = 0.05
-let tui_linger = 0.3
 
 (* live view and report layout *)
 let name_width = 30

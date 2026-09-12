@@ -11,6 +11,9 @@ val create : Job.t -> t
 val job : t -> Job.t
 val status : t -> status
 
+val results : t -> Job.step_result list
+(** What ran, in order; empty until the job has finished. *)
+
 val start : Config.t -> unit Lwt_pool.t -> t -> t
 (** Queues the job on the pool; once it has a slot its steps run in order, each
     under [Config.timeout], then the results are verified and dumped. *)
