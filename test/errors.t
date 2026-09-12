@@ -233,3 +233,13 @@ The entry-point check runs last.
   $ liveoakc check examples/lo3-errors/test_15.lo
   examples/lo3-errors/test_15.lo:21: error[E_MAIN_NO_ZERO_ARG_CONSTRUCTOR]: class 'Main' requires a zero-argument constructor
   [1]
+
+Student-contributed LO-3 invalid programs: an empty constructor section, and
+two constructors of the same arity that differ only in parameter type.
+
+  $ liveoakc parse examples/lo3-errors/contributed-tests-15.lo
+  examples/lo3-errors/contributed-tests-15.lo:6: error[E_MALFORMED_CLASS_DECL]: the constructor section of class 'Point' must declare at least one constructor
+  [1]
+  $ liveoakc check examples/lo3-errors/contributed-tests-17.lo
+  examples/lo3-errors/contributed-tests-17.lo:11: error[E_DUPLICATE_CONSTRUCTOR_ARITY]: constructor 'Token' of arity 1 is already declared (line 8)
+  [1]

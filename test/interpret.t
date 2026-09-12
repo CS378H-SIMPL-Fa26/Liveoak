@@ -89,3 +89,30 @@ Actuals are evaluated, and so read input, left to right.
 
   $ printf '1 2 3 4\n' | liveoakc interpret examples/lo3/actuals_order.lo
   [254]
+
+Student-contributed LO-3 valid programs: Output values as fields and formals
+(only bytes written through out reach stdout), runtime-entry-point names as
+identifiers, eight formals, total division, hoisted block locals,
+short-circuit operators, string escapes, and left-to-right actuals.
+
+  $ liveoakc interpret examples/lo3/contributed-tests-1.lo 2>/dev/null
+  to stdout
+  flag=true
+  $ liveoakc interpret examples/lo3/contributed-tests-19.lo
+  [33]
+  $ liveoakc interpret examples/lo3/contributed-tests-20.lo
+  [255]
+  $ liveoakc interpret examples/lo3/contributed-tests-21.lo
+  [6]
+  $ liveoakc interpret examples/lo3/contributed-tests-22.lo
+  [6]
+  $ liveoakc interpret examples/lo3/contributed-tests-23.lo
+  [38]
+  $ liveoakc interpret examples/lo3/contributed-tests-24.lo
+  say "hi"\
+  a	b
+  ★😀
+  one
+  two
+  $ printf '10 3 -4 2\n' | liveoakc interpret examples/lo3/contributed-tests-25.lo
+  [13]
