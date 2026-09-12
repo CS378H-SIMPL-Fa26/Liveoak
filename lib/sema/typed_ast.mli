@@ -104,12 +104,22 @@ module Expr : sig
     | Binary of binop * t * t
     | Cond of t * t * t
 
-  and call = { receiver : t; target : Method_ref.t; actuals : t list }
-  (** The receiver's class is the target owner or one of its descendants, which
-      may override the target: dispatch goes through the receiver's runtime
-      class. Actuals have been checked against the target signature. Evaluate
-      receiver first, then actuals left-to-right; runtime dispatch still checks
-      for a null receiver. *)
+  and call = {
+    receiver : t;
+    target : Method_ref.t;
+    actuals : t list;
+    dispatch : dispatch;
+  }
+  (** The receiver's class is the target owner or one of its descendants.
+      Actuals have been checked against the target signature. Evaluate receiver
+      first, then actuals left-to-right; a virtual call still checks for a null
+      receiver at runtime. *)
+
+  (** [Virtual]: the receiver's runtime class selects the implementation, which
+      may override the target. [Direct]: a [super.m(...)] call, whose receiver
+      is [this] and whose implementation is exactly the target's, found by
+      walking the static parent chain. *)
+  and dispatch = Virtual | Direct
 
   val string_of_binop : binop -> string
   val string_of_unop : unop -> string

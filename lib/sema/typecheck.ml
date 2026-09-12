@@ -176,7 +176,9 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
   | MethodCall (receiver, name, args) ->
       let call = check_call ctx ~loc ~as_statement:false receiver name args in
       known call.target.ret (MethodCall call)
-  | SuperCall _ -> internal ~loc "super call reached typechecking"
+  | SuperCall (name, args) ->
+      let call = check_super_call ctx ~loc ~as_statement:false name args in
+      known call.target.ret (MethodCall call)
   | Unary (op, operand) -> (
       match infer_expr ctx operand with
       | Known e ->
@@ -284,6 +286,27 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
         Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
           "class '%s' has no method '%s'" owner name
   in
+  check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Virtual receiver sg
+    name args
+
+(* super.m(...): the receiver is [this]; the target is the nearest declaration
+   of m above the enclosing class, which the inheritance check guarantees. *)
+and check_super_call ctx ~loc ~as_statement name args : Expr.call =
+  let parent =
+    Symtab.Class_scope.get_parent (class_scope ctx ~loc ctx.owner)
+    |> require ~loc "super call in a class without a parent"
+  in
+  let sg =
+    Symtab.lookup_method ctx.symbols ~owner:parent ~name
+    |> require ~loc ("unresolved super call to '" ^ name ^ "'")
+  in
+  let receiver = expr ~loc (TClass ctx.owner) This in
+  check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Direct receiver sg
+    name args
+
+and check_call_target ctx ~loc ~as_statement ~dispatch receiver
+    (sg : Symtab.Method_sig.t) name args : Expr.call =
+  let owner = sg.owner in
   if as_statement && sg.ret <> TVoid then
     Diag.errorf ~code:Error_code.E_NONVOID_CALL_AS_STATEMENT ~loc
       "non-void method '%s.%s' cannot be used as a statement" owner name;
@@ -295,7 +318,7 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
       ~context:("method '" ^ owner ^ "." ^ name ^ "'")
       sg.formals args
   in
-  { receiver; target = method_ref name sg; actuals }
+  { receiver; target = method_ref name sg; actuals; dispatch }
 
 let check_assignment ctx (target : Target.t) value : Stmt.kind =
   let value =
@@ -315,7 +338,8 @@ let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
         check_assignment ctx target value
     | CallStmt (receiver, name, args) ->
         CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
-    | SuperCallStmt _ -> internal ~loc "super call reached typechecking"
+    | SuperCallStmt (name, args) ->
+        CallStmt (check_super_call ctx ~loc ~as_statement:true name args)
     | If (condition, yes, no) ->
         let condition =
           check_expr ctx ~code:Error_code.E_TYPE_MISMATCH

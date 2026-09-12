@@ -66,7 +66,14 @@ module Expr = struct
     | Binary of binop * t * t
     | Cond of t * t * t
 
-  and call = { receiver : t; target : Method_ref.t; actuals : t list }
+  and call = {
+    receiver : t;
+    target : Method_ref.t;
+    actuals : t list;
+    dispatch : dispatch;
+  }
+
+  and dispatch = Virtual | Direct
 
   let string_of_binop : binop -> string = function
     | Iadd -> "i+"
@@ -219,6 +226,9 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
   Sexp.list [ "typed"; string_of_ty e.ty ] [ desc ]
 
 and sexp_of_call name (call : Expr.call) =
+  let name =
+    match call.dispatch with Virtual -> name | Direct -> name ^ "-direct"
+  in
   Sexp.list [ name ]
     (sexp_of_expr call.receiver
     :: sexp_of_method_ref call.target

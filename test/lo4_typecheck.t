@@ -180,3 +180,36 @@ only subtyping now check.
   [1]
 
   $ liveoakc check examples/lo4/test_8_vtable_dispatch_polymorphic.lo
+
+super.m(...) is a direct call on this: the target is the nearest declaration
+of m above the enclosing class, so an ancestor without its own override is
+walked past.
+
+  $ liveoakc check examples/lo4/test_2_super_method_basic.lo
+  $ liveoakc check examples/lo4/test_4_super_method_walks_chain.lo
+  $ liveoakc check -dump-after typecheck examples/lo4/test_4_super_method_walks_chain.lo 2>&1 | grep -B1 -A3 'invoke-direct'
+                  (typed int
+                    (invoke-direct
+                      (typed Triangle (this))
+                      (method-ref Shape shape_id int (params))))
+                  (typed int (int 23))))))))))
+
+The statement and expression rules apply to super calls too.
+
+  $ printf 'class A () { void f() { ; } int g() { return 1; } }\nclass B extends A () [ B() { super(); super.f(); } ] { int g() { super.f(); return super.g(); } }\nclass Main () { int main() { return (new B()).g(); } }\n' | liveoakc check -
+
+  $ printf 'class A () { void f() { ; } }\nclass B extends A () [ B() { super(); } ] { int g() { return super.f(); } }\n' | liveoakc check -
+  <stdin>:2: error[E_VOID_CALL_IN_EXPRESSION]: void method 'A.f' cannot be used as a value
+  [1]
+
+  $ printf 'class A () { int f() { return 0; } }\nclass B extends A () [ B() { super(); } ] { int g() { super.f(); return 0; } }\n' | liveoakc check -
+  <stdin>:2: error[E_NONVOID_CALL_AS_STATEMENT]: non-void method 'A.f' cannot be used as a statement
+  [1]
+
+  $ printf 'class A () { int f(int x) { return x; } }\nclass B extends A () [ B() { super(); } ] { int f(int x) { return super.f(x, x); } }\n' | liveoakc check -
+  <stdin>:2: error[E_ARITY_MISMATCH]: method 'A.f' expects 1 arguments but received 2
+  [1]
+
+  $ printf 'class A () { int f(int x) { return x; } }\nclass B extends A () [ B() { super(); } ] { int f(int x) { return super.f(true); } }\n' | liveoakc check -
+  <stdin>:2: error[E_ACTUAL_TYPE_MISMATCH]: argument 1 of method 'A.f' has type bool; expected int
+  [1]
