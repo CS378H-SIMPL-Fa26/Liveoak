@@ -224,9 +224,12 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
 
+(* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function
   | [] -> []
-  | expr :: rest -> eval_expr rt fr expr :: eval_exprs rt fr rest
+  | expr :: rest ->
+      let value = eval_expr rt fr expr in
+      value :: eval_exprs rt fr rest
 
 and invoke rt fr (call : Typed_ast.Expr.call) =
   let receiver = eval_expr rt fr call.receiver in

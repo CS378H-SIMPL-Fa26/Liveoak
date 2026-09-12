@@ -84,3 +84,8 @@ digits.
   $ printf '+-5\n' | liveoakc interpret examples/lo3/eof_after_token.lo 2>&1
   lo_read_int: malformed token
   [110]
+
+Actuals are evaluated, and so read input, left to right.
+
+  $ printf '1 2 3 4\n' | liveoakc interpret examples/lo3/actuals_order.lo
+  [254]
