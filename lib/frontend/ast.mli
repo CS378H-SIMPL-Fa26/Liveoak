@@ -52,12 +52,15 @@ type method_decl = {
   mloc : Loc.t;
 }
 
-(* A constructor body is [this(actuals);]? VarDecl* Stmt*: unlike a Block it
-   may be empty, and the delegation is a prefix rather than a statement. *)
+(** The optional leading delegation of a constructor body, with its actuals. *)
+type delegation = This of expr list
+
+(* A constructor body is Delegation? VarDecl* Stmt*: unlike a Block it may be
+   empty, and the delegation is a prefix rather than a statement. *)
 type constructor_decl = {
   ctor_name : string;
   ctor_formals : formal list;
-  ctor_delegate : expr list option;  (** actuals of the leading [this(...)] *)
+  ctor_delegate : delegation option;
   ctor_decls : var_decl list;
   ctor_stmts : stmt list;
   ctor_loc : Loc.t;

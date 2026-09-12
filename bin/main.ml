@@ -149,7 +149,10 @@ let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
       List.map
         (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
         c.ctor_formals;
-    ctor_delegate = Option.map (List.map erase_locs_expr) c.ctor_delegate;
+    ctor_delegate =
+      Option.map
+        (fun (Ast.This args) -> Ast.This (List.map erase_locs_expr args))
+        c.ctor_delegate;
     ctor_decls = List.map erase_locs_var_decl c.ctor_decls;
     ctor_stmts = List.map erase_locs_stmt c.ctor_stmts;
     ctor_loc = Loc.dummy;

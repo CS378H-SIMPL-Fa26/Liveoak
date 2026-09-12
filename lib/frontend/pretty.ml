@@ -81,8 +81,9 @@ let pp_constructor ppf (c : Ast.constructor_decl) =
   Format.fprintf ppf "@[<v 4>%s(%s) {" c.ctor_name
     (String.concat ", " (List.map formal c.ctor_formals));
   Option.iter
-    (fun args -> Format.fprintf ppf "@,this(%a);" pp_args args)
+    (fun (Ast.This args) -> Format.fprintf ppf "@,this(%a);" pp_args args)
     c.ctor_delegate;
+
   pp_items ppf c.ctor_decls c.ctor_stmts;
   Format.fprintf ppf "@]@,}"
 

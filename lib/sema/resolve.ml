@@ -244,8 +244,9 @@ let resolve_class st (c : Ast.class_decl) =
         let cs =
           match ctor.ctor_delegate with
           | None -> cs
-          | Some args ->
+          | Some (This args) ->
               let target = List.length args in
+
               if
                 Option.is_none
                   (Symtab.Class_scope.get_constructor_sig cs ~arity:target)

@@ -406,7 +406,7 @@ let constructor_decl (lx : Lexer.t) ~(class_name : string) :
         let args = actuals lx in
         expect lx Token.RPAREN;
         expect lx Token.SEMI;
-        Some args
+        Some (Ast.This args)
     | _ -> None
   in
   let ctor_decls = var_decls lx in

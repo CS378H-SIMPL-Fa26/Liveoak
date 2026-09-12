@@ -88,7 +88,8 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
 let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
   let delegate =
     Option.map
-      (fun args -> Sexp.list [ "delegate" ] (List.map sexp_of_expr args))
+      (fun (Ast.This args) ->
+        Sexp.list [ "delegate" ] (List.map sexp_of_expr args))
       c.ctor_delegate
   in
   let body =

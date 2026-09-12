@@ -362,7 +362,7 @@ let check_constructor symbols owner class_scope (c : Ast.constructor_decl) :
   let formals, locals = frame_vars scope in
   let delegate =
     Option.map
-      (fun args ->
+      (fun (Ast.This args) ->
         let arity =
           Symtab.Class_scope.get_delegation class_scope ~arity
           |> require ~loc:c.ctor_loc "missing resolved delegation target"
