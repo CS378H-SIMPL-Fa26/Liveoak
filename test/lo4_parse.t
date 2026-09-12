@@ -219,3 +219,178 @@ token after the inner ')' tells them apart.
   $ printf 'class Main () { bool main() { Animal a; return (a instanceof int); } }\n' | liveoakc parse -
   <stdin>:1: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'int' cannot be used as an identifier
   [1]
+
+The lo-testing LO-4 corpus: inheritance, super calls, casts, and instanceof.
+
+  $ liveoakc parse examples/lo4/test_2_super_method_basic.lo
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (decl Dog d)
+            (assign d (new Dog (int 5)))
+            (return (invoke (var d) compute_age))))))
+    (class Animal
+      (fields
+        (decl int age))
+      (constructors
+        (constructor Animal
+          (formals (int a))
+          (body
+            (assign age (var a)))))
+      (methods
+        (method int compute_age (formals)
+          (block
+            (return (var age))))))
+    (class Dog
+      (extends Animal)
+      (fields)
+      (constructors
+        (constructor Dog
+          (formals (int a))
+          (super-delegate (var a))
+          (body)))
+      (methods
+        (method int compute_age (formals)
+          (block
+            (return (binary * (super-invoke compute_age) (int 7))))))))
+
+  $ liveoakc parse examples/lo4/test_5_cast_null_passes.lo
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (decl Animal a)
+            (decl Dog d)
+            (assign a (null))
+            (assign d (cast Dog (var a)))
+            (if
+              (binary = (var d) (null))
+              (block
+                (return (int 1)))
+              (block
+                (return (int 0))))))))
+    (class Animal
+      (fields)
+      (constructors
+        (constructor Animal
+          (formals)
+          (body
+            (skip))))
+      (methods
+        (method int who (formals)
+          (block
+            (return (int 1))))))
+    (class Dog
+      (extends Animal)
+      (fields)
+      (constructors
+        (constructor Dog
+          (formals)
+          (super-delegate)
+          (body)))
+      (methods
+        (method int bark (formals)
+          (block
+            (return (int 2)))))))
+
+  $ liveoakc print examples/lo4/test_4_super_method_walks_chain.lo
+  class Main () {
+      int main() {
+          Triangle t;
+          t = new Triangle();
+          return t.shape_id();
+      }
+  }
+  
+  class Shape () [
+      Shape() {
+          ;
+      }
+  ] {
+      int shape_id() {
+          return 100;
+      }
+  }
+  
+  class Polygon extends Shape (
+      int sides;
+  ) [
+      Polygon(int s) {
+          super();
+          sides = s;
+      }
+  ] {
+      int getSides() {
+          return sides;
+      }
+  }
+  
+  class Triangle extends Polygon () [
+      Triangle() {
+          super(3);
+      }
+  ] {
+      int shape_id() {
+          return (super.shape_id() + 23);
+      }
+  }
+
+  $ liveoakc print examples/lo4/test_10_instanceof_unrelated_classes.lo
+  class Main () {
+      int main() {
+          Animal a;
+          a = new Dog();
+          if ((a instanceof Cat)) {
+              return 0;
+          } else {
+              return 99;
+          }
+      }
+  }
+  
+  class Animal () [
+      Animal() {
+          ;
+      }
+  ] {
+      int type() {
+          return 1;
+      }
+  }
+  
+  class Dog extends Animal () [
+      Dog() {
+          super();
+      }
+  ] {
+      int bark() {
+          return 1;
+      }
+  }
+  
+  class Cat extends Animal () [
+      Cat() {
+          super();
+      }
+  ] {
+      int meow() {
+          return 1;
+      }
+  }
+
+The corpus programs that fail in the parser.
+
+  $ liveoakc parse examples/lo4-errors/test_2_extends_string.lo
+  examples/lo4-errors/test_2_extends_string.lo:6: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'String' cannot be used as an identifier
+  [1]
+
+  $ liveoakc parse examples/lo4-errors/test_3_both_super_and_this.lo
+  examples/lo4-errors/test_3_both_super_and_this.lo:14: error[E_DELEGATION_BOTH_SUPER_AND_THIS]: constructor 'Child' delegates with both super(...) and this(...)
+  [1]
