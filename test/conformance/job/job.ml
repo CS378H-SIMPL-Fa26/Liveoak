@@ -80,6 +80,11 @@ let verify t (results : step_result list) : Verdict.t =
     if String.is_empty (String.strip r.stderr) then ""
     else ": " ^ first_line r.stderr
   in
+  (* a step is named only when it is not the mode itself: link and run *)
+  let where r =
+    if String.equal r.step.name (Mode.name t.mode) then ""
+    else r.step.name ^ ": "
+  in
   (* the tool printed its usage or rejected the subcommand: this mode is not
      implemented *)
   let unavailable r =
@@ -103,19 +108,19 @@ let verify t (results : step_result list) : Verdict.t =
   let rejected r ~code ~exit : Verdict.t =
     if not (exit_ok exit r) then
       Fail
-        (sprintf "%s: exit %s, %s%s" r.step.name (exit_string r) (must exit)
+        (sprintf "%sexit %s, %s%s" (where r) (exit_string r) (must exit)
            (diagnostic r))
     else
       match code with
       | Some code when not (String.is_substring r.stderr ~substring:code) ->
-          Fail (sprintf "%s: stderr lacks %s%s" r.step.name code (diagnostic r))
+          Fail (sprintf "%sstderr lacks %s%s" (where r) code (diagnostic r))
       | Some _ | None -> Pass
   in
   let exits_zero r : Verdict.t =
     if exit_ok (Some 0) r then Pass
     else
       Fail
-        (sprintf "%s: exit %s, must be 0%s" r.step.name (exit_string r)
+        (sprintf "%sexit %s, must be 0%s" (where r) (exit_string r)
            (diagnostic r))
   in
   let ran r ~exit ~stderr : Verdict.t =
@@ -133,12 +138,12 @@ let verify t (results : step_result list) : Verdict.t =
       | None -> true
     in
     if not (exit_ok exit r) then
-      Fail (sprintf "%s: exit %s, %s" r.step.name (exit_string r) (must exit))
+      Fail (sprintf "%sexit %s, %s" (where r) (exit_string r) (must exit))
     else if not stdout_ok then
-      Fail (sprintf "%s: stdout differs from expected.out" r.step.name)
+      Fail (sprintf "%sstdout differs from expected.out" (where r))
     else if not stderr_ok then
       Fail
-        (sprintf "%s: stderr lacks %S" r.step.name
+        (sprintf "%sstderr lacks %S" (where r)
            (Option.value stderr ~default:""))
     else Pass
   in
@@ -157,7 +162,7 @@ let verify t (results : step_result list) : Verdict.t =
         | Some line -> String.strip line
         | None -> first_line first.stderr
       in
-      Error (sprintf "%s unavailable: %s" first.step.name reason)
+      Error (sprintf "%sunavailable: %s" (where first) reason)
   (* the grader gives no credit for a rejection that is not exit 1 from check *)
   | Check, Invalid { error_code }, [ check ] ->
       rejected check ~code:error_code ~exit:(Some 1)

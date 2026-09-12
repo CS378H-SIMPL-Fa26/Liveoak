@@ -13,6 +13,11 @@ type view = {
 
 type action = Quit | Scroll of int | Toggle_follow | Redraw | Ignore
 
+(* what one screen line shows *)
+type line =
+  | Row of Lo_testcase.t * Job_handle.t list
+  | Reason of Mode.t * Verdict.t
+
 let style ?(bold = false) colour =
   { LTerm_style.none with foreground = Some colour; bold = Some bold }
 
@@ -73,20 +78,26 @@ let draw (cfg : Config.t) scheduler view ui matrix =
   put ~style:heading 2 1 (sprintf "%-9s %-*s" "" Constants.name_width "test");
   List.iteri cfg.modes ~f:(fun j m ->
       put ~style:heading 2 (column j) (Mode.name m));
-  (* one line per test; following keeps the first unfinished test in view *)
-  let lines = Report.by_test handles in
+  (* a row per test and a line per mode that did not pass; following keeps
+     the first unfinished test in view *)
+  let lines =
+    List.concat_map (Report.by_test handles) ~f:(fun (test, handles) ->
+        Row (test, handles)
+        :: List.map (Report.reasons handles) ~f:(fun (m, v) -> Reason (m, v)))
+  in
   let visible = Int.max 1 (size.rows - 3) and nlines = List.length lines in
   let unfinished h =
     match Job_handle.status h with
     | Finished _ -> false
     | Running _ | Pending -> true
   in
+  let active = function
+    | Row (_, handles) -> List.exists handles ~f:unfinished
+    | Reason _ -> false
+  in
   if view.follow then begin
     let first_active =
-      match
-        List.findi lines ~f:(fun _ (_, handles) ->
-            List.exists handles ~f:unfinished)
-      with
+      match List.findi lines ~f:(fun _ l -> active l) with
       | Some (i, _) -> i
       | None -> nlines
     in
@@ -106,22 +117,23 @@ let draw (cfg : Config.t) scheduler view ui matrix =
   in
   List.iteri
     (List.take (List.drop lines view.scroll) visible)
-    ~f:(fun i (test, handles) ->
+    ~f:(fun i l ->
       let row = 3 + i in
-      put ~style:dim row 1 (Lo_testcase.label test);
-      put row 11 (String.prefix test.name Constants.name_width);
-      List.iteri handles ~f:(fun j h ->
-          let glyph, st, elapsed = cell h in
-          put ~style:st row (column j) glyph;
-          match elapsed with
-          | Some t -> put ~style:dim row (column j + 2) (sprintf "%.1fs" t)
-          | None -> ());
-      let col = column (List.length cfg.modes) in
-      match Report.worst_reason handles with
-      | Some reason ->
-          put ~style:dim row col
-            (String.prefix reason (Int.max 0 (size.cols - col - 1)))
-      | None -> ())
+      match l with
+      | Row (test, handles) ->
+          put ~style:dim row 1 (Lo_testcase.label test);
+          put row 11 (String.prefix test.name Constants.name_width);
+          List.iteri handles ~f:(fun j h ->
+              let glyph, st, elapsed = cell h in
+              put ~style:st row (column j) glyph;
+              match elapsed with
+              | Some t -> put ~style:dim row (column j + 2) (sprintf "%.1fs" t)
+              | None -> ())
+      | Reason (mode, verdict) ->
+          put ~style:(verdict_style verdict) row 11 (Mode.name mode);
+          put ~style:dim row 21
+            (String.prefix (Verdict.reason verdict)
+               (Int.max 0 (size.cols - 22))))
 
 let run (cfg : Config.t) (scheduler : Scheduler.t) : unit Lwt.t =
   let view =

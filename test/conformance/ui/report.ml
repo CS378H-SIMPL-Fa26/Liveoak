@@ -14,11 +14,11 @@ let count (handles : Job_handle.t list) ~f =
       | Finished { verdict; _ } -> f verdict
       | Pending | Running _ -> false)
 
-let worst_reason (handles : Job_handle.t list) =
-  List.find_map handles ~f:(fun h ->
+let reasons (handles : Job_handle.t list) : (Mode.t * Verdict.t) list =
+  List.filter_map handles ~f:(fun h ->
       match Job_handle.status h with
       | Finished { verdict; _ } when Verdict.is_bad verdict ->
-          Some (Verdict.reason verdict)
+          Some (Job.mode (Job_handle.job h), verdict)
       | Finished _ | Running _ | Pending -> None)
 
 let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
@@ -29,17 +29,19 @@ let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
   and yellow = paint "33"
   and dim = paint "2"
   and bold = paint "1" in
+  let painted verdict =
+    match (verdict : Verdict.t) with
+    | Pass -> green
+    | Fail _ | Timeout _ -> red
+    | Error _ -> yellow
+    | Skipped _ -> dim
+  in
   let cell (h : Job_handle.t) =
     match Job_handle.status h with
     | Finished { verdict; seconds } ->
-        let glyph =
-          match verdict with
-          | Pass -> green (Verdict.glyph verdict)
-          | Fail _ | Timeout _ -> red (Verdict.glyph verdict)
-          | Error _ -> yellow (Verdict.glyph verdict)
-          | Skipped _ -> dim (Verdict.glyph verdict)
-        in
-        sprintf "%s %-6s" glyph (dim (sprintf "%.1fs" seconds))
+        sprintf "%s %-6s"
+          (painted verdict (Verdict.glyph verdict))
+          (dim (sprintf "%.1fs" seconds))
     | Running _ | Pending -> sprintf "%s %-6s" "?" ""
   in
   let buf = Buffer.create 4096 in
@@ -51,17 +53,17 @@ let render ~(colour : bool) (cfg : Config.t) (scheduler : Scheduler.t) : string
   line "%s" (bold (sprintf "  %-9s %-30s %s" "" "test" mode_headers));
   let handles = Scheduler.handles scheduler in
   let lines = by_test handles in
+  (* a row per test, then a line per mode that did not pass *)
   List.iter lines ~f:(fun (test, handles) ->
-      let reason =
-        match worst_reason handles with
-        | Some r -> String.prefix r Constants.reason_width
-        | None -> ""
-      in
-      line "  %-9s %-30s %s %s"
+      line "  %-9s %-30s %s"
         (dim (Lo_testcase.label test))
         (String.prefix test.name Constants.name_width)
-        (String.concat ~sep:" " (List.map handles ~f:cell))
-        (dim reason));
+        (String.concat ~sep:" " (List.map handles ~f:cell));
+      List.iter (reasons handles) ~f:(fun (mode, verdict) ->
+          line "  %-9s %s %s" ""
+            (painted verdict (sprintf "%-9s" (Mode.name mode)))
+            (dim
+               (String.prefix (Verdict.reason verdict) Constants.reason_width))));
   let n f = count handles ~f in
   line "";
   line "%s %d  %s %d  %s %d  %s %d   (%d jobs over %d tests)" (green "passed")
