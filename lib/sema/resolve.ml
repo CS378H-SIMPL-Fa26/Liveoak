@@ -179,6 +179,9 @@ let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
   | MethodCall (receiver, _, args) ->
       expr receiver;
       List.iter expr args
+  | SuperCall (name, _) ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+        "super.%s(...) is not supported yet" name
   | Unary (_, e) -> expr e
   | Binary (_, l, r) ->
       expr l;
@@ -200,6 +203,9 @@ let rec resolve_stmt st ~owner ~scope (s : Ast.stmt) =
   | CallStmt (receiver, _, args) ->
       expr receiver;
       List.iter expr args
+  | SuperCallStmt (name, _) ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:s.sloc
+        "super.%s(...) is not supported yet" name
   | If (c, yes, no) ->
       expr c;
       block yes;

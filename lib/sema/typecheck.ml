@@ -164,6 +164,7 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
   | MethodCall (receiver, name, args) ->
       let call = check_call ctx ~loc ~as_statement:false receiver name args in
       known call.target.ret (MethodCall call)
+  | SuperCall _ -> internal ~loc "super call reached typechecking"
   | Unary (op, operand) -> (
       match infer_expr ctx operand with
       | Known e ->
@@ -294,6 +295,7 @@ let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
         check_assignment ctx target value
     | CallStmt (receiver, name, args) ->
         CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+    | SuperCallStmt _ -> internal ~loc "super call reached typechecking"
     | If (condition, yes, no) ->
         let condition =
           check_expr ctx ~code:Error_code.E_TYPE_MISMATCH

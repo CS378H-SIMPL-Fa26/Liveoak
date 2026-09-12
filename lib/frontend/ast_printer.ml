@@ -36,6 +36,8 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
   | MethodCall (receiver, name, args) ->
       Sexp.list [ "invoke" ]
         (sexp_of_expr receiver :: Atom name :: List.map sexp_of_expr args)
+  | SuperCall (name, args) ->
+      Sexp.list [ "super-invoke"; name ] (List.map sexp_of_expr args)
   | Unary (op, e) -> Sexp.list [ "unary"; string_of_unop op ] [ sexp_of_expr e ]
   | Binary (op, l, r) ->
       Sexp.list
@@ -55,6 +57,8 @@ let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   | CallStmt (receiver, name, args) ->
       Sexp.list [ "invoke-stmt" ]
         (sexp_of_expr receiver :: Atom name :: List.map sexp_of_expr args)
+  | SuperCallStmt (name, args) ->
+      Sexp.list [ "super-invoke-stmt"; name ] (List.map sexp_of_expr args)
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]
         [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]

@@ -95,3 +95,39 @@ its own code.
   $ printf 'class Dog extends Animal () { void m() { super(1); } }\n' | liveoakc parse -
   <stdin>:1: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a super(...) delegation may only be the first statement of a constructor
   [1]
+
+'super' is a receiver form: it takes a method call and nothing else.
+
+  $ printf 'class Dog extends Animal () { int age() { super.tick(); return (super.age() * 7); } }\n' | liveoakc parse -
+  (program
+    (class Dog
+      (extends Animal)
+      (fields)
+      (constructors)
+      (methods
+        (method int age (formals)
+          (block
+            (super-invoke-stmt tick)
+            (return (binary * (super-invoke age) (int 7))))))))
+
+  $ printf 'class Dog extends Animal () { int age() { super.tick(); return (super.age() * 7); } }\n' | liveoakc print -
+  class Dog extends Animal () {
+      int age() {
+          super.tick();
+          return (super.age() * 7);
+      }
+  }
+
+  $ printf 'class Dog extends Animal () { int age() { super.tick(); return (super.age() * 7); } }\n' | liveoakc roundtrip -
+
+  $ printf 'class Dog extends Animal () { Animal me() { return super; } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '.' after 'super' but found ';'
+  [1]
+
+  $ printf 'class Dog extends Animal () { Animal me() { return (super).self(); } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '.' after 'super' but found ')'
+  [1]
+
+  $ printf 'class Dog extends Animal () { void m() { super = 1; } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '(' or '.' but found '='
+  [1]

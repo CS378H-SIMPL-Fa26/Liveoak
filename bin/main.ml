@@ -98,6 +98,7 @@ let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
     | MethodCall (receiver, name, args) ->
         MethodCall
           (erase_locs_expr receiver, name, List.map erase_locs_expr args)
+    | SuperCall (name, args) -> SuperCall (name, List.map erase_locs_expr args)
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
@@ -118,6 +119,8 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
     | CallStmt (receiver, name, args) ->
         CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
+    | SuperCallStmt (name, args) ->
+        SuperCallStmt (name, List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)

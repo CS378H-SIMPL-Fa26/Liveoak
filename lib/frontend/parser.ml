@@ -160,6 +160,15 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       match Lexer.peek lx with
       | Token.DOT, _ -> method_call lx (mk_expr ~loc Null)
       | _ -> mk_expr ~loc Null)
+  | Token.KW_SUPER, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.DOT, _ ->
+          let name, args = call_tail lx in
+          mk_expr ~loc (SuperCall (name, args))
+      | tok, found ->
+          syntax_error ~loc:found "expected '.' after 'super' but found %s"
+            (describe tok))
   | Token.KW_NEW, loc ->
       skip lx;
       let name, _ = ident lx in
@@ -331,8 +340,13 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
       skip lx;
       match Lexer.peek lx with
       | Token.LPAREN, _ -> not_first_delegation ~loc Token.KW_SUPER
+      | Token.DOT, _ ->
+          let name, args = call_tail lx in
+          expect lx Token.SEMI;
+          mk_stmt ~loc (SuperCallStmt (name, args))
       | tok, found ->
-          syntax_error ~loc:found "expected '(' but found %s" (describe tok))
+          syntax_error ~loc:found "expected '(' or '.' but found %s"
+            (describe tok))
   | Token.LPAREN, loc ->
       (* A parenthesized expression can only start a call statement. *)
       skip lx;

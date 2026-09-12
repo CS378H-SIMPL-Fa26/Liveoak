@@ -11,6 +11,8 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | New (name, args) -> Format.fprintf ppf "new %s(%a)" name pp_args args
   | MethodCall (receiver, name, args) ->
       Format.fprintf ppf "%a.%s(%a)" pp_receiver receiver name pp_args args
+  | SuperCall (name, args) ->
+      Format.fprintf ppf "super.%s(%a)" name pp_args args
   | Unary (op, e) ->
       Format.fprintf ppf "(%s%a)" (Ast_printer.string_of_unop op) pp_expr e
   | Binary (op, l, r) ->
@@ -42,6 +44,8 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   | Assign (x, e) -> Format.fprintf ppf "%s = %a;" x pp_expr e
   | CallStmt (receiver, name, args) ->
       Format.fprintf ppf "%a.%s(%a);" pp_receiver receiver name pp_args args
+  | SuperCallStmt (name, args) ->
+      Format.fprintf ppf "super.%s(%a);" name pp_args args
   | If (c, then_, else_) ->
       Format.fprintf ppf "@[<v 4>if (%a) {%a@]@,@[<v 4>} else {%a@]@,}" pp_expr
         c pp_block_items then_ pp_block_items else_

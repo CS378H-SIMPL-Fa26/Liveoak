@@ -19,6 +19,8 @@ and expr_kind =
   | Null
   | New of string * expr list
   | MethodCall of expr * string * expr list  (** receiver, method, actuals *)
+  | SuperCall of string * expr list
+      (** [super.m(...)]: [super] is a receiver form, never a value. *)
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
@@ -34,6 +36,7 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 and stmt_kind =
   | Assign of string * expr
   | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
+  | SuperCallStmt of string * expr list
   | If of expr * block * block
   | While of expr * block
   | Break
