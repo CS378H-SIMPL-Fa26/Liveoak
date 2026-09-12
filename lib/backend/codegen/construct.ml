@@ -11,16 +11,23 @@ let emit ~expr frame (target : T.Constructor_ref.t) actuals =
       let obj = Frame.hold frame ~pointer:true in
       let empty_string (f : T.Field.t) =
         Frame.unpark frame obj
-        @ [ Instr.Address Abi.empty_string; Store (Abi.field_offset f.index) ]
+        @ [
+            Instr.Address Abi_constants.empty_string;
+            Store (Abi_constants.field_offset f.index);
+          ]
       in
       stores
       @ Frame.park frame obj
-          [ Instr.Address (Abi.class_symbol target.owner); Call "lo_alloc" ]
+          [
+            Instr.Address (Abi_constants.class_symbol target.owner);
+            Call "lo_alloc";
+          ]
       @ List.concat_map empty_string
           (Classes.string_fields (Frame.classes frame) target.owner)
       @ Frame.unpark frame obj @ loads
       @ [
           Instr.Call
-            (Abi.constructor_symbol ~owner:target.owner (List.length actuals));
+            (Abi_constants.constructor_symbol ~owner:target.owner
+               (List.length actuals));
         ]
       @ Frame.unpark frame obj)

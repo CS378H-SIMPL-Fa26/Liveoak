@@ -79,5 +79,5 @@ let declarations =
           name = "host_write_stderr";
           signature = { params = 2; results = 0 };
         };
-      Global Abi.stack_pointer;
+      Global Abi_constants.stack_pointer;
     ]

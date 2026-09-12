@@ -18,7 +18,7 @@ let emit ~expr frame ({ receiver; target; actuals } : T.Expr.call) =
       @ loads @ Frame.unpark frame self
       @ [
           Instr.Load 0;
-          Load Abi.descriptor_vtable_offset;
+          Load Abi_constants.descriptor_vtable_offset;
           Load (4 * Classes.slot (Frame.classes frame) target);
-          Call_indirect (Abi.signature_of target);
+          Call_indirect (Abi_constants.signature_of target);
         ])

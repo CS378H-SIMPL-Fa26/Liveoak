@@ -16,13 +16,13 @@ let emit classes literals ~owner (c : T.Constructor.t) =
         @ stores @ loads
         @ [
             Wasm.Instr.Call
-              (Abi.constructor_symbol ~owner (List.length d.actuals));
+              (Abi_constants.constructor_symbol ~owner (List.length d.actuals));
           ])
   in
   let body =
     Option.fold ~none:[] ~some:delegate c.delegate @ Stmt.stmts frame c.body
   in
   Frame.define frame
-    ~symbol:(Abi.constructor_symbol ~owner (List.length c.formals))
+    ~symbol:(Abi_constants.constructor_symbol ~owner (List.length c.formals))
     { params = 1 + List.length c.formals; results = 0 }
     body

@@ -12,4 +12,6 @@ let emit classes literals : Func.t =
   Frame.define frame ~symbol:"lo_entry"
     ~prelude:[ Instr.Call "lo_runtime_init" ]
     { params = 0; results = 1 }
-    (main @ [ Instr.Call (Abi.method_symbol ~owner:"Main" "main") ] @ Stmt.leave)
+    (main
+    @ [ Instr.Call (Abi_constants.method_symbol ~owner:"Main" "main") ]
+    @ Stmt.leave)

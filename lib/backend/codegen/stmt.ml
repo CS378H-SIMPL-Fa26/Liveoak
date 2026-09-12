@@ -20,12 +20,13 @@ let rec emit frame control (s : T.Stmt.t) : Instr.t list =
       Frame.with_temps frame (fun () ->
           let value = Frame.hold frame ~pointer:false in
           let store =
-            if Abi.is_pointer f.ty then
-              (Instr.int (Abi.field_offset f.index) :: Frame.unpark frame value)
+            if Abi_constants.is_pointer f.ty then
+              Instr.int (Abi_constants.field_offset f.index)
+              :: Frame.unpark frame value
               @ [ Instr.Call "lo_gc_write_barrier" ]
             else
               Frame.unpark frame value
-              @ [ Instr.Store (Abi.field_offset f.index) ]
+              @ [ Instr.Store (Abi_constants.field_offset f.index) ]
           in
           Frame.park frame value (Expr.emit frame e) @ Frame.this frame @ store)
   | CallStmt c -> Expr.call frame c

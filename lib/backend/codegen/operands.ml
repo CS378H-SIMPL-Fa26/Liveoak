@@ -15,7 +15,7 @@ let rec may_collect (e : T.Expr.t) =
 
 let stage ?(always = false) ~expr frame operands =
   let pointer = function
-    | Value (e : T.Expr.t) -> Abi.is_pointer e.ty
+    | Value (e : T.Expr.t) -> Abi_constants.is_pointer e.ty
     | Parked _ -> true
   in
   let collects = function Value e -> may_collect e | Parked _ -> false in

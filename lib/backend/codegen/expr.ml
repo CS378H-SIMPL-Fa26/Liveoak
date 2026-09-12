@@ -21,13 +21,13 @@ let rec emit frame (e : T.Expr.t) : Instr.t list =
   match e.desc with
   | Lit (LInt n) -> [ Const n ]
   | Lit (LBool b) -> [ Instr.int (if b then 1 else 0) ]
-  | Lit (LString "") -> [ Address Abi.empty_string ]
+  | Lit (LString "") -> [ Address Abi_constants.empty_string ]
   | Lit (LString s) ->
       Literals.push (Frame.literals frame) s @ [ Instr.Call "lo_string_new" ]
   | Var (Local v) -> Frame.read frame v
   | Var (Field f) ->
-      Frame.this frame @ [ Instr.Load (Abi.field_offset f.index) ]
-  | Var (Global g) -> [ Address (Abi.global_symbol g) ]
+      Frame.this frame @ [ Instr.Load (Abi_constants.field_offset f.index) ]
+  | Var (Global g) -> [ Address (Abi_constants.global_symbol g) ]
   | This -> Frame.this frame
   | Null -> [ Instr.int 0 ]
   | New (target, actuals) -> Construct.emit ~expr:emit frame target actuals

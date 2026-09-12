@@ -9,31 +9,36 @@ let data table (c : T.Class.t) =
   let pointer_offsets =
     List.filter_map
       (fun (f : T.Field.t) ->
-        if Abi.is_pointer f.ty then Some (Abi.field_offset f.index) else None)
+        if Abi_constants.is_pointer f.ty then
+          Some (Abi_constants.field_offset f.index)
+        else None)
       c.fields
   in
   let vtable =
     List.map
-      (fun (m : T.Method.t) -> Abi.method_symbol ~owner:c.name m.target.name)
+      (fun (m : T.Method.t) ->
+        Abi_constants.method_symbol ~owner:c.name m.target.name)
       c.methods
   in
   let rodata symbol contents = { Data.symbol; section = Rodata; contents } in
   [
-    rodata (Abi.name_symbol c.name) [ Ascii c.name; Byte 0 ];
+    rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
     rodata
-      (Abi.pointers_symbol c.name)
+      (Abi_constants.pointers_symbol c.name)
       (List.map (fun o -> Data.Int32 o) pointer_offsets);
-    rodata (Abi.vtable_symbol c.name)
+    rodata
+      (Abi_constants.vtable_symbol c.name)
       (List.map (fun m -> Data.Address m) vtable);
-    rodata (Abi.class_symbol c.name)
+    rodata
+      (Abi_constants.class_symbol c.name)
       [
-        Address (Abi.name_symbol c.name);
+        Address (Abi_constants.name_symbol c.name);
         Int32 (String.length c.name);
         Int32 0;
         Int32 (Classes.instance_size table c.name);
-        Address (Abi.pointers_symbol c.name);
+        Address (Abi_constants.pointers_symbol c.name);
         Int32 (List.length pointer_offsets);
         Int32 (List.length vtable);
-        Address (Abi.vtable_symbol c.name);
+        Address (Abi_constants.vtable_symbol c.name);
       ];
   ]

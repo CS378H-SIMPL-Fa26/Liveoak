@@ -3,7 +3,11 @@ module T = Liveoak_sema.Typed_ast
 
 (* Output's methods branch on the receiver's stream field. *)
 let by_stream ~stderr ~stdout =
-  [ Instr.Local_get 0; Load Abi.stream_offset; If (Unit, stderr, stdout) ]
+  [
+    Instr.Local_get 0;
+    Load Abi_constants.stream_offset;
+    If (Unit, stderr, stdout);
+  ]
 
 let intrinsic literals : T.Method.intrinsic -> Instr.t list =
   let write_stderr bytes =
@@ -28,10 +32,10 @@ let intrinsic literals : T.Method.intrinsic -> Instr.t list =
         ~stderr:
           [
             Local_get 1;
-            Instr.int Abi.string_data_offset;
+            Instr.int Abi_constants.string_data_offset;
             Add;
             Local_get 1;
-            Load Abi.string_length_offset;
+            Load Abi_constants.string_length_offset;
             Call "host_write_stderr";
           ]
         ~stdout:[ Local_get 1; Call "lo_print_string" ]
@@ -48,6 +52,6 @@ let emit classes literals ~owner (m : T.Method.t) =
     | Intrinsic i -> intrinsic literals i
   in
   Frame.define frame
-    ~symbol:(Abi.method_symbol ~owner m.target.name)
-    (Abi.signature_of m.target)
+    ~symbol:(Abi_constants.method_symbol ~owner m.target.name)
+    (Abi_constants.signature_of m.target)
     body

@@ -14,7 +14,7 @@ let layout (c : T.Class.t) =
     slots = List.mapi (fun i (m : T.Method.t) -> (m.target.name, i)) c.methods;
     string_fields = List.filter (fun (f : T.Field.t) -> f.ty = TString) c.fields;
     instance_size =
-      (Abi.header_size
+      (Abi_constants.header_size
       + (4 * List.length c.fields)
       + if c.name = "Output" then 4 else 0);
   }

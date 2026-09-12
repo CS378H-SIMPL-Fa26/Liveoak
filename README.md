@@ -50,7 +50,7 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     as instruction lists), with `construct` (`new`) and `call` (dispatch)
     over `operands`, which stages an operand list safely across
     collections; all against a `frame`, the function under emission
-    (roots, temporaries, prologue, epilogue). Beside them `abi`, `classes`,
+    (roots, temporaries, prologue, epilogue). Beside them `abi_constants`, `classes`,
     `literals`, and the program's fixed parts `runtime`, `preamble` and
     `entry`. Every module has an interface.
   Printing is the model's; the CLI prints and hands the text to clang.

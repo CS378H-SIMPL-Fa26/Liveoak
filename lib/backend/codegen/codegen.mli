@@ -7,9 +7,9 @@
     in [Wasm]: [Class] emits a class's functions and descriptor, [Method] and
     [Constructor] its functions, [Stmt] and [Expr] their bodies ([Construct] and
     [Call] the two forms with machinery of their own, over [Operands]), each
-    against a [Frame]; [Abi] is the layout, [Classes] the pre-scanned class
-    table, [Literals] the string pool, and [Runtime], [Preamble] and [Entry] the
-    program's fixed parts. *)
+    against a [Frame]; [Abi_constants] is the layout, [Classes] the pre-scanned
+    class table, [Literals] the string pool, and [Runtime], [Preamble] and
+    [Entry] the program's fixed parts. *)
 
 val emit : Liveoak_sema.Typed_ast.t -> Wasm.Assembly.t
 (** Everything the object holds: declarations, helpers, the classes' functions

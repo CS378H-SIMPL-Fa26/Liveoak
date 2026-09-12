@@ -73,14 +73,15 @@ let singleton symbol cls fields =
   {
     Data.symbol;
     section = Data;
-    contents = Address (Abi.class_symbol cls) :: Int32 0 :: Int32 0 :: fields;
+    contents =
+      Address (Abi_constants.class_symbol cls) :: Int32 0 :: Int32 0 :: fields;
   }
 
 let data =
   [
-    singleton (Abi.global_symbol In) "Input" [];
-    singleton (Abi.global_symbol Out) "Output" [ Int32 0 ];
-    singleton (Abi.global_symbol Err) "Output" [ Int32 1 ];
+    singleton (Abi_constants.global_symbol In) "Input" [];
+    singleton (Abi_constants.global_symbol Out) "Output" [ Int32 0 ];
+    singleton (Abi_constants.global_symbol Err) "Output" [ Int32 1 ];
     {
       symbol = scratch;
       section = Data;

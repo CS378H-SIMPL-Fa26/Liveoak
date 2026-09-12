@@ -20,7 +20,9 @@ type t = {
 let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
     ~(locals : T.Var.t list) =
   let this = if receiver then 1 else 0 in
-  let pointers = List.filter (fun (v : T.Var.t) -> Abi.is_pointer v.ty) in
+  let pointers =
+    List.filter (fun (v : T.Var.t) -> Abi_constants.is_pointer v.ty)
+  in
   let vars = pointers formals @ pointers locals in
   let initial (v : T.Var.t) =
     if v.slot < List.length formals then Instr.Local_get (this + v.slot)
@@ -45,7 +47,7 @@ let classes frame = frame.classes
 let literals frame = frame.literals
 
 let load_root frame root =
-  [ Instr.Local_get frame.fp; Load (Abi.root_offset root) ]
+  [ Instr.Local_get frame.fp; Load (Abi_constants.root_offset root) ]
 
 let this frame = load_root frame 0
 
@@ -56,13 +58,13 @@ let root_of frame (v : T.Var.t) =
 
 (* A scalar's wasm local is its slot, after the receiver. *)
 let read frame (v : T.Var.t) =
-  if Abi.is_pointer v.ty then load_root frame (root_of frame v)
+  if Abi_constants.is_pointer v.ty then load_root frame (root_of frame v)
   else [ Instr.Local_get (frame.this + v.slot) ]
 
 let write frame (v : T.Var.t) value =
-  if Abi.is_pointer v.ty then
+  if Abi_constants.is_pointer v.ty then
     (Instr.Local_get frame.fp :: value)
-    @ [ Instr.Store (Abi.root_offset (root_of frame v)) ]
+    @ [ Instr.Store (Abi_constants.root_offset (root_of frame v)) ]
   else value @ [ Instr.Local_set (frame.this + v.slot) ]
 
 type held = Root of int | Scalar of int
@@ -83,7 +85,7 @@ let park frame held value =
   match held with
   | Root root ->
       (Instr.Local_get frame.fp :: value)
-      @ [ Instr.Store (Abi.root_offset root) ]
+      @ [ Instr.Store (Abi_constants.root_offset root) ]
   | Scalar local -> value @ [ Instr.Local_set local ]
 
 let unpark frame = function
@@ -106,17 +108,17 @@ let define ?(prelude = []) frame ~symbol (signature : Signature.t) body : Func.t
     frame.initial @ List.init frame.max_temp_roots (fun _ -> Instr.int 0)
   in
   let roots = List.length initial in
-  let size = Abi.frame_size roots in
+  let size = Abi_constants.frame_size roots in
   let init root value =
-    [ Instr.Local_get frame.fp; value; Store (Abi.root_offset root) ]
+    [ Instr.Local_get frame.fp; value; Store (Abi_constants.root_offset root) ]
   in
   let prologue =
     [
-      Instr.Global_get Abi.stack_pointer;
+      Instr.Global_get Abi_constants.stack_pointer;
       Instr.int size;
       Sub;
       Local_tee frame.fp;
-      Global_set Abi.stack_pointer;
+      Global_set Abi_constants.stack_pointer;
     ]
     @ [ Instr.Local_get frame.fp; Instr.int roots; Store 4 ]
     @ List.concat (List.mapi init initial)
@@ -128,7 +130,7 @@ let define ?(prelude = []) frame ~symbol (signature : Signature.t) body : Func.t
       Local_get frame.fp;
       Instr.int size;
       Add;
-      Global_set Abi.stack_pointer;
+      Global_set Abi_constants.stack_pointer;
     ]
   in
   let result, fallthrough =
