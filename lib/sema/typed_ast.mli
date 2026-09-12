@@ -14,9 +14,11 @@ end
 
 module Field : sig
   type t = {
-    owner : string;
+    owner : string;  (** The declaring class. *)
     name : string;
-    index : int;  (** Logical index. Zero-based declaration order. *)
+    index : int;
+        (** Logical index: declaration order, continuing from the fields the
+            owner inherits, so objects are laid out parent-first. *)
     ty : Ast.ty;  (** Validated non-void type. *)
     loc : Loc.t;
   }
@@ -159,8 +161,9 @@ module Constructor : sig
     actuals : Expr.t list;
     loc : Loc.t;
   }
-  (** A checked, acyclic this(...) call to another constructor of the same
-      class. Runs on the current object without allocating a new one. *)
+  (** A checked this(...) or super(...) call: the target's owner is either the
+      enclosing class (an acyclic sibling chain) or its parent. Runs on the
+      current object without allocating a new one. *)
 
   (** If a user class declares no constructors, the typechecker synthesizes one
       before checking constructors. *)

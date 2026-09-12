@@ -1,7 +1,8 @@
 open Liveoak_support
 open Liveoak_frontend
+module SMap = Map.Make (String)
 
-(* LO-3 resolves declarations and storage here; receiver-dependent method
+(* Declarations and storage are resolved here; receiver-dependent method
    lookup is deferred until expression types are known. *)
 let reject_reserved_var ~loc name =
   if Option.is_some (Symtab.Global.find name) then
@@ -23,17 +24,30 @@ let explicit_constructors (c : Ast.class_decl) =
   Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
 
 (* Stage 1: register every class and member signature before looking up types. *)
-let collect_class st (c : Ast.class_decl) =
+(* Objects are laid out parent-first, so a class's own fields are indexed
+   after every field it inherits. The inheritance check has already excluded
+   cycles and unknown parents. *)
+let rec effective_field_count (table : Ast.class_decl SMap.t) (name : string) :
+    int =
+  let c = SMap.find name table in
+  let own =
+    List.fold_left
+      (fun n (d : Ast.var_decl) -> n + List.length (Nonempty.to_list d.names))
+      0 c.fields
+  in
+  own + Option.fold ~none:0 ~some:(effective_field_count table) c.parent
+
+let collect_class table st (c : Ast.class_decl) =
   if c.class_name = "Input" || c.class_name = "Output" then
     Diag.errorf ~code:Error_code.E_RESERVED_CLASS_NAME ~loc:c.class_loc
       "class name '%s' is reserved by the preamble" c.class_name;
-  Option.iter
-    (fun parent ->
-      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:c.class_loc
-        "class '%s' extends '%s': inheritance is not supported yet" c.class_name
-        parent)
-    c.parent;
-
+  let scope, base =
+    match c.parent with
+    | None -> (Symtab.Class_scope.empty, 0)
+    | Some parent ->
+        ( Symtab.Class_scope.set_parent Symtab.Class_scope.empty parent,
+          effective_field_count table parent )
+  in
   let scope, _ =
     List.fold_left
       (fun (scope, index) (d : Ast.var_decl) ->
@@ -44,8 +58,7 @@ let collect_class st (c : Ast.class_decl) =
                ( Symtab.Class_scope.add_field scope ~field_name:name field,
                  index + 1 ))
              (scope, index))
-      (Symtab.Class_scope.empty, 0)
-      c.fields
+      (scope, base) c.fields
   in
   let scope =
     List.fold_left
@@ -231,8 +244,8 @@ let check_delegation_cycles owner scope =
         Hashtbl.replace states arity `Visiting;
         let path = arity :: path in
         (match Symtab.Class_scope.get_delegation scope ~arity with
-        | None -> ()
-        | Some target ->
+        | None | Some (Parent _) -> ()
+        | Some (Sibling target) ->
             if Hashtbl.find_opt states target = Some `Visiting then
               let signature =
                 Option.get (Symtab.Class_scope.get_constructor_sig scope ~arity)
@@ -263,13 +276,8 @@ let resolve_class st (c : Ast.class_decl) =
         let cs =
           match ctor.ctor_delegate with
           | None -> cs
-          | Some (Super _) ->
-              Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER
-                ~loc:ctor.ctor_loc
-                "super(...) delegation in '%s' is not supported yet" owner
           | Some (This args) ->
               let target = List.length args in
-
               if
                 Option.is_none
                   (Symtab.Class_scope.get_constructor_sig cs ~arity:target)
@@ -278,7 +286,23 @@ let resolve_class st (c : Ast.class_decl) =
                   ~loc:ctor.ctor_loc
                   "class '%s' has no delegation target of arity %d" owner target;
               List.iter (resolve_expr st ~owner ~scope) args;
-              Symtab.Class_scope.set_delegation cs ~arity ~target
+              Symtab.Class_scope.set_delegation cs ~arity (Sibling target)
+          | Some (Super args) ->
+              (* The inheritance check guarantees a parent. *)
+              let parent = Option.get (Symtab.Class_scope.get_parent cs) in
+              let target = List.length args in
+              if
+                Option.is_none
+                  (Symtab.Class_scope.get_constructor_sig
+                     (class_scope st ~loc:ctor.ctor_loc parent)
+                     ~arity:target)
+              then
+                Diag.errorf ~code:Error_code.E_DELEGATION_ARITY_MISMATCH
+                  ~loc:ctor.ctor_loc
+                  "parent class '%s' of '%s' has no constructor of arity %d"
+                  parent owner target;
+              List.iter (resolve_expr st ~owner ~scope) args;
+              Symtab.Class_scope.set_delegation cs ~arity (Parent target)
         in
         List.iter (resolve_stmt st ~owner ~scope) ctor.ctor_stmts;
         cs)
@@ -295,7 +319,12 @@ let resolve_class st (c : Ast.class_decl) =
   Symtab.add_class st ~name:owner ~loc:c.class_loc cs
 
 let resolve_classes classes =
-  let st = List.fold_left collect_class Symtab.empty classes in
+  let table =
+    List.fold_left
+      (fun table (c : Ast.class_decl) -> SMap.add c.class_name c table)
+      SMap.empty classes
+  in
+  let st = List.fold_left (collect_class table) Symtab.empty classes in
   let st = List.fold_left collect_scopes st classes in
   List.fold_left resolve_class st classes
 

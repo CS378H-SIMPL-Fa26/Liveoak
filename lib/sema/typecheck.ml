@@ -366,21 +366,26 @@ let check_constructor symbols owner class_scope (c : Ast.constructor_decl) :
   let formals, locals = frame_vars scope in
   let delegate =
     Option.map
-      (function
-        | Ast.Super _ ->
-            internal ~loc:c.ctor_loc "super delegation reached typechecking"
-        | This args ->
-            let arity =
-              Symtab.Class_scope.get_delegation class_scope ~arity
-              |> require ~loc:c.ctor_loc "missing resolved delegation target"
-            in
-            let target = constructor_ref ctx ~loc:c.ctor_loc owner arity in
-            let actuals =
-              check_actuals ctx ~loc:c.ctor_loc
-                ~context:("delegation in '" ^ owner ^ "'")
-                target.params args
-            in
-            { Constructor.target; actuals; loc = c.ctor_loc })
+      (fun (Ast.This args | Super args) ->
+        let target =
+          match
+            Symtab.Class_scope.get_delegation class_scope ~arity
+            |> require ~loc:c.ctor_loc "missing resolved delegation target"
+          with
+          | Sibling arity -> constructor_ref ctx ~loc:c.ctor_loc owner arity
+          | Parent arity ->
+              let parent =
+                Symtab.Class_scope.get_parent class_scope
+                |> require ~loc:c.ctor_loc "super delegation without a parent"
+              in
+              constructor_ref ctx ~loc:c.ctor_loc parent arity
+        in
+        let actuals =
+          check_actuals ctx ~loc:c.ctor_loc
+            ~context:("delegation in '" ^ owner ^ "'")
+            target.params args
+        in
+        { Constructor.target; actuals; loc = c.ctor_loc })
       c.ctor_delegate
   in
   {

@@ -41,14 +41,19 @@ module Method_scope = struct
       (SMap.bindings t)
 end
 
+module Delegation = struct
+  type t = Sibling of int | Parent of int
+end
+
 module Class_scope = struct
   type constructor = {
     signature : Constructor_sig.t;
     scope : Method_scope.t;
-    delegation : int option;
+    delegation : Delegation.t option;
   }
 
   type t = {
+    parent : string option;
     fields : Field.t SMap.t;
     methods : (Method_sig.t * Method_scope.t) SMap.t;
     method_order : string list;
@@ -58,12 +63,16 @@ module Class_scope = struct
 
   let empty =
     {
+      parent = None;
       fields = SMap.empty;
       methods = SMap.empty;
       method_order = [];
       constructors = IMap.empty;
       constructor_order = [];
     }
+
+  let set_parent t parent = { t with parent = Some parent }
+  let get_parent t = t.parent
 
   let add_field t ~field_name field =
     { t with fields = SMap.add field_name field t.fields }
@@ -121,7 +130,7 @@ module Class_scope = struct
     let ctor = IMap.find arity t.constructors in
     { t with constructors = IMap.add arity { ctor with scope } t.constructors }
 
-  let set_delegation t ~arity ~target =
+  let set_delegation t ~arity target =
     let ctor = IMap.find arity t.constructors in
     {
       t with
@@ -216,17 +225,37 @@ let get_classes t =
       (name, loc, scope))
     (List.rev t.class_order)
 
+let ancestors t ~name =
+  let rec walk seen name =
+    match Option.bind (get_class t ~name) Class_scope.get_parent with
+    | Some parent when not (List.mem parent seen) ->
+        parent :: walk (parent :: seen) parent
+    | Some _ | None -> []
+  in
+  walk [ name ] name
+
+let find_in_chain t ~owner (f : string -> Class_scope.t -> 'a option) :
+    'a option =
+  List.find_map
+    (fun name -> Option.bind (get_class t ~name) (f name))
+    (owner :: ancestors t ~name:owner)
+
 let lookup_instance t ~owner ~scope ~name =
   match Method_scope.get_binding scope ~var_name:name with
   | Some b -> Some (Resolved_binding.Frame b)
   | None -> (
       match
-        Option.bind (get_class t ~name:owner) (fun sc ->
-            Class_scope.get_field sc ~field_name:name)
+        find_in_chain t ~owner (fun declaring sc ->
+            Option.map
+              (fun f -> Resolved_binding.Field (declaring, f))
+              (Class_scope.get_field sc ~field_name:name))
       with
-      | Some f -> Some (Resolved_binding.Field (owner, f))
+      | Some _ as field -> field
       | None ->
           Option.map (fun g -> Resolved_binding.Global g) (Global.find name))
+
+let lookup_method t ~owner ~name =
+  find_in_chain t ~owner (fun _ sc -> Class_scope.get_method_sig sc ~name)
 
 let sexp_of_scope scope =
   Sexp.list [ "scope" ]
@@ -270,8 +299,14 @@ let sexp_of_class (name, _, scope) =
       (fun (arity, (sg : Constructor_sig.t), sc) ->
         let delegate =
           Option.fold ~none:[]
-            ~some:(fun target ->
-              [ Sexp.list [ "delegate"; name; string_of_int target ] [] ])
+            ~some:(fun (target : Delegation.t) ->
+              let owner, arity =
+                match target with
+                | Sibling arity -> (name, arity)
+                | Parent arity ->
+                    (Option.get (Class_scope.get_parent scope), arity)
+              in
+              [ Sexp.list [ "delegate"; owner; string_of_int arity ] [] ])
             (Class_scope.get_delegation scope ~arity)
         in
         Sexp.list ~box:V
@@ -279,12 +314,18 @@ let sexp_of_class (name, _, scope) =
           ([ sexp_of_types sg.formals; sexp_of_scope sc ] @ delegate))
       (Class_scope.get_constructors scope)
   in
+  let parent =
+    Option.map
+      (fun p -> Sexp.list [ "extends"; p ] [])
+      (Class_scope.get_parent scope)
+  in
   Sexp.list ~box:V [ "class"; name ]
-    [
-      Sexp.list ~box:V [ "fields" ] fields;
-      Sexp.list ~box:V [ "constructors" ] ctors;
-      Sexp.list ~box:V [ "methods" ] methods;
-    ]
+    (Option.to_list parent
+    @ [
+        Sexp.list ~box:V [ "fields" ] fields;
+        Sexp.list ~box:V [ "constructors" ] ctors;
+        Sexp.list ~box:V [ "methods" ] methods;
+      ])
 
 let dump ppf t =
   Sexp.pp ppf

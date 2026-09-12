@@ -69,7 +69,9 @@ class Empty () {}
    with
   | Field (_, f) -> assert (f.index = 0)
   | _ -> assert false);
-  assert (Symtab.Class_scope.get_delegation a ~arity:1 = Some 0);
+  assert (
+    Symtab.Class_scope.get_delegation a ~arity:1
+    = Some (Symtab.Delegation.Sibling 0));
   assert (Symtab.Class_scope.get_delegation a ~arity:0 = None);
   assert (Symtab.Class_scope.get_constructor_sig a ~arity:3 = None);
   assert (
@@ -129,4 +131,46 @@ class Empty () {}
       ~scope:method_scope
   in
   assert (List.length (Symtab.Class_scope.get_methods replaced) = 1);
+  (* Inheritance: own fields index after the inherited ones, name lookup
+     walks the chain and names the declaring class, and a super(...)
+     delegation targets the parent's constructor, implicit ones included. *)
+  let hierarchy =
+    resolve
+      {|
+class Base (int p; bool q;) {}
+class Mid extends Base (String r;) [ Mid(String s) { super(0, true); r = s; } ] {
+  int f() { return 0; }
+}
+class Leaf extends Mid (int t;) [ Leaf() { super("x"); t = p; } ] {}
+|}
+  in
+  let leaf = get (Symtab.get_class hierarchy ~name:"Leaf") in
+  assert (Symtab.Class_scope.get_parent leaf = Some "Mid");
+  assert (Symtab.ancestors hierarchy ~name:"Leaf" = [ "Mid"; "Base" ]);
+  assert (Symtab.ancestors hierarchy ~name:"Base" = []);
+  assert (
+    List.map
+      (fun (name, (f : Symtab.Field.t)) -> (name, f.index))
+      (Symtab.Class_scope.get_fields leaf)
+    = [ ("t", 3) ]);
+  let leaf_ctor =
+    get (Symtab.Class_scope.get_constructor_scope leaf ~arity:0)
+  in
+  (match
+     get
+       (Symtab.lookup_instance hierarchy ~owner:"Leaf" ~scope:leaf_ctor
+          ~name:"p")
+   with
+  | Field (owner, f) -> assert (owner = "Base" && f.index = 0)
+  | _ -> assert false);
+  assert (
+    Symtab.Class_scope.get_delegation leaf ~arity:0
+    = Some (Symtab.Delegation.Parent 1));
+  let mid = get (Symtab.get_class hierarchy ~name:"Mid") in
+  assert (
+    Symtab.Class_scope.get_delegation mid ~arity:1
+    = Some (Symtab.Delegation.Parent 2));
+  assert (
+    (get (Symtab.lookup_method hierarchy ~owner:"Leaf" ~name:"f")).owner = "Mid");
+  assert (Symtab.lookup_method hierarchy ~owner:"Base" ~name:"f" = None);
   print_endline "test_resolve: all assertions passed"
