@@ -30,10 +30,7 @@ let is_pointer : Ast.ty -> bool = function
   | TInt | TBool | TVoid -> false
 
 let method_symbol ~owner name = Printf.sprintf "lo.user.%s.%s" owner name
-
-let constructor_symbol ~owner arity =
-  Printf.sprintf "lo.ctor.%s.%d" owner arity
-
+let constructor_symbol ~owner arity = Printf.sprintf "lo.ctor.%s.%d" owner arity
 let class_symbol name = "lo.class." ^ name
 let vtable_symbol name = "lo.vtable." ^ name
 let pointers_symbol name = "lo.ptrs." ^ name
@@ -54,8 +51,7 @@ let store offset = instruction ("i32.store " ^ Int.to_string offset)
 let i32s count = String.concat ", " (List.init count (fun _ -> "i32"))
 
 let functype symbol ~params ~results =
-  Printf.sprintf ".functype %s (%s) -> (%s)" symbol (i32s params)
-    (i32s results)
+  Printf.sprintf ".functype %s (%s) -> (%s)" symbol (i32s params) (i32s results)
 
 (* [results] is 1 for a value-returning method, else 0. *)
 let signature_of (target : Method_ref.t) =
@@ -258,8 +254,7 @@ and stage ?(always = false) env operands =
     ("", String.concat "" (List.map (fun o -> o.emit ()) operands))
   else
     let held = List.map (fun o -> (hold env o.ty, o)) operands in
-    ( String.concat ""
-        (List.map (fun (h, o) -> park env h (o.emit ())) held),
+    ( String.concat "" (List.map (fun (h, o) -> park env h (o.emit ())) held),
       String.concat "" (List.map (fun (h, _) -> unpark env h) held) )
 
 (* Evaluate the actuals, allocate, default the String fields, run the
@@ -276,8 +271,7 @@ and construct env (target : Constructor_ref.t) actuals =
       stores
       ^ park env obj (const (class_symbol target.owner) ^ call "lo_alloc")
       ^ String.concat ""
-          (List.map empty_string
-             (Layout.string_fields env.layout target.owner))
+          (List.map empty_string (Layout.string_fields env.layout target.owner))
       ^ unpark env obj ^ loads
       ^ call (constructor_symbol ~owner:target.owner (List.length actuals))
       ^ unpark env obj)
@@ -287,7 +281,11 @@ and dispatch env { receiver; target; actuals } =
   with_temps env (fun () ->
       let held = hold env receiver.ty in
       let self =
-        { emit = (fun () -> unpark env held); ty = receiver.ty; collects = false }
+        {
+          emit = (fun () -> unpark env held);
+          ty = receiver.ty;
+          collects = false;
+        }
       in
       let receiver = park env held (expr env receiver) in
       let stores, loads = stage env (self :: List.map (operand env) actuals) in
@@ -297,7 +295,8 @@ and dispatch env { receiver; target; actuals } =
       ^ String_pool.push env.strings target.name
       ^ call "lo_abort_null_receiver"
       ^ instruction "unreachable" ^ instruction "end_if" ^ loads
-      ^ unpark env held ^ load 0 ^ load descriptor_vtable_offset
+      ^ unpark env held ^ load 0
+      ^ load descriptor_vtable_offset
       ^ load (4 * Layout.slot env.layout target)
       ^ instruction
           (Printf.sprintf "call_indirect (%s) -> (%s)" (i32s params)
@@ -317,8 +316,10 @@ let rec stmt env control (s : Stmt.t) =
         local_get env.fp ^ expr env e ^ store (root_offset (root_of env v))
       else expr env e ^ local_set (v.slot + 1)
   | Assign (Field f, e) ->
-      (* The value is computed before `this` is loaded: it may collect. Pointer
-         stores go through the write barrier the ABI mandates. *)
+      (* The value is computed before `this` is loaded, since it may collect;
+         nothing collects between the two, so a wasm local holds it whatever
+         its type. Pointer stores go through the write barrier the ABI
+         mandates. *)
       with_temps env (fun () ->
           let value = hold env TInt in
           park env value (expr env e)
@@ -336,7 +337,9 @@ let rec stmt env control (s : Stmt.t) =
   | While (c, body) ->
       (* The block is the loop's exit; inside, depth 0 repeats the loop and
          depth 1 leaves it. *)
-      let inner = { depth = control.depth + 2; loop_exit = Some control.depth } in
+      let inner =
+        { depth = control.depth + 2; loop_exit = Some control.depth }
+      in
       instruction "block" ^ instruction "loop" ^ expr env c
       ^ instruction "i32.eqz" ^ instruction "br_if 1" ^ block env inner body
       ^ instruction "br 0" ^ instruction "end_loop" ^ instruction "end_block"
@@ -351,8 +354,7 @@ and block env control body =
   String.concat "" (List.map (stmt env control) (Nonempty.to_list body))
 
 (* A function's roots: `this`, then every pointer formal and local. *)
-let function_env layout strings ~(formals : Var.t list) ~(locals : Var.t list)
-    =
+let function_env layout strings ~(formals : Var.t list) ~(locals : Var.t list) =
   let pointers = List.filter (fun (v : Var.t) -> is_pointer v.ty) in
   let roots =
     List.mapi
@@ -390,8 +392,8 @@ let define env ~symbol ~params ~results ~locals body =
     local_get env.fp ^ value ^ store (root_offset root)
   in
   let prologue =
-    instruction "global.get __stack_pointer" ^ const size
-    ^ instruction "i32.sub"
+    instruction "global.get __stack_pointer"
+    ^ const size ^ instruction "i32.sub"
     ^ instruction ("local.tee " ^ Int.to_string env.fp)
     ^ instruction "global.set __stack_pointer"
     ^ local_get env.fp
@@ -442,14 +444,13 @@ let intrinsic_method layout strings ~owner (m : Method.t)
     local_get 0 ^ load stream_offset ^ instruction "if" ^ text
     ^ instruction "else"
   in
+  let leave = branch { depth = 1; loop_exit = None } 0 in
   define_method layout strings ~owner m (fun env ->
       match intrinsic with
-      | Read_int -> call "lo_read_int" ^ branch { depth = 1; loop_exit = None } 0
-      | Read_bool ->
-          call "lo_read_bool" ^ branch { depth = 1; loop_exit = None } 0
-      | Read_string ->
-          call "lo_read_string" ^ branch { depth = 1; loop_exit = None } 0
-      | Eof -> call "lo_eof" ^ branch { depth = 1; loop_exit = None } 0
+      | Read_int -> call "lo_read_int" ^ leave
+      | Read_bool -> call "lo_read_bool" ^ leave
+      | Read_string -> call "lo_read_string" ^ leave
+      | Eof -> call "lo_eof" ^ leave
       | Print_int ->
           to_stderr (local_get 1 ^ call "lo.stderr.int")
           ^ local_get 1 ^ call "lo_print_int" ^ instruction "end_if"
@@ -469,7 +470,8 @@ let intrinsic_method layout strings ~owner (m : Method.t)
             ^ call "host_write_stderr")
           ^ local_get 1 ^ call "lo_print_string" ^ instruction "end_if"
       | Println ->
-          to_stderr (String_pool.push env.strings "\n" ^ call "host_write_stderr")
+          to_stderr
+            (String_pool.push env.strings "\n" ^ call "host_write_stderr")
           ^ call "lo_println" ^ instruction "end_if")
 
 let define_constructor layout strings ~owner (c : Constructor.t) =
@@ -494,9 +496,7 @@ let define_constructor layout strings ~owner (c : Constructor.t) =
   define env
     ~symbol:(constructor_symbol ~owner (List.length c.formals))
     ~params:(1 + List.length c.formals)
-    ~results:0
-    ~locals:(List.length c.locals)
-    body
+    ~results:0 ~locals:(List.length c.locals) body
 
 let class_functions layout strings (c : Class.t) =
   String.concat ""
@@ -506,7 +506,10 @@ let class_functions layout strings (c : Class.t) =
          | Source body -> source_method layout strings ~owner:c.name m body
          | Intrinsic i -> intrinsic_method layout strings ~owner:c.name m i)
        c.methods)
-  ^ String.concat "" (List.map (define_constructor layout strings ~owner:c.name) c.constructors)
+  ^ String.concat ""
+      (List.map
+         (define_constructor layout strings ~owner:c.name)
+         c.constructors)
 
 let data_block ~section symbol ~size lines =
   String.concat "\n"
@@ -572,7 +575,8 @@ let preamble_data =
 let literal_data (bytes, { String_pool.label; byte_length }) =
   (* Numeric bytes preserve UTF-8 and NUL without assembly escaping. *)
   data_block ~section:"rodata" label ~size:byte_length
-    (List.init byte_length (fun i -> ".int8 " ^ Int.to_string (Char.code bytes.[i])))
+    (List.init byte_length (fun i ->
+         ".int8 " ^ Int.to_string (Char.code bytes.[i])))
 
 let runtime_signatures =
   [
@@ -717,7 +721,9 @@ lo.stderr.int:
 let entry layout =
   let size = Int.to_string (frame_size 1) in
   let empty_string (f : Field.t) =
-    local_get 0 ^ load (root_offset 0) ^ const "LO_EMPTY_STRING"
+    local_get 0
+    ^ load (root_offset 0)
+    ^ const "LO_EMPTY_STRING"
     ^ store (field_offset f.index)
   in
   String.concat "\n"
@@ -740,10 +746,13 @@ let entry layout =
   ^ const (class_symbol "Main")
   ^ call "lo_alloc"
   ^ store (root_offset 0)
-  ^ String.concat "" (List.map empty_string (Layout.string_fields layout "Main"))
-  ^ local_get 0 ^ load (root_offset 0)
+  ^ String.concat ""
+      (List.map empty_string (Layout.string_fields layout "Main"))
+  ^ local_get 0
+  ^ load (root_offset 0)
   ^ call (constructor_symbol ~owner:"Main" 0)
-  ^ local_get 0 ^ load (root_offset 0)
+  ^ local_get 0
+  ^ load (root_offset 0)
   ^ call (method_symbol ~owner:"Main" "main")
   ^ call "lo_pop_frame" ^ local_get 0 ^ const size ^ instruction "i32.add"
   ^ instruction "global.set __stack_pointer"
@@ -761,12 +770,15 @@ let to_string (classes : t) =
         List.map
           (fun (m : Method.t) ->
             let params, results = signature_of m.target in
-            functype (method_symbol ~owner:c.name m.target.name) ~params ~results)
+            functype
+              (method_symbol ~owner:c.name m.target.name)
+              ~params ~results)
           c.methods
         @ List.map
             (fun (k : Constructor.t) ->
               let arity = List.length k.formals in
-              functype (constructor_symbol ~owner:c.name arity)
+              functype
+                (constructor_symbol ~owner:c.name arity)
                 ~params:(1 + arity) ~results:0)
             c.constructors)
       classes
