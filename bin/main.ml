@@ -217,6 +217,7 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
 let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
   Lexer.of_string src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
+  |> Pass.apply ctx Inherit.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
@@ -309,7 +310,9 @@ let roundtrip_command : Command.t =
 
 let check_command : Command.t =
   Command.basic
-    ~summary:"run the compiler pipeline (parse, wellformed, resolve, typecheck)"
+    ~summary:
+      "run the compiler pipeline (parse, wellformed, inherit, resolve, \
+       typecheck, entrypoint)"
     (let%map_open.Command file = file_param and ctx = pipeline_params in
      fun () -> cmd_check file ~ctx)
 

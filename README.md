@@ -27,6 +27,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   (for `Ast`), never on the lexer or parser. One module per phase of the
   error-code taxonomy.
   - `wellformed`: the well-formedness phase (`Ast -> Ast`).
+  - `inherit`: the inheritance-check phase (`Ast -> Ast`): parents exist and
+    form a forest, no field shadowing, invariant overrides, constructor
+    sections in inheriting classes, and every `super` form has a target.
   - `resolve` / `symtab`: name resolution (`Ast -> Ast * Symtab.t`).
   - `typecheck` / `typed_ast`: type checking (`Ast * Symtab.t -> Typed_ast`).
     The typed tree carries a type on every expression, a frame slot on every
@@ -73,7 +76,9 @@ lex        dump tokens, one LINE<TAB>TOKEN per line
 parse      print the AST as s-expressions
 print      pretty-print back to LO source
 roundtrip  parse -> print -> parse; silent iff ASTs match
-check      run the pipeline (parse, wellformed, resolve, typecheck, entrypoint)
+check      run the pipeline (parse, wellformed, inherit, resolve, typecheck,
+           entrypoint)
+
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
 interpret  run the pipeline and execute the checked LO-3 program
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]

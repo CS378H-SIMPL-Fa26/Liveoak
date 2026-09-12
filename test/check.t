@@ -34,6 +34,15 @@ The check pipeline: parse then well-formedness checks.
         (method int main (formals)
           (block
             (return (int 0)))))))
+  === after inherit ===
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (return (int 0)))))))
   === after resolve ===
   (symtab
     (classes

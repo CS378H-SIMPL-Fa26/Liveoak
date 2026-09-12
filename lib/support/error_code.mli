@@ -41,7 +41,16 @@ type t =
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
+  | E_INHERITANCE_CYCLE
+  | E_FIELD_SHADOWING (* a field name reused anywhere below its declaration *)
+  | E_OVERRIDE_SIGNATURE_MISMATCH (* overrides are invariant *)
+  | E_MISSING_CONSTRUCTOR_IN_INHERITING_CLASS
+  | E_SUPER_IN_ROOT_CLASS (* super(...) delegation without a parent *)
+  | E_SUPER_METHOD_IN_ROOT_CLASS (* super.m(...) without a parent *)
+  | E_SUPER_METHOD_UNRESOLVED (* no ancestor declares the method *)
+  | E_INHERITANCE_CHECK_OTHER (* inheritance-check sentinel *)
   | E_NO_MAIN_CLASS
+  | E_MAIN_CLASS_EXTENDS
   | E_MAIN_NO_ZERO_ARG_CONSTRUCTOR
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE

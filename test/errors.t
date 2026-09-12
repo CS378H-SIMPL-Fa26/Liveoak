@@ -243,3 +243,9 @@ two constructors of the same arity that differ only in parameter type.
   $ liveoakc check examples/lo3-errors/contributed-tests-17.lo
   examples/lo3-errors/contributed-tests-17.lo:11: error[E_DUPLICATE_CONSTRUCTOR_ARITY]: constructor 'Token' of arity 1 is already declared (line 8)
   [1]
+
+The LO-4 corpus: inheritance checks.
+
+  $ liveoakc check examples/lo4-errors/test_1_field_shadowing.lo
+  examples/lo4-errors/test_1_field_shadowing.lo:9: error[E_FIELD_SHADOWING]: field 'x' of class 'Child' shadows the field declared by class 'Parent'
+  [1]
