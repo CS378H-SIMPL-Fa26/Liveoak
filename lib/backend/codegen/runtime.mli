@@ -6,4 +6,6 @@
 open Wasm
 
 val declarations : Decl.t list
+(** The runtime's entry points, the host import, and the stack pointer:
+    everything the object uses without defining. *)
 val helpers : Func.t list

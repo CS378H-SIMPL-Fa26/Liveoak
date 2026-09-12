@@ -1,21 +1,6 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
 
-let declarations (c : T.Class.t) =
-  List.map
-    (fun (m : T.Method.t) ->
-      Decl.Functype
-        ( Abi.method_symbol ~owner:c.name m.target.name,
-          Abi.signature_of m.target ))
-    c.methods
-  @ List.map
-      (fun (k : T.Constructor.t) ->
-        let arity = List.length k.formals in
-        Decl.Functype
-          ( Abi.constructor_symbol ~owner:c.name arity,
-            { params = 1 + arity; results = 0 } ))
-      c.constructors
-
 let functions classes literals (c : T.Class.t) =
   List.map (Method.emit classes literals ~owner:c.name) c.methods
   @ List.map (Constructor.emit classes literals ~owner:c.name) c.constructors

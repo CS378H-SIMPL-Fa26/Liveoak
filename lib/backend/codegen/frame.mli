@@ -12,7 +12,14 @@ open Wasm
 type t
 
 val create :
-  Classes.t -> Literals.t -> formals:T.Var.t list -> locals:T.Var.t list -> t
+  ?receiver:bool ->
+  Classes.t ->
+  Literals.t ->
+  formals:T.Var.t list ->
+  locals:T.Var.t list ->
+  t
+(** [receiver] (default true): the function takes [this] as its first parameter,
+    root 0. *)
 
 val classes : t -> Classes.t
 val literals : t -> Literals.t
@@ -45,8 +52,14 @@ val unpark : t -> held -> Instr.t list
 val with_temps : t -> (unit -> 'a) -> 'a
 (** Temporaries claimed while the function runs are released afterwards. *)
 
-val define : t -> symbol:string -> Signature.t -> Instr.t list -> Func.t
-(** The finished function: the frame is registered on entry and released after
-    the body's block, which every return branches to with its value. Pointer
-    formals are copied into their roots and never read from their parameters
-    again. *)
+val define :
+  ?prelude:Instr.t list ->
+  t ->
+  symbol:string ->
+  Signature.t ->
+  Instr.t list ->
+  Func.t
+(** The finished function: [prelude] runs first, before the frame exists; then
+    the frame is registered on entry and released after the body's block, which
+    every return branches to with its value. Pointer formals are copied into
+    their roots and never read from their parameters again. *)

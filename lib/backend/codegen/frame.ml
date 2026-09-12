@@ -4,10 +4,10 @@ module T = Liveoak_sema.Typed_ast
 type t = {
   classes : Classes.t;
   literals : Literals.t;
-  roots : (int * int) list;  (** frame slot of a pointer variable -> root *)
-  formals : int;
+  this : int;  (** 1 if the function takes a receiver, else 0 *)
   locals : int;
-  fixed_roots : int;  (** `this` and the pointer variables *)
+  roots : (int * int) list;  (** frame slot of a pointer variable -> root *)
+  initial : Instr.t list;  (** what each fixed root starts as, in order *)
   fp : int;
   mutable temp_roots : int;
   mutable max_temp_roots : int;
@@ -15,22 +15,26 @@ type t = {
   mutable max_temp_scalars : int;
 }
 
-(* Roots: `this`, then every pointer formal and local. *)
-let create classes literals ~(formals : T.Var.t list) ~(locals : T.Var.t list) =
+(* Roots: the receiver, then every pointer formal and local. A formal's root
+   starts as its parameter, a local's as null. *)
+let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
+    ~(locals : T.Var.t list) =
+  let this = if receiver then 1 else 0 in
   let pointers = List.filter (fun (v : T.Var.t) -> Abi.is_pointer v.ty) in
-  let roots =
-    List.mapi
-      (fun i (v : T.Var.t) -> (v.slot, i + 1))
-      (pointers formals @ pointers locals)
+  let vars = pointers formals @ pointers locals in
+  let initial (v : T.Var.t) =
+    if v.slot < List.length formals then Instr.Local_get (this + v.slot)
+    else Instr.int 0
   in
   {
     classes;
     literals;
-    roots;
-    formals = List.length formals;
+    this;
     locals = List.length locals;
-    fixed_roots = 1 + List.length roots;
-    fp = 1 + List.length formals + List.length locals;
+    roots = List.mapi (fun i (v : T.Var.t) -> (v.slot, this + i)) vars;
+    initial =
+      (if receiver then [ Instr.Local_get 0 ] else []) @ List.map initial vars;
+    fp = this + List.length formals + List.length locals;
     temp_roots = 0;
     max_temp_roots = 0;
     temp_scalars = 0;
@@ -50,22 +54,22 @@ let root_of frame (v : T.Var.t) =
   | Some root -> root
   | None -> invalid_arg ("Frame.root_of: " ^ v.name)
 
-(* A variable's parameter or local is one past its slot: `this` is first. *)
+(* A scalar's wasm local is its slot, after the receiver. *)
 let read frame (v : T.Var.t) =
   if Abi.is_pointer v.ty then load_root frame (root_of frame v)
-  else [ Instr.Local_get (v.slot + 1) ]
+  else [ Instr.Local_get (frame.this + v.slot) ]
 
 let write frame (v : T.Var.t) value =
   if Abi.is_pointer v.ty then
     (Instr.Local_get frame.fp :: value)
     @ [ Instr.Store (Abi.root_offset (root_of frame v)) ]
-  else value @ [ Instr.Local_set (v.slot + 1) ]
+  else value @ [ Instr.Local_set (frame.this + v.slot) ]
 
 type held = Root of int | Scalar of int
 
 let hold frame ~pointer =
   if pointer then (
-    let root = frame.fixed_roots + frame.temp_roots in
+    let root = List.length frame.initial + frame.temp_roots in
     frame.temp_roots <- frame.temp_roots + 1;
     frame.max_temp_roots <- max frame.max_temp_roots frame.temp_roots;
     Root root)
@@ -93,16 +97,17 @@ let with_temps frame emit =
   frame.temp_scalars <- scalars;
   result
 
-let define frame ~symbol (signature : Signature.t) body : Func.t =
-  let roots = frame.fixed_roots + frame.max_temp_roots in
+(* Fixed roots start as recorded; temporaries start null. The frame is
+   registered on entry and released after the body's block, which every
+   return branches to with its value. *)
+let define ?(prelude = []) frame ~symbol (signature : Signature.t) body : Func.t
+    =
+  let initial =
+    frame.initial @ List.init frame.max_temp_roots (fun _ -> Instr.int 0)
+  in
+  let roots = List.length initial in
   let size = Abi.frame_size roots in
-  let init root =
-    let value =
-      match List.find_opt (fun (_, r) -> r = root) frame.roots with
-      | Some (slot, _) when slot < frame.formals -> Instr.Local_get (slot + 1)
-      | Some _ -> Instr.int 0
-      | None -> if root = 0 then Instr.Local_get 0 else Instr.int 0
-    in
+  let init root value =
     [ Instr.Local_get frame.fp; value; Store (Abi.root_offset root) ]
   in
   let prologue =
@@ -114,7 +119,7 @@ let define frame ~symbol (signature : Signature.t) body : Func.t =
       Global_set Abi.stack_pointer;
     ]
     @ [ Instr.Local_get frame.fp; Instr.int roots; Store 4 ]
-    @ List.concat_map init (List.init roots Fun.id)
+    @ List.concat (List.mapi init initial)
     @ [ Instr.Local_get frame.fp; Call "lo_push_frame" ]
   in
   let epilogue =
@@ -134,5 +139,8 @@ let define frame ~symbol (signature : Signature.t) body : Func.t =
     symbol;
     signature;
     locals = frame.locals + 1 + frame.max_temp_scalars;
-    body = prologue @ [ Instr.Block (result, body @ fallthrough) ] @ epilogue;
+    body =
+      prelude @ prologue
+      @ [ Instr.Block (result, body @ fallthrough) ]
+      @ epilogue;
   }

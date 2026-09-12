@@ -127,6 +127,20 @@ actuals are in, and dispatches through the descriptor's vtable.
     br 0
     unreachable
     end_block
+    block i32
+    local.get 0
+    i32.const lo.class.Main
+    call lo_alloc
+    i32.store 8
+    local.get 0
+    i32.load 8
+    call lo.ctor.Main.0
+    local.get 0
+    i32.load 8
+    call lo.user.Main.main
+    br 0
+    unreachable
+    end_block
 
 The entry point initializes the runtime, constructs `Main` under a frame of
 its own, and returns what `main` returns.
@@ -149,6 +163,7 @@ its own, and returns what `main` returns.
     i32.store 8
     local.get 0
     call lo_push_frame
+    block i32
     local.get 0
     i32.const lo.class.Main
     call lo_alloc
@@ -159,12 +174,14 @@ its own, and returns what `main` returns.
     local.get 0
     i32.load 8
     call lo.user.Main.main
+    br 0
+    unreachable
+    end_block
     call lo_pop_frame
     local.get 0
     i32.const 16
     i32.add
     global.set __stack_pointer
-    call lo_runtime_shutdown
     end_function
 
 A compile error stops before any assembly is written.

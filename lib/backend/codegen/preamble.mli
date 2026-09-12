@@ -5,6 +5,5 @@
 
 open Wasm
 
-val declarations : Decl.t list
 val helpers : Func.t list
 val data : Data.t list

@@ -69,9 +69,6 @@ let stderr_int : Func.t =
 
 let helpers = [ stderr_int ]
 
-let declarations =
-  List.map (fun (f : Func.t) -> Decl.Functype (f.symbol, f.signature)) helpers
-
 let singleton symbol cls fields =
   {
     Data.symbol;

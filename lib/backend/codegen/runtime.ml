@@ -81,4 +81,3 @@ let declarations =
         };
       Global Abi.stack_pointer;
     ]
-  @ List.map (fun (f : Func.t) -> Decl.Functype (f.symbol, f.signature)) helpers
