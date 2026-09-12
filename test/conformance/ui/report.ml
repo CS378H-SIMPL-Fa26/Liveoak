@@ -38,9 +38,9 @@ let layout ~width ~modes ~longest_name =
   | Some cols ->
       let cells = modes * Constants.cell_width in
       let name_width =
-        Int.max 10 (Int.min longest_name (cols - 12 - cells - 24))
+        Int.max 10 (Int.min longest_name (cols - 14 - cells - 24))
       in
-      { name_width; reason_width = Int.max 0 (cols - 12 - name_width - cells) }
+      { name_width; reason_width = Int.max 0 (cols - 14 - name_width - cells) }
 
 (* one column per code point: enough for names, reasons and program text *)
 let columns s = String.count s ~f:(fun c -> Char.to_int c land 0xC0 <> 0x80)
@@ -97,9 +97,9 @@ let render ~(colour : bool) ~width (cfg : Config.t) (scheduler : Scheduler.t) :
       (List.map cfg.modes ~f:(fun m -> sprintf "%-8s" (Mode.name m)))
   in
   line "%s"
-    (bold (sprintf " %-10s%s %s" "" (pad "test" name_width) mode_headers));
+    (bold (sprintf " %-10s%s   %s" "" (pad "test" name_width) mode_headers));
   List.iter lines ~f:(fun (test, handles) ->
-      line " %s%s %s %s"
+      line " %s%s   %s %s"
         (dim (sprintf "%-10s" (Lo_testcase.label test)))
         (pad (fit test.name name_width) name_width)
         (String.concat ~sep:" " (List.map handles ~f:cell))

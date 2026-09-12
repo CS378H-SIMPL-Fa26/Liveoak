@@ -160,7 +160,7 @@ let draw_table ctx size (cfg : Config.t) view handles now =
     Report.layout ~width:(Some size.cols) ~modes:(List.length cfg.modes)
       ~longest_name
   in
-  let column j = 11 + layout.name_width + (j * Constants.cell_width) in
+  let column j = 13 + layout.name_width + (j * Constants.cell_width) in
   put ~style:heading 2 11 "test";
   List.iteri cfg.modes ~f:(fun j m ->
       put ~style:heading 2 (column j) (Mode.name m));
