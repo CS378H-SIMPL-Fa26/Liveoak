@@ -97,13 +97,19 @@ let pp_class (ppf : Format.formatter) (c : Ast.class_decl) : unit =
     List.iter (fun item -> Format.fprintf ppf "@,%a" pp_item item) items;
     Format.fprintf ppf "@]@,"
   in
+  let header =
+    match c.parent with
+    | None -> Printf.sprintf "class %s" c.class_name
+    | Some parent -> Printf.sprintf "class %s extends %s" c.class_name parent
+  in
   let after_fields =
     match c.fields with
-    | [] -> Printf.sprintf "class %s ()" c.class_name
+    | [] -> header ^ " ()"
     | fields ->
-        section (Printf.sprintf "class %s (" c.class_name) pp_var_decl fields;
+        section (header ^ " (") pp_var_decl fields;
         ")"
   in
+
   let after_constructors =
     match c.constructors with
     | None -> after_fields

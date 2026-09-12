@@ -27,6 +27,13 @@ let collect_class st (c : Ast.class_decl) =
   if c.class_name = "Input" || c.class_name = "Output" then
     Diag.errorf ~code:Error_code.E_RESERVED_CLASS_NAME ~loc:c.class_loc
       "class name '%s' is reserved by the preamble" c.class_name;
+  Option.iter
+    (fun parent ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:c.class_loc
+        "class '%s' extends '%s': inheritance is not supported yet" c.class_name
+        parent)
+    c.parent;
+
   let scope, _ =
     List.fold_left
       (fun (scope, index) (d : Ast.var_decl) ->

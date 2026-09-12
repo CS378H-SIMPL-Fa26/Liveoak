@@ -437,6 +437,13 @@ let expect_section (lx : Lexer.t) ~(class_name : string) (open_ : Token.t)
 let class_decl (lx : Lexer.t) : Ast.class_decl =
   let _, class_loc = Lexer.next lx in
   let class_name, _ = ident lx in
+  let parent =
+    match Lexer.peek lx with
+    | Token.KW_EXTENDS, _ ->
+        skip lx;
+        Some (fst (ident lx))
+    | _ -> None
+  in
   expect_section lx ~class_name Token.LPAREN ~section:"field";
   let fields = var_decls lx in
   expect lx Token.RPAREN;
@@ -470,7 +477,7 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
   in
   let methods = methods [] in
   expect lx Token.RBRACE;
-  { Ast.class_name; fields; constructors; methods; class_loc }
+  { Ast.class_name; parent; fields; constructors; methods; class_loc }
 
 let parse_classes (lx : Lexer.t) : Ast.t =
   let rec loop acc =

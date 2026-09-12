@@ -107,13 +107,15 @@ let sexp_of_class (c : Ast.class_decl) : Sexp.t =
   let constructors =
     Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
   in
+  let parent = Option.map (fun p -> Sexp.list [ "extends"; p ] []) c.parent in
   Sexp.list ~box:V [ "class"; c.class_name ]
-    [
-      Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
-      Sexp.list ~box:V [ "constructors" ]
-        (List.map sexp_of_constructor constructors);
-      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
-    ]
+    (Option.to_list parent
+    @ [
+        Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
+        Sexp.list ~box:V [ "constructors" ]
+          (List.map sexp_of_constructor constructors);
+        Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
+      ])
 
 let dump (ppf : Format.formatter) (program : Ast.t) : unit =
   let items =

@@ -68,6 +68,7 @@ type constructor_decl = {
 
 type class_decl = {
   class_name : string;
+  parent : string option;  (** the [extends] clause *)
   fields : var_decl list;
   constructors : constructor_decl Nonempty.t option;
       (** [None] means the implicit field-derived constructor. *)
