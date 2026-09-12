@@ -35,9 +35,16 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
-- `lib/backend/`: library `liveoak_backend`; `wasm` emits LLVM-style
-  WebAssembly assembly for the checked `Typed_ast`, per the runtime ABI (see
-  below). One pass over the tree after a pre-scan of the class declarations.
+- `lib/backend/`: library `liveoak_backend`; emits LLVM-style WebAssembly
+  assembly for the checked `Typed_ast`, per the runtime ABI (see below), in
+  one pass over the tree after a pre-scan of the class declarations. Its
+  modules mirror the tree: `class` (a class's functions and descriptor),
+  `method` and `constructor` (one function each), `stmt` and `expr` (their
+  bodies), all against an `env` describing the frame under emission. Beside
+  them: `asm` (the text), `abi` (layout and symbols), `classes` (the
+  pre-scanned class table), `string_pool`, `func` (prologue and epilogue),
+  and the program's fixed parts, `runtime`, `preamble` and `entry`. `wasm`
+  is the façade the CLI calls.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.

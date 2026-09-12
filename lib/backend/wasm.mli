@@ -5,7 +5,13 @@
     emitted code follows the runtime ABI on wasm32: 12-byte object headers,
     32-byte class descriptors with vtables, shadow-stack frames carved from the
     linker's [__stack_pointer] stack, and the [lo_*] entry points for
-    allocation, strings, I/O and aborts. *)
+    allocation, strings, I/O and aborts.
+
+    The modules of this library mirror the typed tree: [Class] emits a class's
+    functions and descriptor, [Method] and [Constructor] its functions, [Stmt]
+    and [Expr] their bodies, each against an [Env] describing the frame; [Asm]
+    is the text, [Abi] the layout, [Classes] the pre-scanned class table, and
+    [Runtime], [Preamble] and [Entry] the program's fixed parts. *)
 
 type t
 
