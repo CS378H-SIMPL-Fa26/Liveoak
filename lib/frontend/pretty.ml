@@ -21,6 +21,10 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
         pp_expr r
   | Cond (c, a, b) ->
       Format.fprintf ppf "(%a ? %a : %a)" pp_expr c pp_expr a pp_expr b
+  | Cast (ty, e) ->
+      Format.fprintf ppf "((%s) %a)" (Ast_printer.string_of_ty ty) pp_expr e
+  | InstanceOf (e, name) ->
+      Format.fprintf ppf "(%a instanceof %s)" pp_expr e name
 
 and pp_args ppf args =
   Format.pp_print_list

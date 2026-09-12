@@ -103,6 +103,8 @@ let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
         Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
+    | Cast (ty, e) -> Cast (ty, erase_locs_expr e)
+    | InstanceOf (e, name) -> InstanceOf (erase_locs_expr e, name)
   in
   { desc; eloc = Loc.dummy }
 

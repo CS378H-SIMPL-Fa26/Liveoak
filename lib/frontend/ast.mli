@@ -24,6 +24,8 @@ and expr_kind =
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
+  | Cast of ty * expr  (** [((T) e)] *)
+  | InstanceOf of expr * string  (** [(e instanceof C)] *)
 
 type var_decl = {
   vty : ty;

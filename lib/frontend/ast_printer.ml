@@ -45,6 +45,9 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
         [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
       Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
+  | Cast (ty, e) -> Sexp.list [ "cast"; string_of_ty ty ] [ sexp_of_expr e ]
+  | InstanceOf (e, name) ->
+      Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
 
 let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
   Sexp.list ~box:H

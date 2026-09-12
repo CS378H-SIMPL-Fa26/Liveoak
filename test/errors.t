@@ -129,7 +129,7 @@ Malformed expressions.
   examples/lo2-errors/test_16.lo:8: error[E_PARSE_PHASE_OTHER]: expected an expression but found '-'
   [1]
   $ liveoakc parse examples/lo2-errors/test_15.lo
-  examples/lo2-errors/test_15.lo:8: error[E_PARSE_PHASE_OTHER]: expected '?', a binary operator, or ')' but found '~'
+  examples/lo2-errors/test_15.lo:8: error[E_PARSE_PHASE_OTHER]: expected '?', 'instanceof', a binary operator, or ')' but found '~'
   [1]
   $ liveoakc parse examples/lo2-errors/test_14.lo
   examples/lo2-errors/test_14.lo:14: error[E_PARSE_PHASE_OTHER]: expected an expression but found ')'

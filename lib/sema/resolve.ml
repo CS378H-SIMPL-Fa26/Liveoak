@@ -190,6 +190,12 @@ let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
       expr c;
       expr yes;
       expr no
+  | Cast _ ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+        "casts are not supported yet"
+  | InstanceOf _ ->
+      Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+        "instanceof is not supported yet"
 
 let rec resolve_stmt st ~owner ~scope (s : Ast.stmt) =
   let expr = resolve_expr st ~owner ~scope in

@@ -131,3 +131,91 @@ its own code.
   $ printf 'class Dog extends Animal () { void m() { super = 1; } }\n' | liveoakc parse -
   <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected '(' or '.' but found '='
   [1]
+
+Casts and instanceof tests are parenthesized expressions. Any Type parses as a
+cast target; the type checker restricts it to classes.
+
+  $ printf 'class Main () { int main() { Animal a; Cat c; c = ((Cat) a); return ((int) ((Cat) new Cat(a))); } }\n' | liveoakc parse -
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (decl Animal a)
+            (decl Cat c)
+            (assign c (cast Cat (var a)))
+            (return (cast int (cast Cat (new Cat (var a))))))))))
+
+  $ printf 'class Main () { bool main() { Animal a; return ((a instanceof Cat) & (new Cat() instanceof Animal)); } }\n' | liveoakc parse -
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method bool main (formals)
+          (block
+            (decl Animal a)
+            (return
+              (binary & (instanceof (var a) Cat) (instanceof (new Cat) Animal))))))))
+
+A grouped variable and a class-typed cast share their first three tokens; the
+token after the inner ')' tells them apart.
+
+  $ printf 'class Main () { int main() { int x; return (((x) + 1) * ((x))); } }\n' | liveoakc parse -
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (decl int x)
+            (return (binary * (binary + (var x) (int 1)) (var x))))))))
+
+  $ printf 'class Main () { int main() { Cat c; return ((c).lives() + (((Cat) c)).lives() + ((Cat) c.self()).lives()); } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected ')' but found '+'
+  [1]
+
+  $ printf 'class Main () { int main() { Cat c; return ((c).lives() + (((Cat) c)).lives()); } }\n' | liveoakc parse -
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (decl Cat c)
+            (return
+              (binary +
+                (invoke (var c) lives)
+                (invoke (cast Cat (var c)) lives))))))))
+
+  $ printf 'class Dog extends Animal () { Cat m() { return ((Cat) super.mate()); } }\n' | liveoakc parse -
+  (program
+    (class Dog
+      (extends Animal)
+      (fields)
+      (constructors)
+      (methods
+        (method Cat m (formals)
+          (block
+            (return (cast Cat (super-invoke mate))))))))
+
+  $ printf 'class Main () { int main() { Cat c; Animal a; c = ((Cat) (a)); a = ((Animal) null); return 0; } }\n' | liveoakc print -
+  class Main () {
+      int main() {
+          Cat c;
+          Animal a;
+          c = ((Cat) a);
+          a = ((Animal) null);
+          return 0;
+      }
+  }
+
+  $ printf 'class Main () { int main() { Cat c; Animal a; c = ((Cat) (a)); a = ((Animal) null); if ((a instanceof Cat)) { (((Cat) a)).purr(); } else { ; } return 0; } }\n' | liveoakc roundtrip -
+
+  $ printf 'class Main () { bool main() { Animal a; return (a instanceof int); } }\n' | liveoakc parse -
+  <stdin>:1: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'int' cannot be used as an identifier
+  [1]

@@ -221,6 +221,8 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
             (fun name ->
               expr ~loc (TClass name) (Cond (condition, y name, n name)))
       | _ -> mismatch ())
+  | Cast _ -> internal ~loc "cast reached typechecking"
+  | InstanceOf _ -> internal ~loc "instanceof reached typechecking"
 
 and check_expr ctx ~code ~context expected source =
   materialize ~code ~loc:source.Ast.eloc ~context expected
