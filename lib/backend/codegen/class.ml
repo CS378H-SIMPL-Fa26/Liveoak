@@ -20,7 +20,7 @@ let functions classes literals (c : T.Class.t) =
   List.map (Method.emit classes literals ~owner:c.name) c.methods
   @ List.map (Constructor.emit classes literals ~owner:c.name) c.constructors
 
-let data (c : T.Class.t) =
+let data table (c : T.Class.t) =
   let pointer_offsets =
     List.filter_map
       (fun (f : T.Field.t) ->
@@ -45,7 +45,7 @@ let data (c : T.Class.t) =
         Address (Abi.name_symbol c.name);
         Int32 (String.length c.name);
         Int32 0;
-        Int32 (Classes.instance_size c);
+        Int32 (Classes.instance_size table c.name);
         Address (Abi.pointers_symbol c.name);
         Int32 (List.length pointer_offsets);
         Int32 (List.length vtable);

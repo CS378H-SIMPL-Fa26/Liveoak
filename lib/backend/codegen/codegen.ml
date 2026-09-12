@@ -13,6 +13,6 @@ let emit (Liveoak_sema.Typed_ast.Program classes) : Assembly.t =
       @ List.concat_map Class.declarations classes;
     functions = Runtime.helpers @ Preamble.helpers @ functions;
     data =
-      List.concat_map Class.data classes
+      List.concat_map (Class.data table) classes
       @ Preamble.data @ Literals.data literals;
   }

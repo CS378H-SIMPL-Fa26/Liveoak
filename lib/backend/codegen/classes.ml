@@ -1,24 +1,36 @@
 module T = Liveoak_sema.Typed_ast
+module String_map = Map.Make (String)
 
-type t = T.Class.t list
+type layout = {
+  slots : (string * int) list;  (** method name -> vtable index *)
+  string_fields : T.Field.t list;
+  instance_size : int;
+}
 
-let of_program classes = classes
+type t = layout String_map.t
 
-let find (classes : t) name =
-  List.find (fun (c : T.Class.t) -> c.name = name) classes
+let layout (c : T.Class.t) =
+  {
+    slots = List.mapi (fun i (m : T.Method.t) -> (m.target.name, i)) c.methods;
+    string_fields = List.filter (fun (f : T.Field.t) -> f.ty = TString) c.fields;
+    instance_size =
+      (Abi.header_size
+      + (4 * List.length c.fields)
+      + if c.name = "Output" then 4 else 0);
+  }
 
-let slot classes (target : T.Method_ref.t) =
-  let rec index i = function
-    | [] -> invalid_arg ("Classes.slot: " ^ target.name)
-    | (m : T.Method.t) :: rest ->
-        if m.target.name = target.name then i else index (i + 1) rest
-  in
-  index 0 (find classes target.owner).methods
+let of_program classes =
+  List.fold_left
+    (fun table (c : T.Class.t) -> String_map.add c.name (layout c) table)
+    String_map.empty classes
 
-let string_fields classes name =
-  List.filter (fun (f : T.Field.t) -> f.ty = TString) (find classes name).fields
+let find table name =
+  match String_map.find_opt name table with
+  | Some layout -> layout
+  | None -> invalid_arg ("Classes: no class " ^ name)
 
-let instance_size (c : T.Class.t) =
-  Abi.header_size
-  + (4 * List.length c.fields)
-  + if c.name = "Output" then 4 else 0
+let slot table (target : T.Method_ref.t) =
+  List.assoc target.name (find table target.owner).slots
+
+let string_fields table name = (find table name).string_fields
+let instance_size table name = (find table name).instance_size
