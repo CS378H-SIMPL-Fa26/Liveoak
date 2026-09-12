@@ -5,5 +5,16 @@ val count : Job_handle.t list -> f:(Verdict.t -> bool) -> int
 val summary : Job_handle.t list -> string
 (** The modes of a test that did not pass, with their reasons; empty when
     none did. *)
-val render : colour:bool -> Config.t -> Scheduler.t -> string
+type layout = { name_width : int; reason_width : int }
+
+val layout : width:int option -> modes:int -> longest_name:int -> layout
+(** Column widths for a terminal [width] columns wide, or unlimited. *)
+
+val columns : string -> int
+val fit : string -> int -> string
+(** [fit s width] is [s] cut to [width] columns, ending in an ellipsis if cut. *)
+
+val pad : string -> int -> string
+
+val render : colour:bool -> width:int option -> Config.t -> Scheduler.t -> string
 val failures : Config.t -> Scheduler.t -> string list

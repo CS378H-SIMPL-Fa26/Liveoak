@@ -102,9 +102,17 @@ let command =
          (if tty && not cfg.no_tui then Tui.run cfg scheduler
           else Scheduler.wait scheduler);
        let failures = Report.failures cfg scheduler in
-       print_string (Report.render ~colour:tty cfg scheduler);
+       let width =
+         if tty then
+           Option.try_with (fun () ->
+               (Lwt_main.run (LTerm.get_size_from_fd Lwt_unix.stdout)
+                 : LTerm_geom.size)
+                 .cols)
+         else None
+       in
+       print_string (Report.render ~colour:tty ~width cfg scheduler);
        Output_dir.write_reports cfg
-         ~summary:(Report.render ~colour:false cfg scheduler)
+         ~summary:(Report.render ~colour:false ~width:None cfg scheduler)
          ~failures;
        if cfg.verbose then List.iter failures ~f:(printf "\n✘ %s");
        printf "\noutput: %s\n" cfg.out_dir;

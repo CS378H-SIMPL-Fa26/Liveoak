@@ -63,7 +63,9 @@ One row per test:
 
 The label is the level and category, then the test's name, then one cell per
 mode in `--mode` order with the job's time, then the modes that did not pass
-with their reasons. Modes that failed for the same reason are named together.
+with their reasons. On a terminal the columns are fitted to its width: names
+and reasons are cut with an ellipsis, names first. The copy in `summary.txt`
+is never cut. Modes that failed for the same reason are named together.
 A reason names the step only when it is not the mode itself, so
 `compile: run: exit 120` is the compile job's run step.
 
@@ -82,8 +84,8 @@ every failure after the summary.
 ## The live view
 
 With stdout on a terminal, and without `--no-tui`, the table is drawn live,
-grouped into finished, running and pending tests, and stays open after the
-run for browsing. Keys:
+split by ruled headings into finished, running and pending tests, and stays
+open after the run for browsing. Keys:
 
 | key | action |
 |---|---|

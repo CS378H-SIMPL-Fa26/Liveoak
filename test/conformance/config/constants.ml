@@ -35,8 +35,6 @@ let poll_interval = 0.03
 let tui_tick = 0.05
 
 (* live view and report layout *)
-let name_width = 30
-let reason_width = 70
 let cell_width = 9
 
 let spinner = [| "⠋"; "⠙"; "⠹"; "⠸"; "⠼"; "⠴"; "⠦"; "⠧"; "⠇"; "⠏" |]

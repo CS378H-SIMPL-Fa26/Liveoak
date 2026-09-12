@@ -29,7 +29,7 @@ type action =
   | Ignore
 
 type row = Lo_testcase.t * Job_handle.t list
-type line = Heading of string * int | Row of row
+type line = Heading of string * int | Row of row | Rule
 
 let style ?(bold = false) colour =
   { LTerm_style.none with foreground = Some colour; bold = Some bold }
@@ -37,7 +37,12 @@ let style ?(bold = false) colour =
 let plain = LTerm_style.none
 let dim = { plain with foreground = Some (LTerm_style.index 8) }
 let heading = style ~bold:true LTerm_style.default
-let column j = 11 + Constants.name_width + (j * Constants.cell_width)
+
+(* a full-width rule, labelled or not *)
+let rule ?(label = "") width =
+  let bar n = String.concat (List.init (Int.max 0 n) ~f:(fun _ -> "─")) in
+  if String.is_empty label then bar width
+  else sprintf "── %s %s" label (bar (width - Report.columns label - 4))
 
 let verdict_style : Verdict.t -> LTerm_style.t = function
   | Pass -> style LTerm_style.green
@@ -85,6 +90,7 @@ let lines handles =
   List.concat_map (sections handles) ~f:(fun (name, rows) ->
       if List.is_empty rows then []
       else Heading (name, List.length rows) :: List.map rows ~f:(fun r -> Row r))
+  @ [ Rule ]
 
 let source ((test : Lo_testcase.t), _) = test.source
 
@@ -107,18 +113,28 @@ let put ctx (size : LTerm_geom.size) ?(style = plain) row col s =
   if row >= 0 && row < size.rows && col < size.cols then
     LTerm_draw.draw_string ctx row col ~style (Zed_string.unsafe_of_utf8 s)
 
-(* title, progress bar, counts and the key hints *)
+(* title, then the progress bar, counts and key hints; the bar gives way to
+   the hints on a narrow terminal *)
 let draw_header ctx size (cfg : Config.t) view handles now =
   let put = put ctx size in
   let total = List.length handles
   and finished = Report.count handles ~f:(fun _ -> true) in
   let n f = Report.count handles ~f in
-  let bar_w = Int.max 10 (Int.min 40 (size.cols - 50)) in
+  let hints =
+    match view.detail with
+    | None ->
+        sprintf "↑↓ select  ⏎ open  f follow:%s  q quit"
+          (if view.follow then "on" else "off")
+    | Some _ -> "↑↓ PgUp PgDn scroll  esc back"
+  in
+  let bar_w = Int.max 10 (Int.min 40 (size.cols - 38 - Report.columns hints)) in
   let filled = if total = 0 then 0 else finished * bar_w / total in
   put ~style:heading 0 1
-    (sprintf "lo_test_runner  %s   jobs %d   %.1fs%s" cfg.tests_dir cfg.jobs
-       (now -. view.started)
-       (if finished = total then "   done" else ""));
+    (Report.fit
+       (sprintf "lo_test_runner  %s   jobs %d   %.1fs%s" cfg.tests_dir cfg.jobs
+          (now -. view.started)
+          (if finished = total then "   done" else ""))
+       (size.cols - 2));
   put 1 1
     (sprintf "[%s%s] %d/%d" (String.make filled '#')
        (String.make (bar_w - filled) '-')
@@ -129,21 +145,25 @@ let draw_header ctx size (cfg : Config.t) view handles now =
     (sprintf "✘ %d" (n Verdict.is_fail));
   put ~style:(style LTerm_style.yellow) 1 (bar_w + 28)
     (sprintf "! %d" (n Verdict.is_error));
-  put ~style:dim 1 (bar_w + 36)
-    (match view.detail with
-    | None ->
-        sprintf "↑↓ select  ⏎ open  f follow:%s  q quit"
-          (if view.follow then "on" else "off")
-    | Some _ -> "↑↓ PgUp PgDn scroll  esc back")
+  put ~style:dim 1 (bar_w + 36) (Report.fit hints (size.cols - bar_w - 37))
 
 (* the sections, one row per test: a cell per mode, then the modes that did
    not pass *)
 let draw_table ctx size (cfg : Config.t) view handles now =
   let put = put ctx size in
-  put ~style:heading 2 1 (sprintf "%-9s %-*s" "" Constants.name_width "test");
+  let rows = rows handles and lines = lines handles in
+  let longest_name =
+    List.fold rows ~init:4 ~f:(fun w ((t : Lo_testcase.t), _) ->
+        Int.max w (Report.columns t.name))
+  in
+  let layout =
+    Report.layout ~width:(Some size.cols) ~modes:(List.length cfg.modes)
+      ~longest_name
+  in
+  let column j = 11 + layout.name_width + (j * Constants.cell_width) in
+  put ~style:heading 2 11 "test";
   List.iteri cfg.modes ~f:(fun j m ->
       put ~style:heading 2 (column j) (Mode.name m));
-  let rows = rows handles and lines = lines handles in
   let visible = Int.max 1 (size.rows - 3) and nlines = List.length lines in
   view.page <- visible;
   if view.follow then
@@ -157,7 +177,7 @@ let draw_table ctx size (cfg : Config.t) view handles now =
     match
       List.findi lines ~f:(fun _ -> function
         | Row row -> is_selected view row
-        | Heading _ -> false)
+        | Heading _ | Rule -> false)
     with
     | Some (i, _) -> i
     | None -> 0
@@ -184,8 +204,15 @@ let draw_table ctx size (cfg : Config.t) view handles now =
     ~f:(fun i l ->
       let row = 3 + i in
       match l with
+      | Rule -> put ~style:dim row 1 (rule (size.cols - 2))
       | Heading (name, count) ->
-          put ~style:heading row 1 (sprintf "%s (%d)" name count)
+          let st =
+            if String.equal name "running" then
+              style ~bold:true LTerm_style.cyan
+            else heading
+          in
+          put ~style:st row 1
+            (rule ~label:(sprintf "%s (%d)" name count) (size.cols - 2))
       | Row (((test : Lo_testcase.t), handles) as r) ->
           let selected = is_selected view r in
           if selected then put ~style:heading row 0 "›";
@@ -193,16 +220,15 @@ let draw_table ctx size (cfg : Config.t) view handles now =
           put
             ~style:(if selected then heading else plain)
             row 11
-            (String.prefix test.name Constants.name_width);
+            (Report.fit test.name layout.name_width);
           List.iteri handles ~f:(fun j h ->
               let glyph, st, elapsed = cell h in
               put ~style:st row (column j) glyph;
               Option.iter elapsed ~f:(fun t ->
                   put ~style:dim row (column j + 2) (sprintf "%.1fs" t)));
-          let col = column (List.length cfg.modes) in
-          put ~style:dim row col
-            (String.prefix (Report.summary handles)
-               (Int.max 0 (size.cols - col - 1))))
+          put ~style:dim row
+            (column (List.length cfg.modes))
+            (Report.fit (Report.summary handles) layout.reason_width))
 
 let describe : Lo_testcase.Category.t -> string = function
   | Valid { return_value } -> sprintf "valid, returns %d" return_value
@@ -319,8 +345,7 @@ let draw_detail ctx size cfg view offset row now =
   view.detail <- Some offset;
   List.iteri
     (List.take (List.drop lines offset) visible)
-    ~f:(fun i (st, s) ->
-      put ~style:st (2 + i) 1 (String.prefix s (Int.max 0 (size.cols - 2))))
+    ~f:(fun i (st, s) -> put ~style:st (2 + i) 1 (Report.fit s (size.cols - 2)))
 
 let draw cfg scheduler view ui matrix =
   let size = LTerm_ui.size ui in
