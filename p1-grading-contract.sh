@@ -62,6 +62,12 @@ LO_BIN="$LO_ROOT/_build/default/bin/main.exe"
 # The grader only ever runs class-shaped programs (LO-3 and later), which is
 # liveoakc's default parser entry; the -lo2 flag is never passed here.
 
+# The wasm32 runtime archive `lo-compile` links against (runtime ABI §4.1),
+# built by `lo-build` from the vendored runtime crate in `runtime/rust`.
+# Override it in the environment to point at another build of the runtime.
+LO_RUNTIME_DIR="$LO_ROOT/runtime"
+LO_RUNTIME_LIB="${LO_RUNTIME_LIB:-$LO_RUNTIME_DIR/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a}"
+
 
 # -----------------------------------------------------------------------------
 # lo-build
@@ -88,7 +94,12 @@ lo-build() {
     # the test binaries. Everything needed (ocaml 5.4.0, dune, core, core_unix,
     # ppx_let) is preinstalled in the grading image; nothing is fetched.
     ( cd "$LO_ROOT" && dune build --profile release --cache=disabled ./bin/main.exe ) || return 1
-    test -x "$LO_BIN"
+    test -x "$LO_BIN" || return 1
+    # The runtime archive, from the vendored crate. It has no dependencies,
+    # so cargo needs no network; only the library is built.
+    ( cd "$LO_RUNTIME_DIR/rust" &&
+      cargo build --release --lib --target wasm32-unknown-unknown ) || return 1
+    test -f "$LO_RUNTIME_LIB"
 }
 
 
@@ -150,26 +161,18 @@ lo-check() {
 # -----------------------------------------------------------------------------
 lo-compile() {
     local src="$1" out="$2"
-    # This branch has no WebAssembly back end wired in yet. Run the front end
-    # anyway so a rejected program still shows its real diagnostic, then report
-    # the missing code generator and fail, so the grader records "no .wasm
-    # produced" rather than a stale or foreign module.
-    "$LO_BIN" check "$src" || return $?
-    echo "liveoakc: no WebAssembly back end is wired in on this branch; cannot write $out" >&2
-    return 1
-    #
-    # Once the back end lands, the pipeline the runtime ABI (§4.2) prescribes,
-    # using only tools present in the grading image, is:
-    #
-    #   local asm obj
-    #   asm="$(mktemp --suffix=.s)" && obj="$(mktemp --suffix=.o)" || return 1
-    #   "$LO_BIN" emit-wasm "$src" -o "$asm"                      || { rm -f "$asm" "$obj"; return 1; }
-    #   clang --target=wasm32-unknown-unknown -c "$asm" -o "$obj" || { rm -f "$asm" "$obj"; return 1; }
-    #   wasm-ld --no-entry --export=lo_entry --allow-undefined \
-    #       "$obj" "$LO_ROOT/runtime/liblo_runtime.a" -o "$out"
-    #   local rc=$?; rm -f "$asm" "$obj"; return $rc
-    #
-    # (emit-wasm and the vendored runtime archive path are placeholders.)
+    # `liveoakc compile` runs the front end and, if the program is accepted,
+    # emits LLVM-style WebAssembly assembly that clang encodes as the
+    # relocatable object (runtime ABI §4.2). wasm-ld then links the object
+    # against the runtime archive into the single module the harness runs.
+    local obj rc
+    obj="$(mktemp --suffix=.o)" || return 1
+    "$LO_BIN" compile "$src" -o "$obj" || { rc=$?; rm -f "$obj"; return $rc; }
+    wasm-ld --no-entry --export=lo_entry --allow-undefined \
+        "$obj" "$LO_RUNTIME_LIB" -o "$out"
+    rc=$?
+    rm -f "$obj"
+    return $rc
 }
 
 

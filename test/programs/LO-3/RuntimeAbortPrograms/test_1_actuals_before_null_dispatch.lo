@@ -1,0 +1,22 @@
+// runtime abort test case
+// the actuals of a call on a null receiver are evaluated before the dispatch aborts
+// expected exit code: 102
+// expected stderr substring: lo_abort_null_receiver: cannot dispatch poke
+// Author: Liveoak team (Fall 2026)
+
+class Probe() {
+    int poke(int x) { return x; }
+}
+
+class Main() {
+    int side() {
+        out.print_string("evaluated");
+        out.println();
+        return 1;
+    }
+    int main() {
+        Probe p;
+        p = null;
+        return p.poke(this.side());
+    }
+}

@@ -1,0 +1,24 @@
+// good test case
+// a String local holds the empty string until first assigned; a class local holds null
+// main method return value: 111
+// Author: Liveoak team (Fall 2026)
+
+class Probe() {
+    int one() { return 1; }
+}
+
+class Main() {
+    int two() { return 2; }
+    int main() {
+        String s; String t; Probe p; bool b; int n;
+        n = 0;
+        b = (s = "");
+        if (b) { n = (n + 1); } else { ; }
+        t = (s + "x");
+        if ((t = "x")) { n = (n + 10); } else { ; }
+        t = ("ab" * this.two());
+        if ((t = "abab")) { n = (n + 100); } else { ; }
+        if ((p = null)) { ; } else { n = (n + 1000); }
+        return n;
+    }
+}
