@@ -1,0 +1,11 @@
+// bad test case
+// Two classes extend each other
+// expected compile error: E_INHERITANCE_CYCLE
+
+class Ping extends Pong () [ Ping() { super(); } ] {}
+
+class Pong extends Ping () [ Pong() { super(); } ] {}
+
+class Main () {
+    int main() { return 0; }
+}

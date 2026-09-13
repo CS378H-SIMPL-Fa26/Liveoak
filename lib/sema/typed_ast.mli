@@ -14,9 +14,11 @@ end
 
 module Field : sig
   type t = {
-    owner : string;
+    owner : string;  (** The declaring class. *)
     name : string;
-    index : int;  (** Logical index. Zero-based declaration order. *)
+    index : int;
+        (** Logical index: declaration order, continuing from the fields the
+            owner inherits, so objects are laid out parent-first. *)
     ty : Ast.ty;  (** Validated non-void type. *)
     loc : Loc.t;
   }
@@ -101,11 +103,32 @@ module Expr : sig
     | Unary of unop * t
     | Binary of binop * t * t
     | Cond of t * t * t
+    | Cast of cast * t
+        (** [ty] is the target class. An [Upcast] is the identity; a [Downcast]
+            checks the operand's runtime class and aborts on failure. Null
+            passes either way. *)
+    | InstanceOf of t * string
+        (** [ty] is bool: whether the operand is non-null and its runtime class
+            is the named class or a descendant. *)
 
-  and call = { receiver : t; target : Method_ref.t; actuals : t list }
-  (** Receiver has the target owner's class type. Actuals have been checked
-      against the target signature. Evaluate receiver first, then actuals
-      left-to-right; runtime dispatch still checks for a null receiver. *)
+  and cast = Upcast | Downcast
+
+  and call = {
+    receiver : t;
+    target : Method_ref.t;
+    actuals : t list;
+    dispatch : dispatch;
+  }
+  (** The receiver's class is the target owner or one of its descendants.
+      Actuals have been checked against the target signature. Evaluate receiver
+      first, then actuals left-to-right; a virtual call still checks for a null
+      receiver at runtime. *)
+
+  (** [Virtual]: the receiver's runtime class selects the implementation, which
+      may override the target. [Direct]: a [super.m(...)] call, whose receiver
+      is [this] and whose implementation is exactly the target's, found by
+      walking the static parent chain. *)
+  and dispatch = Virtual | Direct
 
   val string_of_binop : binop -> string
   val string_of_unop : unop -> string
@@ -159,8 +182,9 @@ module Constructor : sig
     actuals : Expr.t list;
     loc : Loc.t;
   }
-  (** A checked, acyclic this(...) call to another constructor of the same
-      class. Runs on the current object without allocating a new one. *)
+  (** A checked this(...) or super(...) call: the target's owner is either the
+      enclosing class (an acyclic sibling chain) or its parent. Runs on the
+      current object without allocating a new one. *)
 
   (** If a user class declares no constructors, the typechecker synthesizes one
       before checking constructors. *)
@@ -181,7 +205,10 @@ end
 module Class : sig
   type t = {
     name : string;
-    fields : Field.t list;  (** Declaration order; indices are contiguous. *)
+    parent : string option;
+    fields : Field.t list;
+        (** The class's own fields in declaration order; their indices follow
+            the parent's effective fields. *)
     constructors : Constructor.t list;
     methods : Method.t list;
     loc : Loc.t;

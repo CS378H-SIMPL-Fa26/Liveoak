@@ -1,0 +1,17 @@
+// bad test case
+// Subclass redeclares an inherited method with a different return type
+// expected compile error: E_OVERRIDE_SIGNATURE_MISMATCH
+
+class Shape () [ Shape() { ; } ] {
+    int area() { return 0; }
+}
+
+class Square extends Shape ( int side; ) [
+    Square(int s) { super(); side = s; }
+] {
+    bool area() { return true; }
+}
+
+class Main () {
+    int main() { return 0; }
+}

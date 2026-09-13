@@ -1,0 +1,15 @@
+// bad test case
+// super.m(...) where no ancestor declares m
+// expected compile error: E_SUPER_METHOD_UNRESOLVED
+
+class Animal () [ Animal() { ; } ] {
+    int legs() { return 4; }
+}
+
+class Dog extends Animal () [ Dog() { super(); } ] {
+    int legs() { return super.paws(); }
+}
+
+class Main () {
+    int main() { return 0; }
+}

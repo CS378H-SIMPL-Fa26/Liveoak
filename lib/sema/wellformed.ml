@@ -14,7 +14,7 @@ and hoisted_stmt_decls stmts =
       match s.desc with
       | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
       | While (_, body) -> hoisted_decls body
-      | Assign _ | CallStmt _ | Break | Return _ | Skip -> [])
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Return _ | Skip -> [])
     stmts
 
 (* No name may be declared twice in the same scope. Formals share the body's
@@ -62,7 +62,7 @@ and check_stmt_breaks ~in_loop stmts =
           check_breaks ~in_loop then_;
           check_breaks ~in_loop else_
       | While (_, body) -> check_breaks ~in_loop:true body
-      | Assign _ | CallStmt _ | Return _ | Skip -> ())
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Return _ | Skip -> ())
     stmts
 
 let rec returns (b : Ast.block) : bool =
@@ -71,7 +71,8 @@ let rec returns (b : Ast.block) : bool =
       match s.desc with
       | Return _ -> true
       | If (_, then_, else_) -> returns then_ && returns else_
-      | While _ | Assign _ | CallStmt _ | Break | Skip -> false)
+      | While _ | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Skip ->
+          false)
     (Nonempty.to_list b.stmts)
 
 let check_returns (m : Ast.method_decl) : unit =
@@ -118,7 +119,7 @@ let rec forbid_returns ~code ~context stmts =
           forbid_returns ~code ~context (Nonempty.to_list no.stmts)
       | While (_, body) ->
           forbid_returns ~code ~context (Nonempty.to_list body.stmts)
-      | Assign _ | CallStmt _ | Break | Skip -> ())
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Skip -> ())
     stmts
 
 let check_constructor (c : Ast.constructor_decl) =

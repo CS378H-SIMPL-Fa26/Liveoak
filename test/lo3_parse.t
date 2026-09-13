@@ -71,16 +71,6 @@ its class is E_MALFORMED_CONSTRUCTOR.
   <stdin>:1: error[E_MALFORMED_CONSTRUCTOR]: constructor 'B' must be named after its class 'A'
   [1]
 
-LO-4 syntax remains rejected by the LO-3 parser.
-
-  $ printf 'class Child extends Parent () {}\n' | liveoakc parse -
-  <stdin>:1: error[E_MALFORMED_CLASS_DECL]: class 'Child' must open its field section with '(' but found keyword 'extends'
-  [1]
-
-  $ printf 'class Main () { int main() { return super; } }\n' | liveoakc parse -
-  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected an expression but found keyword 'super'
-  [1]
-
 Receiverless LO-2 calls are removed in LO-3.
 
   $ printf 'class Main () { int helper() { return 0; } int main() { return helper(); } }\n' | liveoakc parse -

@@ -1,0 +1,11 @@
+// bad test case
+// super(...) matches no constructor of the parent
+// expected compile error: E_DELEGATION_ARITY_MISMATCH
+
+class Animal ( int legs; ) [ Animal(int l) { legs = l; } ] {}
+
+class Dog extends Animal () [ Dog() { super(); } ] {}
+
+class Main () {
+    int main() { return 0; }
+}

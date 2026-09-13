@@ -13,16 +13,35 @@ let require ~loc message = function
   | Some value -> value
   | None -> internal ~loc message
 
+type context = {
+  symbols : Symtab.t;
+  owner : string;
+  scope : Symtab.Method_scope.t;
+  return_ty : Ast.ty option; (* None for constructors. *)
+}
+
 let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
     ~actual =
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
     (string_of_ty actual) (string_of_ty expected)
 
-let expect ?code ~loc ~context expected actual =
-  if actual <> expected then mismatch ?code ~loc ~context ~expected ~actual
+(* Assignment compatibility: identical types, or a class below the expected
+   one. *)
+let compatible ctx ~(expected : Ast.ty) ~(actual : Ast.ty) : bool =
+  match (expected, actual) with
+  | TClass super, TClass sub -> Symtab.subtype ctx.symbols ~sub ~super
+  | _ -> actual = expected
+
+let expect ctx ?code ~loc ~context expected actual =
+  if not (compatible ctx ~expected ~actual) then
+    mismatch ?code ~loc ~context ~expected ~actual
+
+let related ctx a b =
+  Symtab.subtype ctx.symbols ~sub:a ~super:b
+  || Symtab.subtype ctx.symbols ~sub:b ~super:a
 
 (* Operand types select the monomorphic operator and its result type. *)
-let resolve_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
+let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
     (right : Ast.ty) : Expr.binop * Ast.ty =
   match (op, left, right) with
   | Add, TInt, TInt -> (Iadd, TInt)
@@ -38,7 +57,7 @@ let resolve_binary ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
   | Lt, TString, TString -> (Slt, TBool)
   | Gt, TString, TString -> (Sgt, TBool)
   | Eq, TString, TString -> (Seq, TBool)
-  | Eq, TClass a, TClass b when a = b -> (Req, TBool)
+  | Eq, TClass a, TClass b when related ctx a b -> (Req, TBool)
   | And, TBool, TBool -> (And, TBool)
   | Or, TBool, TBool -> (Or, TBool)
   | _ ->
@@ -59,13 +78,6 @@ let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ast.ty) :
   | Not, actual ->
       mismatch ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
         ~context:"operand of '!'" ~expected:TBool ~actual
-
-type context = {
-  symbols : Symtab.t;
-  owner : string;
-  scope : Symtab.Method_scope.t;
-  return_ty : Ast.ty option; (* None for constructors. *)
-}
 
 let class_scope ctx ~loc owner =
   Symtab.get_class ctx.symbols ~name:owner
@@ -130,9 +142,9 @@ let inferred_name = function
   | Known e -> string_of_ty e.ty
   | Needs_class _ -> "null"
 
-let materialize ~code ~loc ~context expected = function
+let materialize ctx ~code ~loc ~context expected = function
   | Known e ->
-      expect ~code ~loc ~context expected e.ty;
+      expect ctx ~code ~loc ~context expected e.ty;
       e
   | Needs_class build -> (
       match expected with
@@ -164,6 +176,9 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
   | MethodCall (receiver, name, args) ->
       let call = check_call ctx ~loc ~as_statement:false receiver name args in
       known call.target.ret (MethodCall call)
+  | SuperCall (name, args) ->
+      let call = check_super_call ctx ~loc ~as_statement:false name args in
+      known call.target.ret (MethodCall call)
   | Unary (op, operand) -> (
       match infer_expr ctx operand with
       | Known e ->
@@ -187,7 +202,7 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
       in
       match operands with
       | Some (l, r) ->
-          let op, ty = resolve_binary ~loc op l.ty r.ty in
+          let op, ty = resolve_binary ctx ~loc op l.ty r.ty in
           known ty (Binary (op, l, r))
       | None ->
           Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
@@ -209,8 +224,16 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
       in
       match (yes, no) with
       | Known y, Known n ->
-          if y.ty <> n.ty then mismatch ();
-          known y.ty (Cond (condition, y, n))
+          let ty =
+            match (y.ty, n.ty) with
+            | a, b when a = b -> a
+            | TClass a, TClass b -> (
+                match Symtab.join ctx.symbols a b with
+                | Some c -> TClass c
+                | None -> mismatch ())
+            | _ -> mismatch ()
+          in
+          known ty (Cond (condition, y, n))
       | Known ({ ty = TClass name; _ } as y), Needs_class build ->
           known y.ty (Cond (condition, y, build name))
       | Needs_class build, Known ({ ty = TClass name; _ } as n) ->
@@ -220,9 +243,40 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
             (fun name ->
               expr ~loc (TClass name) (Cond (condition, y name, n name)))
       | _ -> mismatch ())
+  | Cast (target, operand) -> (
+      let target =
+        match target with
+        | TClass name -> name
+        | ty ->
+            Diag.errorf ~code:Error_code.E_CAST_TARGET_NOT_CLASS ~loc
+              "cast target %s is not a class type" (string_of_ty ty)
+      in
+      match infer_expr ctx operand with
+      | Needs_class build -> known (TClass target) (Cast (Upcast, build target))
+      | Known ({ ty = TClass source; _ } as e) ->
+          if Symtab.subtype ctx.symbols ~sub:source ~super:target then
+            known (TClass target) (Cast (Upcast, e))
+          else if Symtab.subtype ctx.symbols ~sub:target ~super:source then
+            known (TClass target) (Cast (Downcast, e))
+          else
+            Diag.errorf ~code:Error_code.E_CAST_UNRELATED_TYPES ~loc
+              "cannot cast %s to %s: neither class extends the other" source
+              target
+      | Known e ->
+          Diag.errorf ~code:Error_code.E_CAST_SOURCE_NOT_CLASS ~loc
+            "cast operand has type %s; expected a class type"
+            (string_of_ty e.ty))
+  | InstanceOf (operand, name) -> (
+      match infer_expr ctx operand with
+      | Needs_class build -> known TBool (InstanceOf (build name, name))
+      | Known ({ ty = TClass _; _ } as e) -> known TBool (InstanceOf (e, name))
+      | Known e ->
+          Diag.errorf ~code:Error_code.E_INSTANCEOF_SOURCE_NOT_CLASS ~loc
+            "instanceof operand has type %s; expected a class type"
+            (string_of_ty e.ty))
 
 and check_expr ctx ~code ~context expected source =
-  materialize ~code ~loc:source.Ast.eloc ~context expected
+  materialize ctx ~code ~loc:source.Ast.eloc ~context expected
     (infer_expr ctx source)
 
 and check_actuals ctx ~loc ~context params args =
@@ -255,14 +309,33 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
     match receiver.ty with TClass name -> name | _ -> assert false
   in
   let sg =
-    match
-      Symtab.Class_scope.get_method_sig (class_scope ctx ~loc owner) ~name
-    with
+    match Symtab.lookup_method ctx.symbols ~owner ~name with
     | Some sg -> sg
     | None ->
         Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
           "class '%s' has no method '%s'" owner name
   in
+  check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Virtual receiver sg
+    name args
+
+(* super.m(...): the receiver is [this]; the target is the nearest declaration
+   of m above the enclosing class, which the inheritance check guarantees. *)
+and check_super_call ctx ~loc ~as_statement name args : Expr.call =
+  let parent =
+    Symtab.Class_scope.get_parent (class_scope ctx ~loc ctx.owner)
+    |> require ~loc "super call in a class without a parent"
+  in
+  let sg =
+    Symtab.lookup_method ctx.symbols ~owner:parent ~name
+    |> require ~loc ("unresolved super call to '" ^ name ^ "'")
+  in
+  let receiver = expr ~loc (TClass ctx.owner) This in
+  check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Direct receiver sg
+    name args
+
+and check_call_target ctx ~loc ~as_statement ~dispatch receiver
+    (sg : Symtab.Method_sig.t) name args : Expr.call =
+  let owner = sg.owner in
   if as_statement && sg.ret <> TVoid then
     Diag.errorf ~code:Error_code.E_NONVOID_CALL_AS_STATEMENT ~loc
       "non-void method '%s.%s' cannot be used as a statement" owner name;
@@ -274,7 +347,7 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
       ~context:("method '" ^ owner ^ "." ^ name ^ "'")
       sg.formals args
   in
-  { receiver; target = method_ref name sg; actuals }
+  { receiver; target = method_ref name sg; actuals; dispatch }
 
 let check_assignment ctx (target : Target.t) value : Stmt.kind =
   let value =
@@ -294,6 +367,8 @@ let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
         check_assignment ctx target value
     | CallStmt (receiver, name, args) ->
         CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+    | SuperCallStmt (name, args) ->
+        CallStmt (check_super_call ctx ~loc ~as_statement:true name args)
     | If (condition, yes, no) ->
         let condition =
           check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
@@ -362,12 +437,20 @@ let check_constructor symbols owner class_scope (c : Ast.constructor_decl) :
   let formals, locals = frame_vars scope in
   let delegate =
     Option.map
-      (fun args ->
-        let arity =
-          Symtab.Class_scope.get_delegation class_scope ~arity
-          |> require ~loc:c.ctor_loc "missing resolved delegation target"
+      (fun (Ast.This args | Super args) ->
+        let target =
+          match
+            Symtab.Class_scope.get_delegation class_scope ~arity
+            |> require ~loc:c.ctor_loc "missing resolved delegation target"
+          with
+          | Sibling arity -> constructor_ref ctx ~loc:c.ctor_loc owner arity
+          | Parent arity ->
+              let parent =
+                Symtab.Class_scope.get_parent class_scope
+                |> require ~loc:c.ctor_loc "super delegation without a parent"
+              in
+              constructor_ref ctx ~loc:c.ctor_loc parent arity
         in
-        let target = constructor_ref ctx ~loc:c.ctor_loc owner arity in
         let actuals =
           check_actuals ctx ~loc:c.ctor_loc
             ~context:("delegation in '" ^ owner ^ "'")
@@ -448,7 +531,7 @@ let check_preamble owner loc scope : Class.t =
         })
       (Symtab.Class_scope.get_methods scope)
   in
-  { name = owner; fields = []; constructors = []; methods; loc }
+  { name = owner; parent = None; fields = []; constructors = []; methods; loc }
 
 let run (Ast.ClassProgram classes, symbols) : Typed_ast.t =
   let typed =
@@ -479,7 +562,14 @@ let run (Ast.ClassProgram classes, symbols) : Typed_ast.t =
           let methods =
             List.map (check_method symbols owner scope) source.methods
           in
-          { Class.name = owner; fields; constructors; methods; loc })
+          {
+            Class.name = owner;
+            parent = Symtab.Class_scope.get_parent scope;
+            fields;
+            constructors;
+            methods;
+            loc;
+          })
       (Symtab.get_classes symbols)
   in
   Program typed

@@ -1,0 +1,13 @@
+// bad test case
+// A class with an extends clause has no [ ] constructor section
+// expected compile error: E_MISSING_CONSTRUCTOR_IN_INHERITING_CLASS
+
+class Animal ( int legs; ) {}
+
+class Dog extends Animal ( String name; ) {
+    String name() { return name; }
+}
+
+class Main () {
+    int main() { return 0; }
+}

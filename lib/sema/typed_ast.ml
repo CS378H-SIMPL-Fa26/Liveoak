@@ -65,8 +65,19 @@ module Expr = struct
     | Unary of unop * t
     | Binary of binop * t * t
     | Cond of t * t * t
+    | Cast of cast * t
+    | InstanceOf of t * string
 
-  and call = { receiver : t; target : Method_ref.t; actuals : t list }
+  and cast = Upcast | Downcast
+
+  and call = {
+    receiver : t;
+    target : Method_ref.t;
+    actuals : t list;
+    dispatch : dispatch;
+  }
+
+  and dispatch = Virtual | Direct
 
   let string_of_binop : binop -> string = function
     | Iadd -> "i+"
@@ -149,6 +160,7 @@ end
 module Class = struct
   type t = {
     name : string;
+    parent : string option;
     fields : Field.t list;
     constructors : Constructor.t list;
     methods : Method.t list;
@@ -214,10 +226,17 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
           [ sexp_of_expr l; sexp_of_expr r ]
     | Cond (c, a, b) ->
         Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
+    | Cast (Upcast, e) -> Sexp.list [ "upcast" ] [ sexp_of_expr e ]
+    | Cast (Downcast, e) -> Sexp.list [ "downcast" ] [ sexp_of_expr e ]
+    | InstanceOf (e, name) ->
+        Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
   in
   Sexp.list [ "typed"; string_of_ty e.ty ] [ desc ]
 
 and sexp_of_call name (call : Expr.call) =
+  let name =
+    match call.dispatch with Virtual -> name | Direct -> name ^ "-direct"
+  in
   Sexp.list [ name ]
     (sexp_of_expr call.receiver
     :: sexp_of_method_ref call.target
@@ -290,13 +309,15 @@ let sexp_of_constructor (c : Constructor.t) =
     @ [ Sexp.list ~box:V [ "body" ] (List.map sexp_of_stmt c.body) ])
 
 let sexp_of_class (c : Class.t) =
+  let parent = Option.map (fun p -> Sexp.list [ "extends"; p ] []) c.parent in
   Sexp.list ~box:V [ "class"; c.name ]
-    [
-      Sexp.list ~box:V [ "fields" ] (List.map sexp_of_field c.fields);
-      Sexp.list ~box:V [ "constructors" ]
-        (List.map sexp_of_constructor c.constructors);
-      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
-    ]
+    (Option.to_list parent
+    @ [
+        Sexp.list ~box:V [ "fields" ] (List.map sexp_of_field c.fields);
+        Sexp.list ~box:V [ "constructors" ]
+          (List.map sexp_of_constructor c.constructors);
+        Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
+      ])
 
 let dump ppf (Program classes : t) =
   Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_class classes))

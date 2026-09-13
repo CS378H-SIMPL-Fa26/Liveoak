@@ -1,7 +1,12 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
 
-let emit ~expr frame ({ receiver; target; actuals } : T.Expr.call) =
+let emit ~expr frame ({ receiver; target; actuals; dispatch } : T.Expr.call) =
+  (* LO-4: super calls bypass the vtable, which the backend does not yet
+     support; routing them through it would silently pick the override. *)
+  (match dispatch with
+  | Virtual -> ()
+  | Direct -> invalid_arg "Call.emit: LO-4 super calls are not implemented");
   Frame.with_temps frame (fun () ->
       let self = Frame.hold frame ~pointer:true in
       let receiver = Frame.park frame self (expr frame receiver) in

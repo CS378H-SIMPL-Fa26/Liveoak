@@ -4,7 +4,8 @@ type t =
   | E_RESERVED_KEYWORD_AS_IDENTIFIER
   | E_MALFORMED_CLASS_DECL (* class sections missing, misordered, or empty [] *)
   | E_MALFORMED_CONSTRUCTOR (* constructor not named after its class *)
-  | E_DELEGATION_NOT_FIRST_STATEMENT (* this(...) not the constructor prefix *)
+  | E_DELEGATION_NOT_FIRST_STATEMENT (* delegation not the constructor prefix *)
+  | E_DELEGATION_BOTH_SUPER_AND_THIS
   | E_DUPLICATE_CLASS_NAME
   | E_DUPLICATE_FIELD
   | E_DUPLICATE_CONSTRUCTOR_ARITY
@@ -40,7 +41,21 @@ type t =
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
+  | E_INHERITANCE_CYCLE
+  | E_FIELD_SHADOWING (* a field name reused anywhere below its declaration *)
+  | E_OVERRIDE_SIGNATURE_MISMATCH (* overrides are invariant *)
+  | E_MISSING_CONSTRUCTOR_IN_INHERITING_CLASS
+  | E_SUPER_IN_ROOT_CLASS (* super(...) delegation without a parent *)
+  | E_SUPER_METHOD_IN_ROOT_CLASS (* super.m(...) without a parent *)
+  | E_SUPER_METHOD_UNRESOLVED (* no ancestor declares the method *)
+  | E_INHERITANCE_CHECK_OTHER (* inheritance-check sentinel *)
+  | E_CAST_TARGET_NOT_CLASS
+  | E_CAST_SOURCE_NOT_CLASS
+  | E_CAST_UNRELATED_TYPES (* neither side is a subtype of the other *)
+  | E_INSTANCEOF_SOURCE_NOT_CLASS
+  | E_CAST_INSTANCEOF_OTHER (* cast-and-instanceof sentinel *)
   | E_NO_MAIN_CLASS
+  | E_MAIN_CLASS_EXTENDS
   | E_MAIN_NO_ZERO_ARG_CONSTRUCTOR
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE

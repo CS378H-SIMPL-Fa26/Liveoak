@@ -98,10 +98,13 @@ let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
     | MethodCall (receiver, name, args) ->
         MethodCall
           (erase_locs_expr receiver, name, List.map erase_locs_expr args)
+    | SuperCall (name, args) -> SuperCall (name, List.map erase_locs_expr args)
     | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
         Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
+    | Cast (ty, e) -> Cast (ty, erase_locs_expr e)
+    | InstanceOf (e, name) -> InstanceOf (erase_locs_expr e, name)
   in
   { desc; eloc = Loc.dummy }
 
@@ -118,6 +121,8 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
     | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
     | CallStmt (receiver, name, args) ->
         CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
+    | SuperCallStmt (name, args) ->
+        SuperCallStmt (name, List.map erase_locs_expr args)
     | If (c, then_, else_) ->
         If (erase_locs_expr c, erase_locs_block then_, erase_locs_block else_)
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
@@ -149,7 +154,12 @@ let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
       List.map
         (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
         c.ctor_formals;
-    ctor_delegate = Option.map (List.map erase_locs_expr) c.ctor_delegate;
+    ctor_delegate =
+      Option.map
+        (function
+          | Ast.This args -> Ast.This (List.map erase_locs_expr args)
+          | Super args -> Super (List.map erase_locs_expr args))
+        c.ctor_delegate;
     ctor_decls = List.map erase_locs_var_decl c.ctor_decls;
     ctor_stmts = List.map erase_locs_stmt c.ctor_stmts;
     ctor_loc = Loc.dummy;
@@ -207,6 +217,7 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
 let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
   Lexer.of_string src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
+  |> Pass.apply ctx Inherit.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
@@ -299,7 +310,9 @@ let roundtrip_command : Command.t =
 
 let check_command : Command.t =
   Command.basic
-    ~summary:"run the compiler pipeline (parse, wellformed, resolve, typecheck)"
+    ~summary:
+      "run the compiler pipeline (parse, wellformed, inherit, resolve, \
+       typecheck, entrypoint)"
     (let%map_open.Command file = file_param and ctx = pipeline_params in
      fun () -> cmd_check file ~ctx)
 

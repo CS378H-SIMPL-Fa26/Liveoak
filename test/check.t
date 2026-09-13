@@ -34,6 +34,15 @@ The check pipeline: parse then well-formedness checks.
         (method int main (formals)
           (block
             (return (int 0)))))))
+  === after inherit ===
+  (program
+    (class Main
+      (fields)
+      (constructors)
+      (methods
+        (method int main (formals)
+          (block
+            (return (int 0)))))))
   === after resolve ===
   (symtab
     (classes
@@ -513,3 +522,8 @@ Resolution stops before the well-formedness pass has run, so --stop-after
 never reaches it:
 
   $ liveoakc check -stop-after wellformed examples/lo2-errors/undeclared_read.lo
+
+Every LO-4 corpus program checks. Silent success; adding a corpus file
+automatically extends this test.
+
+  $ for f in examples/lo4/*.lo; do liveoakc check "$f" || echo "FAIL: $f"; done

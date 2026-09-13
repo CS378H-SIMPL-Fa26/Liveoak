@@ -46,11 +46,21 @@ module Method_scope : sig
   (** every binding of a method's scope, in slot order *)
 end
 
+module Delegation : sig
+  (** A constructor's resolved leading call: the arity of a sibling constructor
+      ([this]) or of the parent's constructor ([super]). *)
+
+  type t = Sibling of int | Parent of int
+end
+
 module Class_scope : sig
   type t
-  (** One class' namespace: fields, constructors, and methods *)
+  (** One class' namespace: fields, constructors, and methods, plus the parent
+      link that name lookups follow. *)
 
   val empty : t
+  val set_parent : t -> string -> t
+  val get_parent : t -> string option
   val add_constructor : t -> formals:Ast.ty list -> loc:Loc.t -> t
 
   val add_method :
@@ -60,7 +70,9 @@ module Class_scope : sig
   val get_field : t -> field_name:string -> Field.t option
 
   val get_fields : t -> (string * Field.t) list
-  (** Fields in declaration/index order. *)
+  (** The class's own fields in declaration/index order. Indices continue from
+      the parent's effective fields, so a subclass object is laid out
+      parent-first. *)
 
   val get_constructor_sig : t -> arity:int -> Constructor_sig.t option
   val get_constructor_scope : t -> arity:int -> Method_scope.t option
@@ -68,11 +80,10 @@ module Class_scope : sig
   val set_constructor_scope : t -> arity:int -> Method_scope.t -> t
   (** Requires a previously registered constructor. *)
 
-  val set_delegation : t -> arity:int -> target:int -> t
-  (** Both arities belong to the enclosing class; requires a registered source.
-  *)
+  val set_delegation : t -> arity:int -> Delegation.t -> t
+  (** Requires a registered source constructor. *)
 
-  val get_delegation : t -> arity:int -> int option
+  val get_delegation : t -> arity:int -> Delegation.t option
 
   val get_constructors : t -> (int * Constructor_sig.t * Method_scope.t) list
   (** Constructors in declaration order. *)
@@ -109,12 +120,26 @@ val get_class : t -> name:string -> Class_scope.t option
 val get_classes : t -> (string * Loc.t * Class_scope.t) list
 (** Preamble first, then user classes in source order. *)
 
+val ancestors : t -> name:string -> string list
+(** The parent chain, nearest first. Stops at an unknown class or on revisiting
+    one, so it terminates even on an invalid hierarchy. *)
+
 val lookup_instance :
   t ->
   owner:string ->
   scope:Method_scope.t ->
   name:string ->
   Resolved_binding.t option
-(** Frame bindings, then enclosing fields, then preamble globals. *)
+(** Frame bindings, then the fields of the enclosing class and its ancestors,
+    then preamble globals. A field binding names its declaring class. *)
+
+val lookup_method : t -> owner:string -> name:string -> Method_sig.t option
+(** The nearest declaration of [name] in [owner] or its ancestors. *)
+
+val subtype : t -> sub:string -> super:string -> bool
+(** The reflexive, transitive closure of the parent relation. *)
+
+val join : t -> string -> string -> string option
+(** The nearest common ancestor of two classes, if any. *)
 
 val dump : Format.formatter -> t -> unit

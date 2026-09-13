@@ -1,0 +1,9 @@
+// bad test case
+// instanceof operand has a primitive type
+// expected compile error: E_INSTANCEOF_SOURCE_NOT_CLASS
+
+class Main () {
+    int main() {
+        if ( ("dog" instanceof Main) ) { return 1; } else { return 0; }
+    }
+}

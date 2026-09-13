@@ -11,6 +11,8 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
   | New (name, args) -> Format.fprintf ppf "new %s(%a)" name pp_args args
   | MethodCall (receiver, name, args) ->
       Format.fprintf ppf "%a.%s(%a)" pp_receiver receiver name pp_args args
+  | SuperCall (name, args) ->
+      Format.fprintf ppf "super.%s(%a)" name pp_args args
   | Unary (op, e) ->
       Format.fprintf ppf "(%s%a)" (Ast_printer.string_of_unop op) pp_expr e
   | Binary (op, l, r) ->
@@ -19,6 +21,10 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
         pp_expr r
   | Cond (c, a, b) ->
       Format.fprintf ppf "(%a ? %a : %a)" pp_expr c pp_expr a pp_expr b
+  | Cast (ty, e) ->
+      Format.fprintf ppf "((%s) %a)" (Ast_printer.string_of_ty ty) pp_expr e
+  | InstanceOf (e, name) ->
+      Format.fprintf ppf "(%a instanceof %s)" pp_expr e name
 
 and pp_args ppf args =
   Format.pp_print_list
@@ -42,6 +48,8 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.stmt) : unit =
   | Assign (x, e) -> Format.fprintf ppf "%s = %a;" x pp_expr e
   | CallStmt (receiver, name, args) ->
       Format.fprintf ppf "%a.%s(%a);" pp_receiver receiver name pp_args args
+  | SuperCallStmt (name, args) ->
+      Format.fprintf ppf "super.%s(%a);" name pp_args args
   | If (c, then_, else_) ->
       Format.fprintf ppf "@[<v 4>if (%a) {%a@]@,@[<v 4>} else {%a@]@,}" pp_expr
         c pp_block_items then_ pp_block_items else_
@@ -81,8 +89,11 @@ let pp_constructor ppf (c : Ast.constructor_decl) =
   Format.fprintf ppf "@[<v 4>%s(%s) {" c.ctor_name
     (String.concat ", " (List.map formal c.ctor_formals));
   Option.iter
-    (fun args -> Format.fprintf ppf "@,this(%a);" pp_args args)
+    (function
+      | Ast.This args -> Format.fprintf ppf "@,this(%a);" pp_args args
+      | Super args -> Format.fprintf ppf "@,super(%a);" pp_args args)
     c.ctor_delegate;
+
   pp_items ppf c.ctor_decls c.ctor_stmts;
   Format.fprintf ppf "@]@,}"
 
@@ -96,13 +107,19 @@ let pp_class (ppf : Format.formatter) (c : Ast.class_decl) : unit =
     List.iter (fun item -> Format.fprintf ppf "@,%a" pp_item item) items;
     Format.fprintf ppf "@]@,"
   in
+  let header =
+    match c.parent with
+    | None -> Printf.sprintf "class %s" c.class_name
+    | Some parent -> Printf.sprintf "class %s extends %s" c.class_name parent
+  in
   let after_fields =
     match c.fields with
-    | [] -> Printf.sprintf "class %s ()" c.class_name
+    | [] -> header ^ " ()"
     | fields ->
-        section (Printf.sprintf "class %s (" c.class_name) pp_var_decl fields;
+        section (header ^ " (") pp_var_decl fields;
         ")"
   in
+
   let after_constructors =
     match c.constructors with
     | None -> after_fields

@@ -49,6 +49,9 @@ let rec emit frame (e : T.Expr.t) : Instr.t list =
           stores @ loads @ binary op)
   | Cond (c, yes, no) ->
       emit frame c @ [ Instr.If (I32, emit frame yes, emit frame no) ]
+  (* LO-4: the backend does not yet model the class hierarchy. *)
+  | Cast _ -> invalid_arg "Expr.emit: LO-4 casts are not implemented"
+  | InstanceOf _ -> invalid_arg "Expr.emit: LO-4 instanceof is not implemented"
 
 let call = Call.emit ~expr:emit
 

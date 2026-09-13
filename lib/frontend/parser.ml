@@ -129,6 +129,12 @@ let binop_of_token : Token.t -> Ast.binop option = function
 
 let skip (lx : Lexer.t) : unit = ignore (Lexer.next lx : Token.t * Loc.t)
 
+let starts_expr : Token.t -> bool = function
+  | INT _ | STRING _ | TRUE | FALSE | IDENT _ | KW_THIS | KW_NULL | KW_NEW
+  | KW_SUPER | LPAREN ->
+      true
+  | _ -> false
+
 let rec expr (lx : Lexer.t) : Ast.expr =
   match Lexer.peek lx with
   | Token.INT n, loc ->
@@ -160,6 +166,15 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       match Lexer.peek lx with
       | Token.DOT, _ -> method_call lx (mk_expr ~loc Null)
       | _ -> mk_expr ~loc Null)
+  | Token.KW_SUPER, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.DOT, _ ->
+          let name, args = call_tail lx in
+          mk_expr ~loc (SuperCall (name, args))
+      | tok, found ->
+          syntax_error ~loc:found "expected '.' after 'super' but found %s"
+            (describe tok))
   | Token.KW_NEW, loc ->
       skip lx;
       let name, _ = ident lx in
@@ -167,12 +182,9 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       let args = actuals lx in
       expect lx Token.RPAREN;
       mk_expr ~loc (New (name, args))
-  | Token.LPAREN, lparen_loc -> (
+  | Token.LPAREN, lparen_loc ->
       skip lx;
-      let inner = paren_expr lx lparen_loc in
-      match Lexer.peek lx with
-      | Token.DOT, _ -> method_call lx inner
-      | _ -> inner)
+      call_suffix lx (paren_expr lx lparen_loc)
   | t, loc ->
       syntax_error ~loc "expected an expression but found %s" (describe t)
 
@@ -202,8 +214,34 @@ and method_call (lx : Lexer.t) (receiver : Ast.expr) : Ast.expr =
   let name, args = call_tail lx in
   mk_expr ~loc:receiver.eloc (MethodCall (receiver, name, args))
 
+(* An optional method call on a parenthesized receiver. *)
+and call_suffix (lx : Lexer.t) (receiver : Ast.expr) : Ast.expr =
+  match Lexer.peek lx with
+  | Token.DOT, _ -> method_call lx receiver
+  | _ -> receiver
+
+(* A cast, ((T) e), shares its first tokens with a grouped operand, ((e) ...).
+   After the inner '(' a type keyword settles it at once; a lone identifier is
+   a type exactly when an expression follows its ')'. Consuming that common
+   prefix first keeps the decision within the grammar's two-token lookahead. *)
 and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
   match Lexer.peek lx with
+  | Token.LPAREN, inner_loc -> (
+      skip lx;
+      match (Lexer.peek lx, Lexer.peek2 lx) with
+      | ((Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID), _), _ ->
+          let ty, _ = parse_ty lx in
+          expect lx Token.RPAREN;
+          cast lx lparen_loc ty
+      | (Token.IDENT name, loc), (Token.RPAREN, _) ->
+          skip lx;
+          skip lx;
+          if starts_expr (fst (Lexer.peek lx)) then
+            cast lx lparen_loc (TClass name)
+          else
+            paren_tail lx lparen_loc (call_suffix lx (mk_expr ~loc (Var name)))
+      | _ -> paren_tail lx lparen_loc (call_suffix lx (paren_expr lx inner_loc))
+      )
   | Token.TILDE, _ ->
       skip lx;
       let e = expr lx in
@@ -214,26 +252,38 @@ and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
       let e = expr lx in
       expect lx Token.RPAREN;
       mk_expr ~loc:lparen_loc (Unary (Not, e))
-  | _ -> (
-      let e1 = expr lx in
-      match Lexer.next lx with
-      | Token.QUESTION, _ ->
+  | _ -> paren_tail lx lparen_loc (expr lx)
+
+(* After '( ( Type )': the operand and the closing paren. *)
+and cast (lx : Lexer.t) (lparen_loc : Loc.t) (ty : Ast.ty) : Ast.expr =
+  let e = expr lx in
+  expect lx Token.RPAREN;
+  mk_expr ~loc:lparen_loc (Cast (ty, e))
+
+(* The rest of a parenthesized expression once its first operand is parsed. *)
+and paren_tail (lx : Lexer.t) (lparen_loc : Loc.t) (e1 : Ast.expr) : Ast.expr =
+  match Lexer.next lx with
+  | Token.QUESTION, _ ->
+      let e2 = expr lx in
+      expect lx Token.COLON;
+      let e3 = expr lx in
+      expect lx Token.RPAREN;
+      mk_expr ~loc:lparen_loc (Cond (e1, e2, e3))
+  | Token.RPAREN, _ -> e1 (* grouping: no AST node *)
+  | Token.KW_INSTANCEOF, _ ->
+      let name, _ = ident lx in
+      expect lx Token.RPAREN;
+      mk_expr ~loc:lparen_loc (InstanceOf (e1, name))
+  | t, loc -> (
+      match binop_of_token t with
+      | Some op ->
           let e2 = expr lx in
-          expect lx Token.COLON;
-          let e3 = expr lx in
           expect lx Token.RPAREN;
-          mk_expr ~loc:lparen_loc (Cond (e1, e2, e3))
-      | Token.RPAREN, _ -> e1 (* grouping: no AST node *)
-      | t, loc -> (
-          match binop_of_token t with
-          | Some op ->
-              let e2 = expr lx in
-              expect lx Token.RPAREN;
-              mk_expr ~loc:lparen_loc (Binary (op, e1, e2))
-          | None ->
-              syntax_error ~loc
-                "expected '?', a binary operator, or ')' but found %s"
-                (describe t)))
+          mk_expr ~loc:lparen_loc (Binary (op, e1, e2))
+      | None ->
+          syntax_error ~loc
+            "expected '?', 'instanceof', a binary operator, or ')' but found %s"
+            (describe t))
 
 let reject_keyword_as_type (lx : Lexer.t) : unit =
   match (Lexer.peek lx, Lexer.peek2 lx) with
@@ -270,6 +320,11 @@ let var_decls (lx : Lexer.t) : Ast.var_decl list =
     if starts_decl lx then loop (var_decl lx :: acc) else List.rev acc
   in
   loop []
+
+let not_first_delegation ~(loc : Loc.t) (kw : Token.t) : 'a =
+  Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
+    "a %s(...) delegation may only be the first statement of a constructor"
+    (Option.get (keyword_text kw))
 
 let rec stmt (lx : Lexer.t) : Ast.stmt =
   reject_keyword_as_type lx;
@@ -317,11 +372,19 @@ let rec stmt (lx : Lexer.t) : Ast.stmt =
   | Token.KW_THIS, loc -> (
       skip lx;
       match Lexer.peek lx with
-      | Token.LPAREN, _ ->
-          Diag.errorf ~code:Error_code.E_DELEGATION_NOT_FIRST_STATEMENT ~loc
-            "a this(...) delegation may only be the first statement of a \
-             constructor"
+      | Token.LPAREN, _ -> not_first_delegation ~loc Token.KW_THIS
       | Token.DOT, _ -> call_stmt lx (mk_expr ~loc This)
+      | tok, found ->
+          syntax_error ~loc:found "expected '(' or '.' but found %s"
+            (describe tok))
+  | Token.KW_SUPER, loc -> (
+      skip lx;
+      match Lexer.peek lx with
+      | Token.LPAREN, _ -> not_first_delegation ~loc Token.KW_SUPER
+      | Token.DOT, _ ->
+          let name, args = call_tail lx in
+          expect lx Token.SEMI;
+          mk_stmt ~loc (SuperCallStmt (name, args))
       | tok, found ->
           syntax_error ~loc:found "expected '(' or '.' but found %s"
             (describe tok))
@@ -400,18 +463,33 @@ let constructor_decl (lx : Lexer.t) ~(class_name : string) :
   expect lx Token.LBRACE;
   let ctor_delegate =
     match (Lexer.peek lx, Lexer.peek2 lx) with
-    | (Token.KW_THIS, _), (Token.LPAREN, _) ->
+    | (((Token.KW_THIS | KW_SUPER) as kw), _), (Token.LPAREN, _) ->
         skip lx;
         skip lx;
         let args = actuals lx in
         expect lx Token.RPAREN;
         expect lx Token.SEMI;
-        Some args
+        Some (if kw = Token.KW_THIS then Ast.This args else Ast.Super args)
     | _ -> None
   in
   let ctor_decls = var_decls lx in
-  let ctor_stmts = stmts lx in
+  (* A statement-level delegation is the grammar's one rejected prefix: name
+     the mixed-kind case, and let [stmt] classify the rest. *)
+  let rec body acc =
+    match (Lexer.peek lx, Lexer.peek2 lx) with
+    | (Token.RBRACE, _), _ -> List.rev acc
+    | (((Token.KW_THIS | KW_SUPER) as kw), loc), (Token.LPAREN, _) -> (
+        match (ctor_delegate, kw) with
+        | Some (This _), Token.KW_SUPER | Some (Super _), Token.KW_THIS ->
+            Diag.errorf ~code:Error_code.E_DELEGATION_BOTH_SUPER_AND_THIS ~loc
+              "constructor '%s' delegates with both super(...) and this(...)"
+              ctor_name
+        | _ -> not_first_delegation ~loc kw)
+    | _ -> body (stmt lx :: acc)
+  in
+  let ctor_stmts = body [] in
   expect lx Token.RBRACE;
+
   {
     Ast.ctor_name;
     ctor_formals;
@@ -437,6 +515,13 @@ let expect_section (lx : Lexer.t) ~(class_name : string) (open_ : Token.t)
 let class_decl (lx : Lexer.t) : Ast.class_decl =
   let _, class_loc = Lexer.next lx in
   let class_name, _ = ident lx in
+  let parent =
+    match Lexer.peek lx with
+    | Token.KW_EXTENDS, _ ->
+        skip lx;
+        Some (fst (ident lx))
+    | _ -> None
+  in
   expect_section lx ~class_name Token.LPAREN ~section:"field";
   let fields = var_decls lx in
   expect lx Token.RPAREN;
@@ -470,7 +555,7 @@ let class_decl (lx : Lexer.t) : Ast.class_decl =
   in
   let methods = methods [] in
   expect lx Token.RBRACE;
-  { Ast.class_name; fields; constructors; methods; class_loc }
+  { Ast.class_name; parent; fields; constructors; methods; class_loc }
 
 let parse_classes (lx : Lexer.t) : Ast.t =
   let rec loop acc =

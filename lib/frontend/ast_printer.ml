@@ -36,6 +36,8 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
   | MethodCall (receiver, name, args) ->
       Sexp.list [ "invoke" ]
         (sexp_of_expr receiver :: Atom name :: List.map sexp_of_expr args)
+  | SuperCall (name, args) ->
+      Sexp.list [ "super-invoke"; name ] (List.map sexp_of_expr args)
   | Unary (op, e) -> Sexp.list [ "unary"; string_of_unop op ] [ sexp_of_expr e ]
   | Binary (op, l, r) ->
       Sexp.list
@@ -43,6 +45,9 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
         [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
       Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
+  | Cast (ty, e) -> Sexp.list [ "cast"; string_of_ty ty ] [ sexp_of_expr e ]
+  | InstanceOf (e, name) ->
+      Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
 
 let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
   Sexp.list ~box:H
@@ -55,6 +60,8 @@ let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   | CallStmt (receiver, name, args) ->
       Sexp.list [ "invoke-stmt" ]
         (sexp_of_expr receiver :: Atom name :: List.map sexp_of_expr args)
+  | SuperCallStmt (name, args) ->
+      Sexp.list [ "super-invoke-stmt"; name ] (List.map sexp_of_expr args)
   | If (c, then_, else_) ->
       Sexp.list ~box:V [ "if" ]
         [ sexp_of_expr c; sexp_of_block then_; sexp_of_block else_ ]
@@ -88,7 +95,10 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
 let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
   let delegate =
     Option.map
-      (fun args -> Sexp.list [ "delegate" ] (List.map sexp_of_expr args))
+      (function
+        | Ast.This args -> Sexp.list [ "delegate" ] (List.map sexp_of_expr args)
+        | Super args ->
+            Sexp.list [ "super-delegate" ] (List.map sexp_of_expr args))
       c.ctor_delegate
   in
   let body =
@@ -106,13 +116,15 @@ let sexp_of_class (c : Ast.class_decl) : Sexp.t =
   let constructors =
     Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
   in
+  let parent = Option.map (fun p -> Sexp.list [ "extends"; p ] []) c.parent in
   Sexp.list ~box:V [ "class"; c.class_name ]
-    [
-      Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
-      Sexp.list ~box:V [ "constructors" ]
-        (List.map sexp_of_constructor constructors);
-      Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
-    ]
+    (Option.to_list parent
+    @ [
+        Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
+        Sexp.list ~box:V [ "constructors" ]
+          (List.map sexp_of_constructor constructors);
+        Sexp.list ~box:V [ "methods" ] (List.map sexp_of_method c.methods);
+      ])
 
 let dump (ppf : Format.formatter) (program : Ast.t) : unit =
   let items =

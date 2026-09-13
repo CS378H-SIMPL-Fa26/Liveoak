@@ -19,9 +19,13 @@ and expr_kind =
   | Null
   | New of string * expr list
   | MethodCall of expr * string * expr list  (** receiver, method, actuals *)
+  | SuperCall of string * expr list
+      (** [super.m(...)]: [super] is a receiver form, never a value. *)
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
+  | Cast of ty * expr  (** [((T) e)] *)
+  | InstanceOf of expr * string  (** [(e instanceof C)] *)
 
 type var_decl = {
   vty : ty;
@@ -34,6 +38,7 @@ type stmt = { desc : stmt_kind; sloc : Loc.t }
 and stmt_kind =
   | Assign of string * expr
   | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
+  | SuperCallStmt of string * expr list
   | If of expr * block * block
   | While of expr * block
   | Break
@@ -52,12 +57,15 @@ type method_decl = {
   mloc : Loc.t;
 }
 
-(* A constructor body is [this(actuals);]? VarDecl* Stmt*: unlike a Block it
-   may be empty, and the delegation is a prefix rather than a statement. *)
+(** The optional leading delegation of a constructor body, with its actuals. *)
+type delegation = This of expr list | Super of expr list
+
+(* A constructor body is Delegation? VarDecl* Stmt*: unlike a Block it may be
+   empty, and the delegation is a prefix rather than a statement. *)
 type constructor_decl = {
   ctor_name : string;
   ctor_formals : formal list;
-  ctor_delegate : expr list option;  (** actuals of the leading [this(...)] *)
+  ctor_delegate : delegation option;
   ctor_decls : var_decl list;
   ctor_stmts : stmt list;
   ctor_loc : Loc.t;
@@ -65,6 +73,7 @@ type constructor_decl = {
 
 type class_decl = {
   class_name : string;
+  parent : string option;  (** the [extends] clause *)
   fields : var_decl list;
   constructors : constructor_decl Nonempty.t option;
       (** [None] means the implicit field-derived constructor. *)
