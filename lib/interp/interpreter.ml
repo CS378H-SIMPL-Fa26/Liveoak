@@ -187,6 +187,34 @@ let lookup table kind key =
   | Some value -> value
   | None -> invariantf "resolved %s '%s' is absent" kind key
 
+let lookup_class rt name = lookup rt.classes "class" name
+
+let rec is_subclass rt ~sub ~super =
+  sub = super
+  ||
+  match (lookup_class rt sub).parent with
+  | None -> false
+  | Some parent -> is_subclass rt ~sub:parent ~super
+
+let rec effective_fields rt class_name =
+  let cls = lookup_class rt class_name in
+  let inherited =
+    match cls.parent with
+    | None -> []
+    | Some parent -> effective_fields rt parent
+  in
+  inherited @ cls.fields
+
+let rec lookup_virtual_method rt class_name method_name =
+  match String_map.find_opt (key class_name method_name) rt.methods with
+  | Some meth -> meth
+  | None -> (
+      match (lookup_class rt class_name).parent with
+      | Some parent -> lookup_virtual_method rt parent method_name
+      | None ->
+          invariantf "runtime class '%s' has no method '%s'" class_name
+            method_name)
+
 let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   let open Typed_ast.Expr in
   match e.desc with
@@ -198,12 +226,11 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | Null -> Null
   | New (target, args) ->
       let actuals = eval_exprs rt fr args in
-      let cls = lookup rt.classes "class" target.owner in
       let fields =
         Array.of_list
           (List.map
              (fun (f : Typed_ast.Field.t) -> default_value f.ty)
-             cls.fields)
+             (effective_fields rt target.owner))
       in
       let obj = { Value.class_name = target.owner; fields } in
       call_constructor rt obj target actuals;
@@ -222,9 +249,29 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | Cond (condition, yes, no) ->
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
-  (* LO-4: the interpreter does not yet model the class hierarchy. *)
-  | Cast _ -> failwith "interpreter: LO-4 casts are not implemented"
-  | InstanceOf _ -> failwith "interpreter: LO-4 instanceof is not implemented"
+  | Cast (kind, operand) -> (
+      let value = eval_expr rt fr operand in
+      let target =
+        match e.ty with
+        | TClass name -> name
+        | _ -> invariantf "cast expression has a non-class result type"
+      in
+      match (kind, value) with
+      | Upcast, _ | Downcast, Null -> value
+      | Downcast, Object obj
+        when is_subclass rt ~sub:obj.class_name ~super:target ->
+          value
+      | Downcast, Object obj ->
+          raise
+            (Runtime_abort
+               (Runtime_error.cast_failure ~runtime_class:obj.class_name
+                  ~target_class:target))
+      | Downcast, _ -> invariantf "downcast operand is not an object")
+  | InstanceOf (operand, target) -> (
+      match eval_expr rt fr operand with
+      | Null -> Bool false
+      | Object obj -> Bool (is_subclass rt ~sub:obj.class_name ~super:target)
+      | _ -> invariantf "instanceof operand is not an object")
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function
@@ -240,7 +287,12 @@ and invoke rt fr (call : Typed_ast.Expr.call) =
   | Null -> raise (Runtime_abort (Runtime_error.null_receiver call.target.name))
   | _ -> ());
   let meth =
-    lookup rt.methods "method" (key call.target.owner call.target.name)
+    match (call.dispatch, receiver) with
+    | Virtual, Object obj ->
+        lookup_virtual_method rt obj.class_name call.target.name
+    | Virtual, (Input | Output _) | Direct, _ ->
+        lookup rt.methods "method" (key call.target.owner call.target.name)
+    | Virtual, _ -> invariantf "virtual receiver is not an object"
   in
   call_method rt receiver meth actuals
 
@@ -405,7 +457,7 @@ let run_program (Typed_ast.Program classes) =
         Array.of_list
           (List.map
              (fun (f : Typed_ast.Field.t) -> default_value f.ty)
-             main_class.fields);
+             (effective_fields rt main_class.name));
     }
   in
   let ctor = { Typed_ast.Constructor_ref.owner = "Main"; params = [] } in
@@ -414,6 +466,7 @@ let run_program (Typed_ast.Program classes) =
   int_value (call_method rt (Value.Object main_obj) meth [])
 
 let run program =
+  lookahead := None;
   try Ok (run_program program) with
   | Runtime_abort error -> Error error
   | Out_of_memory -> Error Runtime_error.out_of_memory
