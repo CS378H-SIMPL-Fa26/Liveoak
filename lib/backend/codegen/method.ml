@@ -9,15 +9,15 @@ let by_stream ~stderr ~stdout =
     If (Unit, stderr, stdout);
   ]
 
-let intrinsic literals : T.Method.intrinsic -> Instr.t list =
+let intrinsic frame literals : T.Method.intrinsic -> Instr.t list =
   let write_stderr bytes =
     Literals.push literals bytes @ [ Instr.Call "host_write_stderr" ]
   in
   function
-  | Read_int -> Instr.Call "lo_read_int" :: Stmt.leave
-  | Read_bool -> Instr.Call "lo_read_bool" :: Stmt.leave
-  | Read_string -> Instr.Call "lo_read_string" :: Stmt.leave
-  | Eof -> Instr.Call "lo_eof" :: Stmt.leave
+  | Read_int -> Instr.Call "lo_read_int" :: Stmt.return_ frame
+  | Read_bool -> Instr.Call "lo_read_bool" :: Stmt.return_ frame
+  | Read_string -> Instr.Call "lo_read_string" :: Stmt.return_ frame
+  | Eof -> Instr.Call "lo_eof" :: Stmt.return_ frame
   | Print_int ->
       by_stream
         ~stderr:[ Local_get 1; Call "lo.stderr.int" ]
@@ -49,7 +49,7 @@ let emit classes literals ~owner (m : T.Method.t) =
   let body =
     match m.body with
     | Source block -> Stmt.block frame block
-    | Intrinsic i -> intrinsic literals i
+    | Intrinsic i -> intrinsic frame literals i
   in
   Frame.define frame
     ~symbol:(Abi_constants.method_symbol ~owner m.target.name)

@@ -7,7 +7,7 @@ type control = { depth : int; loop_exit : int option }
 
 let body = { depth = 1; loop_exit = None }
 let branch control index = [ Instr.Br (control.depth - 1 - index) ]
-let leave = branch body 0
+let return_ frame = Frame.set_result frame @ branch body 0
 
 let rec emit frame control (s : T.Stmt.t) : Instr.t list =
   match s.desc with
@@ -53,7 +53,7 @@ let rec emit frame control (s : T.Stmt.t) : Instr.t list =
       match control.loop_exit with
       | Some index -> branch control index
       | None -> invalid_arg "Stmt.emit: break outside a loop")
-  | Return e -> Expr.emit frame e @ branch control 0
+  | Return e -> Expr.emit frame e @ Frame.set_result frame @ branch control 0
   | Skip -> []
 
 and block frame control (b : T.Stmt.block) =

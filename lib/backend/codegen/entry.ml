@@ -14,4 +14,4 @@ let emit classes literals : Func.t =
     { params = 0; results = 1 }
     (main
     @ [ Instr.Call (Abi_constants.method_symbol ~owner:"Main" "main") ]
-    @ Stmt.leave)
+    @ Stmt.return_ frame)

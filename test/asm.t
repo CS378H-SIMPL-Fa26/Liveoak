@@ -18,7 +18,7 @@ size and address).
   $ sed -n '/^lo.ctor.Counter.1:/,/end_function/p' counter.s
   lo.ctor.Counter.1:
     .functype lo.ctor.Counter.1 (i32, i32) -> ()
-    .local i32, i32
+    .local i32, i32, i32
     global.get __stack_pointer
     i32.const 16
     i32.sub
@@ -34,10 +34,10 @@ size and address).
     call lo_push_frame
     block
     local.get 1
-    local.set 3
+    local.set 4
     local.get 2
     i32.load 8
-    local.get 3
+    local.get 4
     i32.store 12
     end_block
     call lo_pop_frame
@@ -86,9 +86,11 @@ size and address).
 `new` evaluates the actuals into temporaries, allocates, defaults the String
 field to the empty string, runs the constructor, and yields the object. The
 call that follows parks its receiver in a root, checks it for null once the
-actuals are in, and dispatches through the descriptor's vtable.
+actuals are in, and dispatches through the descriptor's vtable. The return
+leaves its value in a local and branches out of the body block; the value is
+pushed after the frame is released.
 
-  $ sed -n '/^  block i32/,/^  end_block/p' counter.s | sed -n '/lo.class.Counter/,$p'
+  $ sed -n '/^lo.user.Main.main:/,/end_function/p' counter.s | sed -n '/lo.class.Counter/,$p'
     i32.const lo.class.Counter
     call lo_alloc
     i32.store 16
@@ -98,7 +100,7 @@ actuals are in, and dispatches through the descriptor's vtable.
     i32.store 16
     local.get 2
     i32.load 16
-    local.get 3
+    local.get 4
     call lo.ctor.Counter.1
     local.get 2
     i32.load 16
@@ -124,23 +126,17 @@ actuals are in, and dispatches through the descriptor's vtable.
     i32.load 28
     i32.load 0
     call_indirect (i32) -> (i32)
+    local.set 3
     br 0
     unreachable
     end_block
-    block i32
-    local.get 0
-    i32.const lo.class.Main
-    call lo_alloc
-    i32.store 8
-    local.get 0
-    i32.load 8
-    call lo.ctor.Main.0
-    local.get 0
-    i32.load 8
-    call lo.user.Main.main
-    br 0
-    unreachable
-    end_block
+    call lo_pop_frame
+    local.get 2
+    i32.const 32
+    i32.add
+    global.set __stack_pointer
+    local.get 3
+    end_function
 
 The entry point initializes the runtime, constructs `Main` under a frame of
 its own, and returns what `main` returns.
@@ -148,7 +144,7 @@ its own, and returns what `main` returns.
   $ sed -n '/^lo_entry:/,/end_function/p' counter.s
   lo_entry:
     .functype lo_entry () -> (i32)
-    .local i32
+    .local i32, i32
     call lo_runtime_init
     global.get __stack_pointer
     i32.const 16
@@ -163,7 +159,7 @@ its own, and returns what `main` returns.
     i32.store 8
     local.get 0
     call lo_push_frame
-    block i32
+    block
     local.get 0
     i32.const lo.class.Main
     call lo_alloc
@@ -174,6 +170,7 @@ its own, and returns what `main` returns.
     local.get 0
     i32.load 8
     call lo.user.Main.main
+    local.set 1
     br 0
     unreachable
     end_block
@@ -182,6 +179,7 @@ its own, and returns what `main` returns.
     i32.const 16
     i32.add
     global.set __stack_pointer
+    local.get 1
     end_function
 
 A compile error stops before any assembly is written.

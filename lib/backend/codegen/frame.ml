@@ -9,6 +9,7 @@ type t = {
   roots : (int * int) list;  (** frame slot of a pointer variable -> root *)
   initial : Instr.t list;  (** what each fixed root starts as, in order *)
   fp : int;
+  result : int;  (** the wasm local a return leaves its value in *)
   mutable temp_roots : int;
   mutable max_temp_roots : int;
   mutable temp_scalars : int;
@@ -40,6 +41,7 @@ let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
     initial =
       (if receiver then [ Instr.Local_get 0 ] else []) @ List.map initial vars;
     fp = this + List.length formals + List.length locals;
+    result = this + List.length formals + List.length locals + 1;
     temp_roots = 0;
     max_temp_roots = 0;
     temp_scalars = 0;
@@ -48,6 +50,7 @@ let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
 
 let classes frame = frame.classes
 let literals frame = frame.literals
+let set_result frame = [ Instr.Local_set frame.result ]
 
 let load_root frame root =
   [ Instr.Local_get frame.fp; Load (Abi_constants.root_offset root) ]
@@ -79,7 +82,7 @@ let hold frame ~pointer =
     frame.max_temp_roots <- max frame.max_temp_roots frame.temp_roots;
     Root root)
   else
-    let local = frame.fp + 1 + frame.temp_scalars in
+    let local = frame.result + 1 + frame.temp_scalars in
     frame.temp_scalars <- frame.temp_scalars + 1;
     frame.max_temp_scalars <- max frame.max_temp_scalars frame.temp_scalars;
     Scalar local
@@ -104,7 +107,9 @@ let with_temps frame emit =
 
 (* Fixed roots start as recorded; temporaries start null. The frame is
    registered on entry and released after the body's block, which every
-   return branches to with its value. *)
+   return branches to after leaving its value in the result local; the value
+   is pushed once the frame is gone. A branch never carries a value: LLVM 14's
+   assembler, the grading image's, does not account for one. *)
 let define ?(prelude = []) frame ~symbol (signature : Signature.t) body : Func.t
     =
   let initial =
@@ -136,16 +141,16 @@ let define ?(prelude = []) frame ~symbol (signature : Signature.t) body : Func.t
       Global_set Abi_constants.stack_pointer;
     ]
   in
-  let result, fallthrough =
-    if signature.results = 0 then (Instr.Unit, [])
-    else (I32, [ Instr.Unreachable ])
+  let fallthrough, result =
+    if signature.results = 0 then ([], [])
+    else ([ Instr.Unreachable ], [ Instr.Local_get frame.result ])
   in
   {
     symbol;
     signature;
-    locals = frame.locals + 1 + frame.max_temp_scalars;
+    locals = frame.locals + 2 + frame.max_temp_scalars;
     body =
       prelude @ prologue
-      @ [ Instr.Block (result, body @ fallthrough) ]
-      @ epilogue;
+      @ [ Instr.Block (Unit, body @ fallthrough) ]
+      @ epilogue @ result;
   }

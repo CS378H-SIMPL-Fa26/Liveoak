@@ -230,8 +230,12 @@ invisible to the collector. The frame itself is registered with
 from the linker's `__stack_pointer` stack (§7.3.2).
 
 **`return` is a branch, not `return`.** The epilogue must run once, after
-the body, so a body is one `Block` and `Return e` is `e; br` to it
-(`Stmt`); the function's result type is the block's.
+the body, so a body is one `Block` and `Return e` is `e; local.set r; br` to
+it (`Stmt`), with `local.get r` after the epilogue. The value travels in a
+local rather than on the branch because LLVM 14's assembler, the grading
+image's, does not credit a `br` with consuming its operand and rejects the
+function with "superfluous return values"; a valueless branch is read the
+same by every version.
 
 **Method calls** evaluate the receiver, then the actuals left to right
 (LO-3 §3.4.3), then check the receiver for null and call

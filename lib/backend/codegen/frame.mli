@@ -3,8 +3,8 @@
     Pointer-typed variables live only in the frame's root slots, where the
     collector can see and update them; scalars and the frame address live in
     wasm locals. Wasm local numbering: [this] and the formals are the
-    parameters, then the hoisted locals, then the frame address, then the scalar
-    temporaries. *)
+    parameters, then the hoisted locals, then the frame address, then the result
+    local, then the scalar temporaries. *)
 
 module T := Liveoak_sema.Typed_ast
 open Wasm
@@ -32,6 +32,10 @@ val read : t -> T.Var.t -> Instr.t list
 
 val write : t -> T.Var.t -> Instr.t list -> Instr.t list
 (** [write frame v value] stores what [value] computes into [v]. *)
+
+val set_result : t -> Instr.t list
+(** Leave the value on the stack in the result local, for [define] to return
+    once the frame is released. *)
 
 (** {1 Temporaries}
 
@@ -61,5 +65,6 @@ val define :
   Func.t
 (** The finished function: [prelude] runs first, before the frame exists; then
     the frame is registered on entry and released after the body's block, which
-    every return branches to with its value. Pointer formals are copied into
-    their roots and never read from their parameters again. *)
+    every return branches to, its value left in the result local and pushed
+    last. Pointer formals are copied into their roots and never read from their
+    parameters again. *)
