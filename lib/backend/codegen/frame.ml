@@ -16,7 +16,8 @@ type t = {
 }
 
 (* Roots: the receiver, then every pointer formal and local. A formal's root
-   starts as its parameter, a local's as null. *)
+   starts as its parameter, a local's as its type's default: the empty string
+   for a String, null for a class. *)
 let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
     ~(locals : T.Var.t list) =
   let this = if receiver then 1 else 0 in
@@ -26,6 +27,8 @@ let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
   let vars = pointers formals @ pointers locals in
   let initial (v : T.Var.t) =
     if v.slot < List.length formals then Instr.Local_get (this + v.slot)
+    else if v.ty = Liveoak_frontend.Ast.TString then
+      Instr.Address Abi_constants.empty_string
     else Instr.int 0
   in
   {
