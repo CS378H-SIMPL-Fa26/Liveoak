@@ -1,0 +1,31 @@
+; The conformance harness as a library; bin/lo_test_runner.ml runs it.
+; Optional: the grading environment has none of its libraries, and must
+; still build the compiler with a plain `dune build`.
+; layout/ reads the suite and writes the output directory, config/ holds the
+; run's settings, job/ says what a test needs run and verified (the mode and
+; the category's contract live with the test case),
+; event_loop_core/ runs jobs (handles and the scheduler), ui/ renders; all
+; share this library's namespace.
+
+(include_subdirs unqualified)
+
+(library
+ (name liveoak_test_runner)
+ (optional)
+ (libraries
+  base
+  sexplib0
+  ppx_compare.runtime-lib
+  ppx_enumerate.runtime-lib
+  stdio
+  core
+  core_unix
+  core_unix.sys_unix
+  core_unix.filename_unix
+  unix
+  lwt
+  lwt.unix
+  lambda-term
+  zed)
+ (preprocess
+  (pps ppx_let ppx_sexp_conv ppx_compare ppx_enumerate)))
