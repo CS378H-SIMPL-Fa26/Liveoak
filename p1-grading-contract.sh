@@ -62,9 +62,11 @@ LO_BIN="$LO_ROOT/_build/default/bin/main.exe"
 # The grader only ever runs class-shaped programs (LO-3 and later), which is
 # liveoakc's default parser entry; the -lo2 flag is never passed here.
 
-# The wasm32 runtime archive `lo-compile` links against (runtime ABI §4.1).
+# The wasm32 runtime archive `lo-compile` links against (runtime ABI §4.1),
+# built by `lo-build` from the vendored runtime crate in `runtime/rust`.
 # Override it in the environment to point at another build of the runtime.
-LO_RUNTIME_LIB="${LO_RUNTIME_LIB:-$LO_ROOT/../lo-runtime/rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a}"
+LO_RUNTIME_DIR="$LO_ROOT/runtime"
+LO_RUNTIME_LIB="${LO_RUNTIME_LIB:-$LO_RUNTIME_DIR/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a}"
 
 
 # -----------------------------------------------------------------------------
@@ -92,7 +94,12 @@ lo-build() {
     # the test binaries. Everything needed (ocaml 5.4.0, dune, core, core_unix,
     # ppx_let) is preinstalled in the grading image; nothing is fetched.
     ( cd "$LO_ROOT" && dune build --profile release --cache=disabled ./bin/main.exe ) || return 1
-    test -x "$LO_BIN"
+    test -x "$LO_BIN" || return 1
+    # The runtime archive, from the vendored crate. It has no dependencies,
+    # so cargo needs no network; only the library is built.
+    ( cd "$LO_RUNTIME_DIR/rust" &&
+      cargo build --release --lib --target wasm32-unknown-unknown ) || return 1
+    test -f "$LO_RUNTIME_LIB"
 }
 
 

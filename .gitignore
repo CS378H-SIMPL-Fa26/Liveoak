@@ -40,3 +40,4 @@ _opam/
 result
 result-*
 test-outputs/
+runtime/rust/target/

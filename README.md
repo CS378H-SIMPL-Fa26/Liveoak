@@ -103,7 +103,7 @@ the runtime archive and run it under the course host:
 ```sh
 dune exec liveoakc -- compile prog.lo -o prog.o
 wasm-ld --no-entry --export=lo_entry --allow-undefined \
-  prog.o ../lo-runtime/rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a \
+  prog.o runtime/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a \
   -o prog.wasm
 wasmrun prog.wasm            # exits with Main.main's return value
 ```
@@ -138,9 +138,10 @@ What the generated code looks like, following the runtime ABI on wasm32:
   program traps).
 - `&` and `|` short-circuit; `/` and `%` are total, via `lo.idiv`/`lo.imod`.
 
-The `lo-runtime` skeleton's string operations are stubs that trap, so
-programs that use strings need an archive built with them implemented (the
-grading runtime has them).
+`runtime/rust` is the course runtime's Rust crate, vendored from `lo-runtime`
+at a0452ad (with the string operations implemented), and `runtime/runtime-abi.md`
+its ABI; `lo-build` in `p1-grading-contract.sh` builds the crate's wasm32
+archive, and `lo-compile` links against it.
 
 ## Developing
 
