@@ -8,6 +8,7 @@
   liveoak_frontend
   liveoak_sema
   liveoak_interp
+  liveoak_backend
   core
   core_unix.command_unix)
  (preprocess

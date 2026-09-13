@@ -35,6 +35,9 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
 - `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
+- `lib/backend/`: library `liveoak_backend`; `wasm` emits LLVM-style
+  WebAssembly assembly for the checked `Typed_ast`, per the runtime ABI (see
+  below). One pass over the tree after a pre-scan of the class declarations.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
   the stdlib.
@@ -58,6 +61,9 @@ check      run the pipeline (parse, wellformed, resolve, typecheck, entrypoint)
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
 interpret  run the pipeline and execute the checked LO-3 program
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
+asm        run the pipeline and print WebAssembly assembly (.s) for clang
+compile    as asm, then assemble with clang: -o FILE names the relocatable
+           object
 ```
 
 The CLI is built on `Core.Command` (see `bin/main.ml`); `liveoakc help`
@@ -70,6 +76,55 @@ bits). Runtime aborts print their specified message to stderr.
 Other exit codes: `0` ok, `1` compile error (diagnostic on stderr as
 `file:line: error[E_CODE]: message`) or bad command line, `2` unreadable
 input.
+
+## The WebAssembly back end
+
+`liveoakc compile` emits the program as one relocatable `wasm32-unknown-unknown`
+object with unresolved references to the runtime's entry points; `clang` (on
+PATH, with the WebAssembly target) does the encoding. Link the object against
+the runtime archive and run it under the course host:
+
+```sh
+dune exec liveoakc -- compile prog.lo -o prog.o
+wasm-ld --no-entry --export=lo_entry --allow-undefined \
+  prog.o ../lo-runtime/rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a \
+  -o prog.wasm
+wasmrun prog.wasm            # exits with Main.main's return value
+```
+
+`test/conformance/README.md` describes `lo_test_runner`, which drives exactly
+this pipeline over the course suite; `test/programs/` holds this repository's
+own programs in the suite's layout (`--tests test/programs`), among them a
+collector stress test.
+
+What the generated code looks like, following the runtime ABI on wasm32:
+
+- Every LO value is an `i32`; object references are offsets into linear
+  memory and `null` is 0. Objects carry the 12-byte header; fields follow at
+  4-byte strides. Each class gets a name, its pointer-field offsets, a vtable
+  in method-declaration order, and the 32-byte descriptor, all in `.rodata`.
+- Method calls evaluate the receiver, then the actuals, then check the
+  receiver for null (`lo_abort_null_receiver`) and dispatch through the
+  receiver's descriptor with `call_indirect`. Constructors and the runtime
+  are called directly. `new` allocates with `lo_alloc`, stores
+  `LO_EMPTY_STRING` into every String field, then runs the constructor.
+- Every function registers a shadow-stack frame (`lo_push_frame`) carved from
+  the linker's `__stack_pointer` stack. Pointer-typed variables live only in
+  the frame's roots, so the collector sees and updates them; scalars live in
+  wasm locals. When a pointer would otherwise sit on the operand stack while
+  a later operand may collect, the operands are parked in the frame's
+  temporary roots until all are computed. Pointer stores into fields go
+  through `lo_gc_write_barrier`.
+- `in`, `out` and `err` are static `Input`/`Output` objects in `.data`; the
+  preamble methods are ordinary vtable entries whose bodies call the
+  `lo_read_*`/`lo_print_*` entry points. `err` prints through the host's
+  `host_write_stderr` import (the harness only surfaces that buffer when the
+  program traps).
+- `&` and `|` short-circuit; `/` and `%` are total, via `lo.idiv`/`lo.imod`.
+
+The `lo-runtime` skeleton's string operations are stubs that trap, so
+programs that use strings need an archive built with them implemented (the
+grading runtime has them).
 
 ## Developing
 

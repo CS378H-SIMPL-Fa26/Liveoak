@@ -216,6 +216,35 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   with_diagnostics ~file:name (fun () ->
       try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
 
+let compiled_wasm (ctx : Pass.ctx) (src : string) : Liveoak_backend.Wasm.t =
+  Liveoak_backend.Wasm.create (checked_program ctx src)
+
+let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
+  let name, src = read_input file in
+  with_diagnostics ~file:name (fun () ->
+      try Liveoak_backend.Wasm.write stdout (compiled_wasm ctx src)
+      with Pass.Stop -> ())
+
+(* The object is the contract with the grader and the test runner: write the
+   assembly to a temporary file and let clang encode the relocatable object. *)
+let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
+    =
+  let name, src = read_input file in
+  with_diagnostics ~file:name (fun () ->
+      try
+        let wasm = compiled_wasm ctx src in
+        let asm = Filename.temp_file "liveoakc" ".s" in
+        Out_channel.with_open_bin asm (fun oc ->
+            Liveoak_backend.Wasm.write oc wasm);
+        let status =
+          Sys.command
+            (Printf.sprintf "clang --target=wasm32-unknown-unknown -c %s -o %s"
+               (Filename.quote asm) (Filename.quote out))
+        in
+        Sys.remove asm;
+        if status <> 0 then exit 1
+      with Pass.Stop -> ())
+
 let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
@@ -279,6 +308,19 @@ let interpret_command : Command.t =
     (let%map_open.Command file = file_param and ctx = pipeline_params in
      fun () -> cmd_interpret file ~ctx)
 
+let asm_command : Command.t =
+  Command.basic ~summary:"emit LLVM-style WebAssembly assembly for clang"
+    (let%map_open.Command file = file_param and ctx = pipeline_params in
+     fun () -> cmd_asm file ~ctx)
+
+let compile_command : Command.t =
+  Command.basic
+    ~summary:"compile to a relocatable WebAssembly object (assembled by clang)"
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and out = flag "-o" (required string) ~doc:"FILE the object to write" in
+     fun () -> cmd_compile file ~ctx ~out)
+
 let command : Command.t =
   Command.group ~summary:"The LiveOak compiler"
     [
@@ -288,6 +330,8 @@ let command : Command.t =
       ("roundtrip", roundtrip_command);
       ("check", check_command);
       ("interpret", interpret_command);
+      ("asm", asm_command);
+      ("compile", compile_command);
     ]
 
 let () = Command_unix.run command
