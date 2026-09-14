@@ -37,105 +37,137 @@ let binary : Typed_ast.Expr.binop -> Body.t = function
   | Slt -> [ "call lo_string_compare"; i32 0; "i32.lt_s" ]
   | Sgt -> [ "call lo_string_compare"; i32 0; "i32.gt_s" ]
 
-let rec expr env (e : Typed_ast.Expr.t) : Body.t =
+(* Expressions and statements thread a cursor: how many of the frame's
+   temporaries the body has claimed so far. Each emitter returns its code
+   and the cursor after it. *)
+
+let rec expr env cursor (e : Typed_ast.Expr.t) : Body.t * Frame.cursor =
   match e.desc with
-  | Lit (LInt n) -> [ "i32.const " ^ Int32.to_string n ]
-  | Lit (LBool b) -> [ i32 (if b then 1 else 0) ]
-  | Lit (LString "") -> [ address Abi_constants.empty_string ]
-  | Lit (LString s) -> literal s @ [ "call lo_string_new" ]
-  | Var (Local v) -> Frame.read env.frame (Frame.place env.frame v)
+  | Lit (LInt n) -> ([ "i32.const " ^ Int32.to_string n ], cursor)
+  | Lit (LBool b) -> ([ i32 (if b then 1 else 0) ], cursor)
+  | Lit (LString "") -> ([ address Abi_constants.empty_string ], cursor)
+  | Lit (LString s) -> (literal s @ [ "call lo_string_new" ], cursor)
+  | Var (Local v) -> (Frame.read env.frame (Frame.place env.frame v), cursor)
   | Var (Field f) ->
-      Frame.read env.frame (Frame.self env.frame)
-      @ [ load (Abi_constants.field_offset f.index) ]
-  | Var (Global g) -> [ address (Abi_constants.global_symbol g) ]
-  | This -> Frame.read env.frame (Frame.self env.frame)
-  | Null -> [ i32 0 ]
+      ( Frame.read env.frame (Frame.self env.frame)
+        @ [ load (Abi_constants.field_offset f.index) ],
+        cursor )
+  | Var (Global g) -> ([ address (Abi_constants.global_symbol g) ], cursor)
+  | This -> (Frame.read env.frame (Frame.self env.frame), cursor)
+  | Null -> ([ i32 0 ], cursor)
   | New (target, actuals) ->
       (* The actuals, then the allocation, the constructor, and the object.
          lo_alloc zero-fills; the constructor defaults the String fields. *)
-      let stores, loads = stage env actuals in
-      let obj = Frame.temporary env.frame e.ty in
-      stores
-      @ Frame.write env.frame obj
-          [ address (Abi_constants.class_symbol target.owner); "call lo_alloc" ]
-      @ Frame.read env.frame obj @ loads
-      @ [
-          "call "
-          ^ Abi_constants.constructor_symbol ~owner:target.owner
-              (List.length actuals);
-        ]
-      @ Frame.read env.frame obj
-  | MethodCall c -> call env c
-  | Unary (Ineg, x) -> (i32 0 :: expr env x) @ [ "i32.sub" ]
-  | Unary (Not, x) -> expr env x @ [ "i32.eqz" ]
-  | Unary (Srev, x) -> expr env x @ [ "call lo_string_reverse" ]
+      let obj, cursor = Frame.temporary env.frame cursor e.ty in
+      let (stores, loads), cursor = stage env cursor actuals in
+      ( stores
+        @ Frame.write env.frame obj
+            [
+              address (Abi_constants.class_symbol target.owner); "call lo_alloc";
+            ]
+        @ Frame.read env.frame obj @ loads
+        @ [
+            "call "
+            ^ Abi_constants.constructor_symbol ~owner:target.owner
+                (List.length actuals);
+          ]
+        @ Frame.read env.frame obj,
+        cursor )
+  | MethodCall c -> call env cursor c
+  | Unary (Ineg, x) ->
+      let x, cursor = expr env cursor x in
+      ((i32 0 :: x) @ [ "i32.sub" ], cursor)
+  | Unary (Not, x) ->
+      let x, cursor = expr env cursor x in
+      (x @ [ "i32.eqz" ], cursor)
+  | Unary (Srev, x) ->
+      let x, cursor = expr env cursor x in
+      (x @ [ "call lo_string_reverse" ], cursor)
   (* & and | evaluate their right operand only when the left leaves the
      answer open. *)
   | Binary (And, l, r) ->
-      expr env l @ Body.if_ ~result:true (expr env r) [ i32 0 ]
+      let l, cursor = expr env cursor l in
+      let r, cursor = expr env cursor r in
+      (l @ Body.if_ ~result:true r [ i32 0 ], cursor)
   | Binary (Or, l, r) ->
-      expr env l @ Body.if_ ~result:true [ i32 1 ] (expr env r)
+      let l, cursor = expr env cursor l in
+      let r, cursor = expr env cursor r in
+      (l @ Body.if_ ~result:true [ i32 1 ] r, cursor)
   | Binary (op, l, r) ->
-      let stores, loads = stage env [ l; r ] in
-      stores @ loads @ binary op
+      let (stores, loads), cursor = stage env cursor [ l; r ] in
+      (stores @ loads @ binary op, cursor)
   | Cond (c, yes, no) ->
-      expr env c @ Body.if_ ~result:true (expr env yes) (expr env no)
-  | Cast (Upcast, operand) -> expr env operand
+      let c, cursor = expr env cursor c in
+      let yes, cursor = expr env cursor yes in
+      let no, cursor = expr env cursor no in
+      (c @ Body.if_ ~result:true yes no, cursor)
+  | Cast (Upcast, operand) -> expr env cursor operand
   | Cast (Downcast, operand) ->
       let target =
         match e.ty with
         | TClass name -> name
         | _ -> invalid_arg "Emit.expr: cast result is not a class"
       in
-      expr env operand
-      @ [ address (Abi_constants.class_symbol target); "call lo_cast_check" ]
+      let operand, cursor = expr env cursor operand in
+      ( operand
+        @ [ address (Abi_constants.class_symbol target); "call lo_cast_check" ],
+        cursor )
   | InstanceOf (operand, target) ->
-      expr env operand
-      @ [ address (Abi_constants.class_symbol target); "call lo_instanceof" ]
+      let operand, cursor = expr env cursor operand in
+      ( operand
+        @ [ address (Abi_constants.class_symbol target); "call lo_instanceof" ],
+        cursor )
 
 (* Receiver, then the actuals, then the null check, then dispatch. A direct
    call ([super.m(...)]) has [this] as receiver and a statically resolved
    target, so it needs neither the check nor the vtable. *)
-and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
-  let self = Frame.temporary env.frame receiver.ty in
-  let receiver = Frame.write env.frame self (expr env receiver) in
-  let stores, loads = stage ~receiver:self env actuals in
-  match dispatch with
-  | Direct ->
-      receiver @ stores @ loads
-      @ [
-          "call " ^ Abi_constants.method_symbol ~owner:target.owner target.name;
-        ]
-  | Virtual ->
-      let abort =
-        literal target.name @ [ "call lo_abort_null_receiver"; "unreachable" ]
-      in
-      receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
-      @ Body.if_ abort [] @ loads @ Frame.read env.frame self
-      @ [
-          load 0;
-          load Abi_constants.descriptor_vtable_offset;
-          load (4 * Layout.slot env.layout target);
-          "call_indirect "
-          ^ Signature.to_string (Abi_constants.signature_of target);
-        ]
+and call env cursor
+    ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
+  let self, cursor = Frame.temporary env.frame cursor receiver.ty in
+  let receiver, cursor = expr env cursor receiver in
+  let receiver = Frame.write env.frame self receiver in
+  let (stores, loads), cursor = stage ~receiver:self env cursor actuals in
+  ( (match dispatch with
+    | Direct ->
+        receiver @ stores @ loads
+        @ [
+            "call "
+            ^ Abi_constants.method_symbol ~owner:target.owner target.name;
+          ]
+    | Virtual ->
+        let abort =
+          literal target.name @ [ "call lo_abort_null_receiver"; "unreachable" ]
+        in
+        receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
+        @ Body.if_ abort [] @ loads @ Frame.read env.frame self
+        @ [
+            load 0;
+            load Abi_constants.descriptor_vtable_offset;
+            load (4 * Layout.slot env.layout target);
+            "call_indirect "
+            ^ Signature.to_string (Abi_constants.signature_of target);
+          ]),
+    cursor )
 
 (* Helper: code that evaluates the actuals left to right into temporaries,
    and code that pushes them (after [receiver], when given), in that order.
    A pointer never waits on the operand stack, where a collection could not
    update it; a scalar leaves the stack too, so the order is kept. *)
-and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
+and stage ?receiver env cursor (actuals : Typed_ast.Expr.t list) =
   let push_receiver =
     match receiver with Some self -> Frame.read env.frame self | None -> []
   in
-  let held =
-    List.map
-      (fun (e : Typed_ast.Expr.t) -> Frame.temporary env.frame e.ty)
-      actuals
+  let stores, loads, cursor =
+    List.fold_left
+      (fun (stores, loads, cursor) (e : Typed_ast.Expr.t) ->
+        let held, cursor = Frame.temporary env.frame cursor e.ty in
+        let value, cursor = expr env cursor e in
+        ( stores @ Frame.write env.frame held value,
+          loads @ Frame.read env.frame held,
+          cursor ))
+      ([], [], cursor) actuals
   in
-  ( List.concat
-      (List.map2 (fun h e -> Frame.write env.frame h (expr env e)) held actuals),
-    push_receiver @ List.concat_map (Frame.read env.frame) held )
+  ((stores, push_receiver @ loads), cursor)
 
 (* ------------------------------------------------------------------------ *)
 (* Stmt                                                                      *)
@@ -151,14 +183,16 @@ let branch control index = [ "br " ^ Int.to_string (control.depth - 1 - index) ]
 let return_ env value =
   Frame.write env.frame (Frame.result env.frame) value @ branch body 0
 
-let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t =
+let rec stmt env cursor control (s : Typed_ast.Stmt.t) : Body.t * Frame.cursor =
   match s.desc with
   | Assign (Local v, e) ->
-      Frame.write env.frame (Frame.place env.frame v) (expr env e)
+      let value, cursor = expr env cursor e in
+      (Frame.write env.frame (Frame.place env.frame v) value, cursor)
   | Assign (Field f, e) ->
       (* The value is computed before `this` is loaded, since it may collect.
          Pointer stores go through the write barrier the ABI mandates. *)
-      let value = Frame.temporary env.frame f.ty in
+      let value, cursor = Frame.temporary env.frame cursor f.ty in
+      let e, cursor = expr env cursor e in
       let store =
         if Abi_constants.is_pointer f.ty then
           i32 (Abi_constants.field_offset f.index)
@@ -168,36 +202,48 @@ let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t =
           Frame.read env.frame value
           @ [ store (Abi_constants.field_offset f.index) ]
       in
-      Frame.write env.frame value (expr env e)
-      @ Frame.read env.frame (Frame.self env.frame)
-      @ store
-  | CallStmt c -> call env c
+      ( Frame.write env.frame value e
+        @ Frame.read env.frame (Frame.self env.frame)
+        @ store,
+        cursor )
+  | CallStmt c -> call env cursor c
   | If (c, yes, no) ->
       let inner = { control with depth = control.depth + 1 } in
-      expr env c @ Body.if_ (block env inner yes) (block env inner no)
+      let c, cursor = expr env cursor c in
+      let yes, cursor = block env cursor inner yes in
+      let no, cursor = block env cursor inner no in
+      (c @ Body.if_ yes no, cursor)
   | While (c, b) ->
       (* The block is the loop's exit; inside, depth 0 repeats the loop and
          depth 1 leaves it. *)
       let inner =
         { depth = control.depth + 2; loop_exit = Some control.depth }
       in
-      Body.block
-        (Body.loop
-           (expr env c @ [ "i32.eqz"; "br_if 1" ] @ block env inner b
-          @ [ "br 0" ]))
+      let c, cursor = expr env cursor c in
+      let b, cursor = block env cursor inner b in
+      ( Body.block (Body.loop (c @ [ "i32.eqz"; "br_if 1" ] @ b @ [ "br 0" ])),
+        cursor )
   | Break -> (
       match control.loop_exit with
-      | Some index -> branch control index
+      | Some index -> (branch control index, cursor)
       | None -> invalid_arg "Emit.stmt: break outside a loop")
   | Return e ->
-      Frame.write env.frame (Frame.result env.frame) (expr env e)
-      @ branch control 0
-  | Skip -> []
+      let e, cursor = expr env cursor e in
+      ( Frame.write env.frame (Frame.result env.frame) e @ branch control 0,
+        cursor )
+  | Skip -> ([], cursor)
 
-and block env control (b : Typed_ast.Stmt.block) =
-  List.concat_map (stmt env control) (Liveoak_support.Nonempty.to_list b)
+and block env cursor control (b : Typed_ast.Stmt.block) =
+  stmts env cursor control (Liveoak_support.Nonempty.to_list b)
 
-let block env b = block env body b
+and stmts env cursor control (ss : Typed_ast.Stmt.t list) =
+  List.fold_left
+    (fun (code, cursor) s ->
+      let s, cursor = stmt env cursor control s in
+      (code @ s, cursor))
+    ([], cursor) ss
+
+let block env b = fst (block env Frame.start body b)
 
 (* ------------------------------------------------------------------------ *)
 (* Method                                                                    *)
@@ -252,15 +298,18 @@ let method_ layout (m : Typed_ast.Method.t) =
 
 (* [this(...)]: the same object, another constructor of the class. *)
 let delegation env (d : Typed_ast.Constructor.delegation) =
-  let self = Frame.temporary env.frame (TClass d.target.owner) in
-  let stores, loads = stage ~receiver:self env d.actuals in
-  Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
-  @ stores @ loads
-  @ [
-      "call "
-      ^ Abi_constants.constructor_symbol ~owner:d.target.owner
-          (List.length d.actuals);
-    ]
+  let self, cursor =
+    Frame.temporary env.frame Frame.start (TClass d.target.owner)
+  in
+  let (stores, loads), cursor = stage ~receiver:self env cursor d.actuals in
+  ( Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
+    @ stores @ loads
+    @ [
+        "call "
+        ^ Abi_constants.constructor_symbol ~owner:d.target.owner
+            (List.length d.actuals);
+      ],
+    cursor )
 
 (* A constructor first defaults the String fields — lo_alloc zero-fills,
    and zero is null, but a String starts as the empty string (ABI §3.1) —
@@ -274,11 +323,14 @@ let constructor layout (c : Typed_ast.Constructor.t) =
         store (Abi_constants.field_offset f.index);
       ]
   in
+  let delegation, cursor =
+    Option.fold ~none:([], Frame.start) ~some:(delegation env) c.delegate
+  in
+  let body, _ = stmts env cursor body c.body in
   Frame.define env.frame
     (List.concat_map empty_string
        (Abi_constants.string_fields layout c.target.owner)
-    @ Option.fold ~none:[] ~some:(delegation env) c.delegate
-    @ List.concat_map (stmt env body) c.body)
+    @ delegation @ body)
 
 (* ------------------------------------------------------------------------ *)
 (* Class                                                                     *)

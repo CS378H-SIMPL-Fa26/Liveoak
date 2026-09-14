@@ -50,9 +50,15 @@ val result : t -> place
 (** Where a return leaves its value, for [define] to push once the frame is
     released. *)
 
-val temporary : t -> Liveoak_frontend.Ast.ty -> place
-(** The next place for an unnamed value of that type, in the order the body was
-    counted: a root for a pointer, a wasm local for a scalar. *)
+type cursor
+(** How many temporaries a body has claimed so far. Emission threads it: each
+    claim returns the place and the cursor after it. *)
+
+val start : cursor
+
+val temporary : t -> cursor -> Liveoak_frontend.Ast.ty -> place * cursor
+(** The next place for an unnamed value of that type: a root for a pointer, a
+    wasm local for a scalar. *)
 
 val read : t -> place -> Body.t
 

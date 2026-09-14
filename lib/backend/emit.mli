@@ -18,10 +18,10 @@ type env = { layout : Liveoak_ir.Layout.t; frame : Frame.t }
 (** What a body is emitted against: the program's class layout, and the
     function's frame. *)
 
-val expr : env -> Typed_ast.Expr.t -> Body.t
+val expr : env -> Frame.cursor -> Typed_ast.Expr.t -> Body.t * Frame.cursor
 (** Leaves one [i32] on the operand stack. *)
 
-val call : env -> Typed_ast.Expr.call -> Body.t
+val call : env -> Frame.cursor -> Typed_ast.Expr.call -> Body.t * Frame.cursor
 (** Receiver, then the actuals, then the null check, then dispatch; leaves the
     result, if the method has one. Shared by [MethodCall] and [CallStmt]. *)
 

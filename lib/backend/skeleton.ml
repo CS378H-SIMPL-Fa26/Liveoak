@@ -183,7 +183,7 @@ let stderr_int : Func.t =
    constructor. *)
 let start : Func.t =
   let frame = Frame.of_entry () in
-  let main = Frame.temporary frame (TClass "Main") in
+  let main, _ = Frame.temporary frame Frame.start (TClass "Main") in
   Frame.define frame
     (Frame.write frame (Frame.result frame)
        (Frame.write frame main
