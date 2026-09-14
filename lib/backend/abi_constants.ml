@@ -12,6 +12,7 @@ let descriptor_size = 32
 let descriptor_vtable_offset = 28
 let string_length_offset = 12
 let string_data_offset = 16
+(* A ShadowFrame is parent, num_roots, then the roots; 16-byte aligned. *)
 let root_offset index = 8 + (4 * index)
 let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let stream_offset = field_offset 0
