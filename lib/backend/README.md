@@ -1,10 +1,11 @@
 # The back end's model of WebAssembly
 
-`wasm.ml` is a typed model of what the back end emits. Its types are not
-invented: each is a restriction of a production in the WebAssembly Core
-Specification, printed in the dialect LLVM's assembler reads. This note
-documents that correspondence, so a reader can check the model against
-something normative and see exactly what was left out and why.
+`wasm.ml` models what the back end assembles a program from — declarations,
+functions, data — printed in the dialect LLVM's assembler reads. A function's
+body is the assembly text itself. This note documents which instructions the
+back end emits and the production of the WebAssembly Core Specification each
+one instantiates, so a reader can check the output against something
+normative and see exactly what was left out and why.
 
 ## Sources
 
@@ -12,7 +13,7 @@ something normative and see exactly what was left out and why.
    <https://webassembly.github.io/spec/core/>. Two chapters matter:
    - *Structure → Instructions*
      (<https://webassembly.github.io/spec/core/syntax/instructions.html>):
-     the abstract syntax, the grammar `Wasm.Instr.t` restricts.
+     the abstract syntax the emitted instructions instantiate.
    - *Text Format → Instructions*
      (<https://webassembly.github.io/spec/core/text/instructions.html>):
      the standard text form, which LLVM's dialect departs from in a few
@@ -32,17 +33,17 @@ something normative and see exactly what was left out and why.
    (`R_WASM_TABLE_INDEX_I32`) turn into.
 4. **The course reference**, chapter 7 *WebAssembly Back End*, §7.3
    *Instruction subset*: the course's own statement of which instructions
-   the back end emits. `Wasm.Instr.t` is that subset, plus the three
+   the back end emits. What follows is that subset, plus the three
    instructions `err`'s integer formatter needs (§7.3.4 allows them where
    "the runtime's own string code" would need them).
 
-## `Wasm.Instr.t` against the abstract syntax
+## The instructions emitted, against the abstract syntax
 
 The specification's instruction grammar (§ Structure → Instructions) is
 parameterised by a number type; every alternative below is the `i32` case,
 since the course's value model makes every LO value an `i32` (reference
-§7.1.2). Left: the model's constructor. Middle: the production it
-instantiates. Right: how `Instr.to_lines` spells it, which is LLVM's text.
+§7.1.2). Left: the text `Emit` emits, which is LLVM's spelling. Right:
+the production it instantiates.
 
 ### Numeric instructions
 
@@ -53,28 +54,27 @@ testop_iN ::= eqz
 relop_iN  ::= eq | ne | lt_sx | gt_sx | le_sx | ge_sx
 ```
 
-| constructor | production | text |
-|---|---|---|
-| `Const n` | `i32.const n` | `i32.const n` |
-| `Add`, `Sub`, `Mul` | `i32.binop`, binop ∈ {add, sub, mul} | `i32.add` … |
-| `Div_s`, `Rem_s` | `i32.binop`, binop ∈ {div_s, rem_s} | `i32.div_s`, `i32.rem_s` |
-| `Div_u`, `Rem_u` | `i32.binop`, binop ∈ {div_u, rem_u} | `i32.div_u`, `i32.rem_u` |
-| `And`, `Or` | `i32.binop`, binop ∈ {and, or} | `i32.and`, `i32.or` |
-| `Eqz` | `i32.testop` | `i32.eqz` |
-| `Eq`, `Lt_s`, `Gt_s` | `i32.relop`, relop ∈ {eq, lt_s, gt_s} | `i32.eq` … |
+| emitted | production |
+|---|---|
+| `i32.const n` | `i32.const n` |
+| `i32.add`, `i32.sub`, `i32.mul` | `i32.binop`, binop ∈ {add, sub, mul} |
+| `i32.div_s`, `i32.rem_s` | `i32.binop`, binop ∈ {div_s, rem_s} |
+| `i32.div_u`, `i32.rem_u` | `i32.binop`, binop ∈ {div_u, rem_u} |
+| `i32.and`, `i32.or` | `i32.binop`, binop ∈ {and, or} |
+| `i32.eqz` | `i32.testop` |
+| `i32.eq`, `i32.lt_s`, `i32.gt_s` | `i32.relop`, relop ∈ {eq, lt_s, gt_s} |
 
-`Address symbol` is also `i32.const`, with a symbolic immediate: in the
-object, that is `i32.const` plus an `R_WASM_MEMORY_ADDR_SLEB` relocation
-the linker resolves to the symbol's address (Linking.md). The model keeps
-it distinct from `Const` because it is the one place a number is not known
-until link time.
+`i32.const <symbol>` is the same production with a symbolic immediate: in
+the object, that is `i32.const` plus an `R_WASM_MEMORY_ADDR_SLEB` relocation
+the linker resolves to the symbol's address (Linking.md). It is the one
+place a number is not known until link time.
 
 Omitted, with the production that would admit them: the `unop_iN` family
 (`clz`, `ctz`, `popcnt`, `extend`), the rest of `binop_iN` (`xor`, shifts,
 rotates), `ne`/`le`/`ge` and every unsigned `relop`, and all conversion
 operators (`cvtop`) — LO has one numeric type, so there is nothing to
-convert. `Div_u`/`Rem_u` are present only for the stderr integer formatter
-(reference §7.3.4).
+convert. `i32.div_u`/`i32.rem_u` appear only in the stderr integer
+formatter (reference §7.3.4).
 
 ### Variable instructions
 
@@ -83,13 +83,13 @@ instr ::= local.get localidx | local.set localidx | local.tee localidx
         | global.get globalidx | global.set globalidx
 ```
 
-| constructor | production | text |
-|---|---|---|
-| `Local_get i`, `Local_set i`, `Local_tee i` | as named | `local.get i` … |
-| `Global_get g`, `Global_set g` | as named, index given symbolically | `global.get g` |
+| emitted | production |
+|---|---|
+| `local.get i`, `local.set i`, `local.tee i` | as named |
+| `global.get g`, `global.set g` | as named, the index given symbolically |
 
-The model's `globalidx` is a name rather than a number because the only
-global touched is the linker-synthesized `__stack_pointer`
+The `globalidx` is a name rather than a number because the only global
+touched is the linker-synthesized `__stack_pointer`
 (`.globaltype __stack_pointer, i32`; reference §7.3.2).
 
 ### Memory instructions
@@ -99,18 +99,19 @@ memarg ::= { align u32, offset u64 }
 instr  ::= numtype.load loadop? memidx memarg | numtype.store storeop? memidx memarg | ...
 ```
 
-| constructor | production | text |
-|---|---|---|
-| `Load off` | `i32.load memarg` | `i32.load off` |
-| `Store off` | `i32.store memarg` | `i32.store off` |
-| `Store8 off` | `i32.store storeop memarg`, storeop = 8 | `i32.store8 off` |
+| emitted | production |
+|---|---|
+| `i32.load off` | `i32.load memarg` |
+| `i32.store off` | `i32.store memarg` |
+| `i32.store8 off` | `i32.store storeop memarg`, storeop = 8 |
 
-The model carries only `memarg.offset`; `align` is left at its default,
+Only `memarg.offset` is written; `align` is left at its default,
 which the text format defines as the access's natural alignment (§ Text
 Format → Memory Instructions). `memidx` is always the module's single
-memory (the multi-memory extension is out of scope). `Store8` exists for
-the stderr formatter; `memory.size`/`memory.grow` and the bulk-memory
-instructions are the runtime's business (reference §7.3.4).
+memory (the multi-memory extension is out of scope);
+`memory.size`/`memory.grow` and the bulk-memory
+instructions are the runtime's business (reference §7.3.4). `i32.store8`
+appears only in the stderr formatter.
 
 ### Control instructions
 
@@ -122,47 +123,49 @@ instr ::= nop | unreachable
         | call funcidx | call_indirect tableidx typeuse
 ```
 
-| constructor | production | text |
-|---|---|---|
-| `Block (r, body)` | `block blocktype instr*` | `block` / `block i32` … `end_block` |
-| `Loop body` | `loop blocktype instr*`, blocktype empty | `loop` … `end_loop` |
-| `If (r, yes, no)` | `if blocktype instr* else instr*` | `if` / `if i32` … `else` … `end_if` |
-| `Br d`, `Br_if d` | `br labelidx`, `br_if labelidx` | `br d`, `br_if d` |
-| `Call f` | `call funcidx`, index given symbolically | `call f` |
-| `Call_indirect sig` | `call_indirect tableidx typeuse` | `call_indirect (i32, …) -> (i32)` |
-| `Unreachable` | `unreachable` | `unreachable` |
+| emitted | production |
+|---|---|
+| `block` / `block i32` … `end_block` | `block blocktype instr*` |
+| `loop` … `end_loop` | `loop blocktype instr*`, blocktype empty |
+| `if` / `if i32` … `else` … `end_if` | `if blocktype instr* else instr*` |
+| `br d`, `br_if d` | `br labelidx`, `br_if labelidx` |
+| `call f` | `call funcidx`, the index given symbolically |
+| `call_indirect (i32, …) -> (i32)` | `call_indirect tableidx typeuse` |
+| `unreachable` | `unreachable` |
 
-Three points of correspondence are worth stating precisely:
+The three bracketing forms are the only instructions with a combinator
+(`Wasm.Body.block`, `loop`, `if_`): they take their bodies and emit the
+matching `end_*`, so a bracket cannot be left open. Three points of
+correspondence are worth stating precisely:
 
-- **Structured control is a tree in the abstract syntax too.** The
-  specification's `block blocktype instr*` nests its body, exactly as
-  `Block of result * t list` does; the flat `block … end` of the text
-  format is only its serialization. `Instr.to_lines` performs that
-  serialization, using LLVM's `end_block`/`end_loop`/`end_if` where the
-  standard text has a uniform `end`.
+- **The brackets are the text form of a tree.** The specification's
+  `block blocktype instr*` nests its body; the flat `block … end` is only
+  its serialization, which is what the combinators write, using LLVM's
+  `end_block`/`end_loop`/`end_if` where the standard text has a uniform
+  `end`.
 - **`result` is `blocktype` restricted.** `blocktype ::= typeidx | valtype?`;
-  the model admits `valtype?` with valtype fixed to `i32`, hence
-  `result = Unit | I32`. A `typeidx` blocktype (multi-value) never arises.
-- **`If` always carries both arms**, as the abstract syntax does
-  (`else instr*`, possibly empty). The text format lets an empty `else`
-  clause be omitted; the printer omits it.
+  the combinators admit `valtype?` with valtype fixed to `i32` (`~result`).
+  A `typeidx` blocktype (multi-value) never arises.
+- **`if_` takes both arms**, as the abstract syntax does (`else instr*`,
+  possibly empty); the text format lets an empty `else` clause be omitted,
+  and the combinator omits it.
 
-`labelidx` is a relative depth in both the specification and the model:
-`Br d` leaves the `d`-th enclosing block. `funcidx` and `tableidx` are
-symbolic: `Call` names a function symbol, and `Call_indirect` names no
-table because the object has exactly one, the linker-synthesized
-`__indirect_function_table` (Linking.md; LLVM's dialect lets the table be
-omitted when reference types are off).
+`labelidx` is a relative depth: `br d` leaves the `d`-th enclosing block.
+`funcidx` and `tableidx` are symbolic: `call` names a function symbol, and
+`call_indirect` names no table because the object has exactly one, the
+linker-synthesized `__indirect_function_table` (Linking.md; LLVM's dialect
+lets the table be omitted when reference types are off).
 
 Omitted: `nop`, `br_table`, and `return`. A return is lowered as a branch
 to the function's outermost block instead, so that the frame epilogue runs
-once, after that block (see `Codegen.Frame.define`).
+once, after that block (see `Frame.define`).
 
 ## The other types
 
 | model | specification / LLVM | notes |
 |---|---|---|
 | `Signature.t` | `functype ::= resulttype -> resulttype` (§ Structure → Types) | both sides `i32*`, so two counts |
+| `Body.t` | `expr ::= instr*`, a function's body | the assembly lines themselves |
 | `Func.t` | `func ::= { type, locals, body }` (§ Structure → Modules) | `.functype` names the type; `.local` the locals; text per LLVM's `basic-assembly.s` |
 | `Data.t` | `data ::= { init, mode active { memory, offset } }` | an active segment; LLVM's `.section .rodata.*`/`.data.*`, `.p2align`, `.size`, `.int32`, `.int8`, `.ascii` |
 | `Data.Address` | `R_WASM_MEMORY_ADDR_I32`, or `R_WASM_TABLE_INDEX_I32` for a function symbol | Linking.md: a function's "address" in data is its index in the function table |
@@ -175,7 +178,7 @@ once, after that block (see `Codegen.Frame.define`).
 
 The reference is explicit that several LO operations are *not* the wasm
 instruction they resemble, and a few more follow from the runtime ABI. Each
-case below names the requirement, where it is stated, and what `codegen/`
+case below names the requirement, where it is stated, and what `Emit`
 emits instead. These are the places a one-to-one translation would be
 wrong.
 
@@ -185,7 +188,7 @@ the RISC-V M extension: `x / 0 = -1`, `x % 0 = x`, `INT_MIN / -1 = INT_MIN`,
 `INT_MIN % -1 = 0`. The specification makes `i32.div_s` trap on a zero
 divisor and on `INT_MIN / -1`, and `i32.rem_s` trap on a zero divisor
 (`INT_MIN % -1` is already `0`). Reference §7.3.1 prescribes a guard around
-each. `Expr` lowers `Idiv` and `Imod` to calls of two helper functions,
+each. `Emit.expr` lowers `Idiv` and `Imod` to calls of two helper functions,
 `lo.idiv` and `lo.imod` (`Runtime.helpers`), whose bodies are those guards:
 
 ```
@@ -200,7 +203,7 @@ which §2.3.1 defines as LO's overflow behaviour; `~x` is `0 - x`, since
 `i32` has no negation instruction.
 
 **`&` and `|` short-circuit** (§2.3.1: "with short-circuit evaluation, as in
-Java and C"). `i32.and`/`i32.or` evaluate both operands, so `Expr` lowers
+Java and C"). `i32.and`/`i32.or` evaluate both operands, so `Emit.expr` lowers
 them to an `If`: `l & r` is `l; if i32 (r) else (0)`, `l | r` is
 `l; if i32 (1) else (r)`. The conformance suite's `test_43` depends on this.
 
@@ -224,14 +227,14 @@ offsets.
 moves objects. So: pointer-typed variables live only in shadow-frame roots
 (`Frame`), never in wasm locals; and an operand list whose later entries
 may collect is staged into temporary roots before any of it is pushed
-(`Operands.stage`), because a pointer sitting on the operand stack is
+(`Emit.stage`), because a pointer sitting on the operand stack is
 invisible to the collector. The frame itself is registered with
 `lo_push_frame` on entry and `lo_pop_frame` on exit (ABI §3.3), carved
 from the linker's `__stack_pointer` stack (§7.3.2).
 
 **`return` is a branch, not `return`.** The epilogue must run once, after
 the body, so a body is one `Block` and `Return e` is `e; local.set r; br` to
-it (`Stmt`), with `local.get r` after the epilogue. The value travels in a
+it (`Emit.stmt`), with `local.get r` after the epilogue. The value travels in a
 local rather than on the branch because LLVM 14's assembler, the grading
 image's, does not credit a `br` with consuming its operand and rejects the
 function with "superfluous return values"; a valueless branch is read the
@@ -267,7 +270,7 @@ status, under a one-root frame of its own.
 
 ## How the model becomes text
 
-`Wasm.Assembly.to_string` is the only serializer; nothing in `codegen/`
+`Wasm.Assembly.to_string` is the only serializer; nothing in `Emit`
 produces text. The output is one `.s` file for
 `clang --target=wasm32-unknown-unknown -c`, laid out as:
 
@@ -288,23 +291,15 @@ produces text. The output is one `.s` file for
    Sizes are computed from the contents (`Data.size`): 4 per `Int32` or
    `Address`, 1 per `Byte`, the string length per `Bytes`/`Ascii`.
 
-`Instr.to_lines` serializes a body. Each instruction is one line with no
-indentation beyond the function's two spaces — nesting is expressed by
-the keywords, not layout, which is what the assembler reads. The mapping
-is the table above; the structural cases are:
-
-- `Block (r, body)` → `block` or `block i32`, the body's lines, `end_block`;
-  `Loop body` → `loop` … `end_loop`; `If (r, yes, no)` → `if` or `if i32`,
-  the `yes` lines, then `else` and the `no` lines only if `no` is non-empty,
-  then `end_if`. These are LLVM's keywords; the standard text format ends
-  all three with `end`.
-- `Const n` prints the `int32` in decimal, so `Int32.min_int` prints as
-  `-2147483648`; `Address s` prints `i32.const s` and the assembler emits
-  the relocation.
-- `Load`/`Store`/`Store8 off` print the offset as a bare immediate
-  (`i32.load 12`); alignment is left to its natural default.
-- `Call_indirect sig` prints `call_indirect (i32, …) -> (i32)` with no
-  table operand; the linker supplies `__indirect_function_table`.
+A body is already text: `Emit` writes each instruction as the line the
+assembler reads, and `Func.to_string` indents them two spaces under the
+function's header — nesting is expressed by the bracket keywords, not
+layout. The only instructions not written literally are the brackets,
+which `Body.block`/`loop`/`if_` close (`block` or `block i32` … `end_block`;
+`loop` … `end_loop`; `if` or `if i32` … `else` … `end_if`, the `else`
+omitted when its arm is empty). Offsets are bare immediates (`i32.load
+12`), alignment left to its natural default; `call_indirect` carries its
+type and no table operand.
 
 Data contents print as `.int32 <n>`, `.int32 <symbol>` (a data address, or
 a function's table index when the symbol is a function, as in vtables),
@@ -321,7 +316,7 @@ result end to end.
 The value model (reference §7.1.2) collapses LO to one WebAssembly type,
 so the parameterised productions collapse to their `i32` instances; the
 course's subset (§7.3) then names the instructions codegen may emit, and
-§7.3.4 fences off the rest. `Wasm.Instr.t` is that fence made into a type:
-the lowering in `codegen/` cannot emit anything outside it, and anything
-inside it prints to a form `clang` assembles and `wasm-ld` links against
-the runtime archive, as `test/asm.t` and the conformance runner check.
+§7.3.4 fences off the rest. The tables above are that fence: every
+instruction `Emit` emits is in them, and `test/asm.t` and the
+conformance runner check that what it emits is what `clang` assembles and
+`wasm-ld` links against the runtime archive.

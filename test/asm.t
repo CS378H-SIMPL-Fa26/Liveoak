@@ -25,11 +25,14 @@ size and address).
     local.tee 2
     global.set __stack_pointer
     local.get 2
-    i32.const 1
+    i32.const 2
     i32.store 4
     local.get 2
     local.get 0
     i32.store 8
+    local.get 2
+    i32.const 0
+    i32.store 12
     local.get 2
     call lo_push_frame
     block
@@ -108,20 +111,20 @@ pushed after the frame is released.
     local.get 2
     local.get 2
     i32.load 12
-    i32.store 16
+    i32.store 20
     local.get 2
-    i32.load 16
+    i32.load 20
     i32.eqz
     if
-    i32.const .L.str.3
+    i32.const .L.str.11
     i32.const 4
     call lo_abort_null_receiver
     unreachable
     end_if
     local.get 2
-    i32.load 16
+    i32.load 20
     local.get 2
-    i32.load 16
+    i32.load 20
     i32.load 0
     i32.load 28
     i32.load 0
@@ -138,48 +141,15 @@ pushed after the frame is released.
     local.get 3
     end_function
 
-The entry point initializes the runtime, constructs `Main` under a frame of
-its own, and returns what `main` returns.
+The entry point initializes the runtime before any frame exists, then hands
+over to `lo.start`, a framed function that constructs `Main` and returns what
+`main` returns.
 
   $ sed -n '/^lo_entry:/,/end_function/p' counter.s
   lo_entry:
     .functype lo_entry () -> (i32)
-    .local i32, i32
     call lo_runtime_init
-    global.get __stack_pointer
-    i32.const 16
-    i32.sub
-    local.tee 0
-    global.set __stack_pointer
-    local.get 0
-    i32.const 1
-    i32.store 4
-    local.get 0
-    i32.const 0
-    i32.store 8
-    local.get 0
-    call lo_push_frame
-    block
-    local.get 0
-    i32.const lo.class.Main
-    call lo_alloc
-    i32.store 8
-    local.get 0
-    i32.load 8
-    call lo.ctor.Main.0
-    local.get 0
-    i32.load 8
-    call lo.user.Main.main
-    local.set 1
-    br 0
-    unreachable
-    end_block
-    call lo_pop_frame
-    local.get 0
-    i32.const 16
-    i32.add
-    global.set __stack_pointer
-    local.get 1
+    call lo.start
     end_function
 
 A compile error stops before any assembly is written.

@@ -233,7 +233,7 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
 (* The assembly text for a checked program. *)
 let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
-    (Liveoak_backend.Codegen.emit (checked_program ctx src))
+    (Liveoak_backend.Emit.program (checked_program ctx src))
 
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in

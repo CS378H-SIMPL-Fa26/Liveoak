@@ -39,23 +39,24 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
 - `lib/backend/`: library `liveoak_backend`.
-  - `wasm`: the model of what is emitted, knowing nothing of LO: `Instr`
-    (the i32 instruction subset, structured control carrying its body),
+  - `wasm`: what a program is assembled from, knowing nothing of LO:
     `Func`, `Data`, `Decl`, and `Assembly` (one relocatable object), each
-    printing itself in LLVM's wasm32 syntax. `lib/backend/README.md` maps
-    every constructor to its production in the WebAssembly specification
-    and to LLVM's spelling of it.
-  - `codegen/`: `Codegen.emit` lowers the checked `Typed_ast` to a
-    `Wasm.Assembly.t`, per the runtime ABI (see below), in one pass over
-    the tree after a pre-scan of the class declarations. Its modules mirror
-    the tree: `class` (a class's functions and descriptor data), `method`
-    and `constructor` (one function each), `stmt` and `expr` (their bodies,
-    as instruction lists), with `construct` (`new`) and `call` (dispatch)
-    over `operands`, which stages an operand list safely across
-    collections; all against a `frame`, the function under emission
-    (roots, temporaries, prologue, epilogue). Beside them `abi_constants`, `classes`,
-    `literals`, and the program's fixed parts `runtime`, `preamble` and
-    `entry`. Every module has an interface.
+    printing itself in LLVM's wasm32 syntax. A function's `Body` is the
+    assembly text, one instruction per line, with combinators only for the
+    brackets of structured control. `lib/backend/README.md` maps every
+    instruction emitted to its production in the WebAssembly specification.
+  - `emit`: `Emit.program` lowers the checked `Typed_ast` and its `Layout`
+    to a `Wasm.Assembly.t`, per the runtime ABI (see below). It has one
+    function per nonterminal of the typed tree, in the tree's order —
+    `expr`, `call`, `stmt`/`block`, `method_`, `constructor`, `class_`,
+    `program` — each returning that level's wasm value. Everything else is
+    a helper they draw on: `frame`, the function under emission (where
+    each value lives, numbered by the typed tree's slots; temporaries;
+    prologue and epilogue); `literals`, the string pool, gathered from the
+    tree before emission; `abi_constants`, the layout and symbols the
+    runtime ABI fixes; and `skeleton`, what every object is built on — the
+    helper functions, the pre-bound `in`/`out`/`err`, and the runtime's
+    declarations — as an `Assembly.t` the program's classes are appended to.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
