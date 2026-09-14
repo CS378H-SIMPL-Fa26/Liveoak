@@ -106,8 +106,18 @@ input.
 
 `liveoakc compile` emits the program as one relocatable `wasm32-unknown-unknown`
 object with unresolved references to the runtime's entry points; `clang` (on
-PATH, with the WebAssembly target) does the encoding. Link the object against
-the runtime archive and run it under the course host:
+PATH, with the WebAssembly target) does the encoding. The dev shell (`nix
+develop`, or direnv) provides `clang`, `wasm-ld`, `cargo` with the wasm32
+target, and `wasmrun`, the course host harness, built from `lo-runtime`'s
+flake. Build the runtime archive once from the vendored crate:
+
+```sh
+( cd runtime/rust && cargo build --release --lib --target wasm32-unknown-unknown )
+# -> runtime/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a,
+#    the runner's and the grading contract's default
+```
+
+Then link a compiled object against it and run it under the host:
 
 ```sh
 dune exec liveoakc -- compile prog.lo -o prog.o
