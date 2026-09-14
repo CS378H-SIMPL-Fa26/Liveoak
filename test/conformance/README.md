@@ -9,16 +9,21 @@ did what each test's header demands.
 From the repository root:
 
 ```sh
-dune exec -- lo_test_runner --tests ../lo-testing --runtime ../lo-runtime --level LO-3 --mode check,interpret
+dune exec -- lo_test_runner --tests ../lo-testing --level LO-3 --mode check,interpret
 ```
 
-`dune exec` builds `liveoakc` and the runner and puts both on PATH. Two flags
-are always required:
+`dune exec` builds `liveoakc` and the runner and puts both on PATH. One flag
+is always required:
 
 - `--tests DIR`: the suite root, the directory holding `LO-2/`, `LO-3/`, ...
-- `--runtime DIR`: the runtime repository. Compile mode links against
-  `rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a` under it; build
-  that with `cargo build --target wasm32-unknown-unknown` in `lo-runtime/rust`.
+  The repository's own programs live under `test/programs` in the same layout.
+
+Compile mode links against the archive `p1-grading-contract.sh` links
+against: `rust/target/wasm32-unknown-unknown/release/liblo_runtime.a` under
+`--runtime`, which defaults to the vendored `runtime/` directory, so after
+`lo-build` (or `cargo build --release --lib --target wasm32-unknown-unknown`
+in `runtime/rust`) nothing more is needed. Set `LO_RUNTIME_LIB` to link
+against another archive, exactly as the contract does.
 
 ## What has to be on PATH
 
@@ -28,7 +33,7 @@ The runner finds its tools on PATH and never guesses at their locations:
 |---|---|---|
 | `liveoakc` | every mode | this repository; `dune exec` adds it |
 | `wasm-ld` | compile mode | LLVM's linker, from the `lld` package of your platform |
-| `wasmrun` | compile mode | `cargo build` in `lo-runtime/tools/wasmrun`, then `target/debug/` |
+| `wasmrun` | compile mode | `cargo build --release` in `lo-runtime/tools/wasmrun`, then `target/release/` |
 
 The runner checks the directories, the archive and the tools it needs for the
 selected modes before starting, and exits 2 naming whatever is missing.
@@ -124,7 +129,7 @@ test-outputs/
 | flag | meaning |
 |---|---|
 | `--tests DIR` | suite root (required) |
-| `--runtime DIR` | runtime repository root (required) |
+| `--runtime DIR` | runtime root holding the crate (default `runtime`, the vendored copy) |
 | `--out DIR` | output directory, wiped each run (default `test-outputs`) |
 | `--mode LIST` | `check`, `interpret`, `compile`, comma separated (default all) |
 | `--level LIST` | `LO-2`, `LO-3`, `LO-4`, comma separated (default all) |

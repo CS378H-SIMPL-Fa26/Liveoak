@@ -11,9 +11,15 @@ let wasm_ld = "wasm-ld"
 let wasmrun = "wasmrun"
 let wasm_ld_flags = [ "--no-entry"; "--export=lo_entry"; "--allow-undefined" ]
 
-(* the linkable wasm32 archive, relative to the runtime repository root *)
+(* The runtime, as p1-grading-contract.sh sees it: the vendored crate under
+   the repository root, whose release archive lo-build produces, unless
+   LO_RUNTIME_LIB names another archive outright. *)
+let default_runtime_dir = "runtime"
+
 let runtime_lib_relative =
-  "rust/target/wasm32-unknown-unknown/debug/liblo_runtime.a"
+  "rust/target/wasm32-unknown-unknown/release/liblo_runtime.a"
+
+let runtime_lib_env = "LO_RUNTIME_LIB"
 
 (* children in flight at once; OCaml 4.13 has no portable core count *)
 let default_jobs = 4
