@@ -187,3 +187,34 @@ A compile error stops before any assembly is written.
   $ echo 'class Main() { int main() { return x; } }' | liveoakc asm
   <stdin>:1: error[E_UNKNOWN_VARIABLE]: variable 'x' is not declared
   [1]
+
+LO-4 descriptors point at their superclass.  A child vtable keeps an inherited
+slot and replaces it with the overriding implementation.
+
+  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.vtable.Animal:/,/^.size lo.vtable.Animal/p'
+  lo.vtable.Animal:
+    .int32 lo.user.Animal.speak
+  .size lo.vtable.Animal, 4
+  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.vtable.Dog:/,/^.size lo.vtable.Dog/p'
+  lo.vtable.Dog:
+    .int32 lo.user.Dog.speak
+  .size lo.vtable.Dog, 4
+  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.class.Dog:/,/^.size lo.class.Dog/p' | sed -n '4p'
+    .int32 lo.class.Animal
+
+`super` calls are statically dispatched to the method resolved by the typed
+AST, rather than making an indirect vtable call.
+
+  $ liveoakc asm examples/lo4/test_2_super_method_basic.lo | sed -n '/^lo.user.Dog.compute_age:/,/end_function/p' | grep 'call'
+    call lo_push_frame
+    call lo.user.Animal.compute_age
+    call lo_pop_frame
+
+Downcasts and `instanceof` call their respective runtime helpers.
+
+  $ liveoakc asm examples/lo4/test_1_cast_failure.lo | grep -E '^\.functype lo_(cast_check|instanceof)|^  call lo_cast_check$'
+  .functype lo_cast_check (i32, i32) -> (i32)
+  .functype lo_instanceof (i32, i32) -> (i32)
+    call lo_cast_check
+  $ liveoakc asm examples/lo4/test_10_instanceof_unrelated_classes.lo | grep '^  call lo_instanceof$'
+    call lo_instanceof

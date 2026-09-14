@@ -9,6 +9,8 @@ let entry_points =
     ("lo_pop_frame", 0, 0);
     ("lo_gc_write_barrier", 3, 0);
     ("lo_abort_null_receiver", 2, 0);
+    ("lo_cast_check", 2, 1);
+    ("lo_instanceof", 2, 1);
     ("lo_string_new", 2, 1);
     ("lo_string_concat", 2, 1);
     ("lo_string_repeat", 2, 1);

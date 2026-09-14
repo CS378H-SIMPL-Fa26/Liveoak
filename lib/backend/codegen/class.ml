@@ -6,19 +6,17 @@ let functions classes literals (c : T.Class.t) =
   @ List.map (Constructor.emit classes literals ~owner:c.name) c.constructors
 
 let data table (c : T.Class.t) =
-  let pointer_offsets =
-    List.filter_map
-      (fun (f : T.Field.t) ->
-        if Abi_constants.is_pointer f.ty then
-          Some (Abi_constants.field_offset f.index)
-        else None)
-      c.fields
-  in
+  let pointer_offsets = Classes.pointer_offsets table c.name in
   let vtable =
     List.map
-      (fun (m : T.Method.t) ->
-        Abi_constants.method_symbol ~owner:c.name m.target.name)
-      c.methods
+      (fun (target : T.Method_ref.t) ->
+        Abi_constants.method_symbol ~owner:target.owner target.name)
+      (Classes.methods table c.name)
+  in
+  let parent =
+    match c.parent with
+    | None -> Data.Int32 0
+    | Some name -> Data.Address (Abi_constants.class_symbol name)
   in
   let rodata symbol contents = { Data.symbol; section = Rodata; contents } in
   [
@@ -34,7 +32,7 @@ let data table (c : T.Class.t) =
       [
         Address (Abi_constants.name_symbol c.name);
         Int32 (String.length c.name);
-        Int32 0;
+        parent;
         Int32 (Classes.instance_size table c.name);
         Address (Abi_constants.pointers_symbol c.name);
         Int32 (List.length pointer_offsets);

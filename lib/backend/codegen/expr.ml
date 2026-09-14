@@ -49,9 +49,32 @@ let rec emit frame (e : T.Expr.t) : Instr.t list =
           stores @ loads @ binary op)
   | Cond (c, yes, no) ->
       emit frame c @ [ Instr.If (I32, emit frame yes, emit frame no) ]
-  (* LO-4: the backend does not yet model the class hierarchy. *)
-  | Cast _ -> invalid_arg "Expr.emit: LO-4 casts are not implemented"
-  | InstanceOf _ -> invalid_arg "Expr.emit: LO-4 instanceof is not implemented"
+  | Cast (Upcast, operand) -> emit frame operand
+  | Cast (Downcast, operand) ->
+      Frame.with_temps frame (fun () ->
+          let stores, loads =
+            Operands.stage ~always:true ~expr:emit frame [ Value operand ]
+          in
+          let target =
+            match e.ty with
+            | TClass name -> name
+            | _ -> invalid_arg "Expr.emit: cast result is not a class"
+          in
+          stores @ loads
+          @ [
+              Instr.Address (Abi_constants.class_symbol target);
+              Call "lo_cast_check";
+            ])
+  | InstanceOf (operand, target) ->
+      Frame.with_temps frame (fun () ->
+          let stores, loads =
+            Operands.stage ~always:true ~expr:emit frame [ Value operand ]
+          in
+          stores @ loads
+          @ [
+              Instr.Address (Abi_constants.class_symbol target);
+              Call "lo_instanceof";
+            ])
 
 let call = Call.emit ~expr:emit
 

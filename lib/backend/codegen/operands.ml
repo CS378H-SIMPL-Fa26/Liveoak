@@ -12,10 +12,8 @@ let rec may_collect (e : T.Expr.t) =
   | Unary ((Ineg | Not), x) -> may_collect x
   | Binary (_, l, r) -> may_collect l || may_collect r
   | Cond (c, a, b) -> may_collect c || may_collect a || may_collect b
-  (* LO-4: the backend does not yet model the class hierarchy. *)
-  | Cast _ -> invalid_arg "Operands.may_collect: LO-4 casts are not implemented"
-  | InstanceOf _ ->
-      invalid_arg "Operands.may_collect: LO-4 instanceof is not implemented"
+  | Cast (Upcast, operand) -> may_collect operand
+  | Cast (Downcast, _) | InstanceOf _ -> true
 
 let stage ?(always = false) ~expr frame operands =
   let pointer = function
