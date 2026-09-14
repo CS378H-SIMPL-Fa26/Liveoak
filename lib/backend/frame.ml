@@ -67,7 +67,8 @@ type t = {
   locals : int;  (** the hoisted locals *)
   fp : int;
   result : int;
-  returns : bool;  (** whether a value comes back *)
+  symbol : string;
+  signature : Signature.t;
   temporaries : count;
   mutable next_slot : int;  (** temporaries claimed so far, by kind *)
   mutable next_local : int;
@@ -78,8 +79,9 @@ type t = {
    local, and the other stays unused. Root 0 is the receiver. A pointer
    formal's root starts as its parameter, a pointer local's as its type's
    default: the empty string for a String, null for a class. *)
-let create ~receiver ~returns ~(formals : Typed_ast.Var.t list)
+let create ~symbol ~(signature : Signature.t) ~(formals : Typed_ast.Var.t list)
     ~(locals : Typed_ast.Var.t list) temporaries =
+  let receiver = signature.params > List.length formals in
   let this = if receiver then 1 else 0 in
   let initial (v : Typed_ast.Var.t) =
     if not (Abi_constants.is_pointer v.ty) then i32 0
@@ -101,15 +103,18 @@ let create ~receiver ~returns ~(formals : Typed_ast.Var.t list)
     locals = List.length locals;
     fp;
     result = fp + 1;
-    returns;
+    symbol;
+    signature;
     temporaries;
     next_slot = 0;
     next_local = 0;
   }
 
 let of_method (m : Typed_ast.Method.t) =
-  create ~receiver:true ~returns:(m.target.ret <> TVoid) ~formals:m.formals
-    ~locals:m.locals
+  create
+    ~symbol:(Abi_constants.method_symbol ~owner:m.target.owner m.target.name)
+    ~signature:(Abi_constants.signature_of m.target)
+    ~formals:m.formals ~locals:m.locals
     (match m.body with Source b -> of_block b | Intrinsic _ -> none)
 
 let of_constructor (c : Typed_ast.Constructor.t) =
@@ -117,12 +122,19 @@ let of_constructor (c : Typed_ast.Constructor.t) =
     { slots = 1; locals = 0 } ++ parked d.actuals
     ++ sum (List.map of_expr d.actuals)
   in
-  create ~receiver:true ~returns:false ~formals:c.formals ~locals:c.locals
+  create
+    ~symbol:
+      (Abi_constants.constructor_symbol ~owner:c.target.owner
+         (List.length c.formals))
+    ~signature:{ params = 1 + List.length c.formals; results = 0 }
+    ~formals:c.formals ~locals:c.locals
     (Option.fold ~none ~some:delegation c.delegate
     ++ sum (List.map of_stmt c.body))
 
 let of_entry (constructor : Typed_ast.Constructor_ref.t) =
-  create ~receiver:false ~returns:true ~formals:[] ~locals:[]
+  create ~symbol:"lo.start"
+    ~signature:{ params = 0; results = 1 }
+    ~formals:[] ~locals:[]
     (of_expr
        {
          desc = New (constructor, []);
@@ -174,9 +186,7 @@ let write frame place value =
    return branches to after leaving its value in the result local; the value
    is pushed once the frame is gone. A branch never carries a value: LLVM 14's
    assembler, the grading image's, does not account for one. *)
-let locals frame = frame.locals + 2 + frame.temporaries.locals
-
-let wrap frame body =
+let define frame body : Func.t =
   let initial =
     frame.initial @ List.init frame.temporaries.slots (fun _ -> i32 0)
   in
@@ -211,7 +221,12 @@ let wrap frame body =
     ]
   in
   let fallthrough, result =
-    if frame.returns then ([ "unreachable" ], [ local_get frame.result ])
-    else ([], [])
+    if frame.signature.results = 0 then ([], [])
+    else ([ "unreachable" ], [ local_get frame.result ])
   in
-  prologue @ Body.block (body @ fallthrough) @ epilogue @ result
+  {
+    symbol = frame.symbol;
+    signature = frame.signature;
+    locals = frame.locals + 2 + frame.temporaries.locals;
+    body = prologue @ Body.block (body @ fallthrough) @ epilogue @ result;
+  }

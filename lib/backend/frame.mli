@@ -31,7 +31,9 @@ type t
 (** {1 Laying out a function} *)
 
 val of_method : Typed_ast.Method.t -> t
+
 val of_constructor : Typed_ast.Constructor.t -> t
+(** Named and typed after their targets. *)
 
 val of_entry : Typed_ast.Constructor_ref.t -> t
 (** The frame of [lo.start]: no receiver, no variables, and the temporaries
@@ -45,7 +47,7 @@ val place : t -> Typed_ast.Var.t -> place
 val self : t -> place
 
 val result : t -> place
-(** Where a return leaves its value, for [wrap] to push once the frame is
+(** Where a return leaves its value, for [define] to push once the frame is
     released. *)
 
 val temporary : t -> Liveoak_frontend.Ast.ty -> place
@@ -59,12 +61,9 @@ val write : t -> place -> Body.t -> Body.t
 
 (** {1 The function} *)
 
-val wrap : t -> Body.t -> Body.t
-(** The body with the frame around it: registered on entry, released after the
-    body's block — which every return branches to, its value left in [result] —
-    and the result pushed last. Pointer formals are copied into their slots and
-    never read from their parameters again. *)
-
-val locals : t -> int
-(** The wasm locals a function declares after its parameters: the hoisted
-    locals, the frame address, the result, and the scalar intermediates. *)
+val define : t -> Body.t -> Func.t
+(** The function: its symbol and type, the wasm locals it declares, and the body
+    with the frame around it — registered on entry, released after the body's
+    block, which every return branches to, its value left in [result] and pushed
+    last. Pointer formals are copied into their slots and never read from their
+    parameters again. *)

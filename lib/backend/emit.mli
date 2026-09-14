@@ -29,11 +29,9 @@ val block : env -> Typed_ast.Stmt.block -> Body.t
 (** A method body: leaves the operand stack as it found it; a return parks its
     value in the frame's result local and leaves the body. *)
 
-val method_ :
-  Liveoak_ir.Layout.t -> owner:string -> Typed_ast.Method.t -> Func.t
+val method_ : Liveoak_ir.Layout.t -> Typed_ast.Method.t -> Func.t
 
-val constructor :
-  Liveoak_ir.Layout.t -> owner:string -> Typed_ast.Constructor.t -> Func.t
+val constructor : Liveoak_ir.Layout.t -> Typed_ast.Constructor.t -> Func.t
 
 val class_ :
   Liveoak_ir.Layout.t -> Typed_ast.Class.t -> Func.t list * Data.t list

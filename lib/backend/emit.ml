@@ -249,19 +249,12 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   | Println ->
       by_stream ~stderr:(write_stderr "\n") ~stdout:[ "call lo_println" ]
 
-let method_ layout ~owner (m : Typed_ast.Method.t) =
-  let symbol = Abi_constants.method_symbol ~owner m.target.name in
+let method_ layout (m : Typed_ast.Method.t) =
   let env = { layout; frame = Frame.of_method m } in
-  {
-    Func.symbol;
-    signature = Abi_constants.signature_of m.target;
-    locals = Frame.locals env.frame;
-    body =
-      Frame.wrap env.frame
-        (match m.body with
-        | Source b -> block env b
-        | Intrinsic i -> intrinsic env i);
-  }
+  Frame.define env.frame
+    (match m.body with
+    | Source b -> block env b
+    | Intrinsic i -> intrinsic env i)
 
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
@@ -278,20 +271,11 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
           (List.length d.actuals);
     ]
 
-let constructor layout ~owner (c : Typed_ast.Constructor.t) =
-  let symbol =
-    Abi_constants.constructor_symbol ~owner (List.length c.formals)
-  in
+let constructor layout (c : Typed_ast.Constructor.t) =
   let env = { layout; frame = Frame.of_constructor c } in
-  {
-    Func.symbol;
-    signature = { params = 1 + List.length c.formals; results = 0 };
-    locals = Frame.locals env.frame;
-    body =
-      Frame.wrap env.frame
-        (Option.fold ~none:[] ~some:(delegation env) c.delegate
-        @ List.concat_map (stmt env body) c.body);
-  }
+  Frame.define env.frame
+    (Option.fold ~none:[] ~some:(delegation env) c.delegate
+    @ List.concat_map (stmt env body) c.body)
 
 (* ------------------------------------------------------------------------ *)
 (* Class                                                                     *)
@@ -310,8 +294,8 @@ let class_ layout (c : Typed_ast.Class.t) =
     | Some parent -> Data.Address (Abi_constants.class_symbol parent)
     | None -> Int32 0
   in
-  ( List.map (method_ layout ~owner:c.name) c.methods
-    @ List.map (constructor layout ~owner:c.name) c.constructors,
+  ( List.map (method_ layout) c.methods
+    @ List.map (constructor layout) c.constructors,
     [
       rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
       rodata
@@ -351,18 +335,10 @@ let start layout : Func.t =
       loc = Liveoak_support.Loc.dummy;
     }
   in
-  {
-    Func.symbol = "lo.start";
-    signature = { params = 0; results = 1 };
-    locals = Frame.locals env.frame;
-    body =
-      Frame.wrap env.frame
-        (return_ env
-           (expr env new_main
-           @ [
-               "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name;
-             ]));
-  }
+  Frame.define env.frame
+    (return_ env
+       (expr env new_main
+       @ [ "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name ]))
 
 let entry : Func.t =
   {
