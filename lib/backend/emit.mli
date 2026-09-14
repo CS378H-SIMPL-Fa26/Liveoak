@@ -14,36 +14,21 @@
 open Liveoak_sema
 open Wasm
 
-val expr : Frame.t -> Typed_ast.Expr.t -> Body.t
+val expr : Memory.t -> Frame.t -> Typed_ast.Expr.t -> Body.t
 (** Leaves one [i32] on the operand stack. *)
 
-val call : Frame.t -> Typed_ast.Expr.call -> Body.t
+val call : Memory.t -> Frame.t -> Typed_ast.Expr.call -> Body.t
 (** Receiver, then the actuals, then the null check, then dispatch; leaves the
     result, if the method has one. Shared by [MethodCall] and [CallStmt]. *)
 
-val block : Frame.t -> Typed_ast.Stmt.block -> Body.t
+val block : Memory.t -> Frame.t -> Typed_ast.Stmt.block -> Body.t
 (** A method body: leaves the operand stack as it found it; a return parks its
     value in the frame's result local and leaves the body. *)
 
-val method_ :
-  Liveoak_ir.Layout.t ->
-  Literals.t ->
-  owner:string ->
-  Typed_ast.Method.t ->
-  Func.t
+val method_ : Memory.t -> owner:string -> Typed_ast.Method.t -> Func.t
+val constructor : Memory.t -> owner:string -> Typed_ast.Constructor.t -> Func.t
 
-val constructor :
-  Liveoak_ir.Layout.t ->
-  Literals.t ->
-  owner:string ->
-  Typed_ast.Constructor.t ->
-  Func.t
-
-val class_ :
-  Liveoak_ir.Layout.t ->
-  Literals.t ->
-  Typed_ast.Class.t ->
-  Func.t list * Data.t list
+val class_ : Memory.t -> Typed_ast.Class.t -> Func.t list * Data.t list
 (** Its methods and constructors; its name, pointer offsets, vtable and
     descriptor. *)
 

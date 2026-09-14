@@ -50,13 +50,16 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     function per nonterminal of the typed tree, in the tree's order —
     `expr`, `call`, `stmt`/`block`, `method_`, `constructor`, `class_`,
     `program` — each returning that level's wasm value. Everything else is
-    a helper they draw on: `frame`, the function under emission (where
-    each value lives, numbered by the typed tree's slots; temporaries;
-    prologue and epilogue); `literals`, the string pool, gathered from the
-    tree before emission; `abi_constants`, the layout and symbols the
-    runtime ABI fixes; and `skeleton`, what every object is built on — the
-    helper functions, the pre-bound `in`/`out`/`err`, and the runtime's
-    declarations — as an `Assembly.t` the program's classes are appended to.
+    a helper they draw on. `memory` is a pre-pass over the tree and its
+    `Layout`: what the object's memory holds for this program — the literal
+    pool, and a `frame` for every function (where each value lives,
+    numbered by the typed tree's slots; how many temporaries the body needs,
+    counted by the same staging rule emission applies; prologue and
+    epilogue) — so that emission is lookups. `abi_constants` is the layout
+    and symbols the runtime ABI fixes; `skeleton` is what every object is
+    built on — the helper functions, the pre-bound `in`/`out`/`err`, and
+    the runtime's declarations — as an `Assembly.t` the program's classes
+    are appended to.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
