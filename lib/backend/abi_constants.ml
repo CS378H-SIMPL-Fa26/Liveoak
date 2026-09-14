@@ -59,5 +59,15 @@ let global_symbol : Typed_ast.Binding.global -> string = function
   | Out -> "lo.preamble.out"
   | Err -> "lo.preamble.err"
 
+(* A literal's symbol is a function of its bytes, so code can name one
+   without a table; the hex is exact, distinct bytes giving distinct
+   symbols. *)
+let literal_symbol bytes =
+  ".L.str."
+  ^ String.concat ""
+      (List.map
+         (fun c -> Printf.sprintf "%02x" (Char.code c))
+         (List.of_seq (String.to_seq bytes)))
+
 let empty_string = "LO_EMPTY_STRING"
 let stack_pointer = "__stack_pointer"

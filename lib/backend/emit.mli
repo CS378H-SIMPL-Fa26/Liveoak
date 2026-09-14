@@ -14,9 +14,9 @@
 open Liveoak_sema
 open Wasm
 
-type env = { memory : Memory.t; frame : Frame.t }
-(** What a body is emitted against: the program's memory, and the function's
-    place in it. *)
+type env = { layout : Liveoak_ir.Layout.t; frame : Frame.t }
+(** What a body is emitted against: the program's class layout, and the
+    function's frame. *)
 
 val expr : env -> Typed_ast.Expr.t -> Body.t
 (** Leaves one [i32] on the operand stack. *)
@@ -29,10 +29,14 @@ val block : env -> Typed_ast.Stmt.block -> Body.t
 (** A method body: leaves the operand stack as it found it; a return parks its
     value in the frame's result local and leaves the body. *)
 
-val method_ : Memory.t -> owner:string -> Typed_ast.Method.t -> Func.t
-val constructor : Memory.t -> owner:string -> Typed_ast.Constructor.t -> Func.t
+val method_ :
+  Liveoak_ir.Layout.t -> owner:string -> Typed_ast.Method.t -> Func.t
 
-val class_ : Memory.t -> Typed_ast.Class.t -> Func.t list * Data.t list
+val constructor :
+  Liveoak_ir.Layout.t -> owner:string -> Typed_ast.Constructor.t -> Func.t
+
+val class_ :
+  Liveoak_ir.Layout.t -> Typed_ast.Class.t -> Func.t list * Data.t list
 (** Its methods and constructors; its name, pointer offsets, vtable and
     descriptor. *)
 

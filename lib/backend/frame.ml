@@ -7,7 +7,6 @@ let root_offset index = 8 + (4 * index)
 let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let local_get n = "local.get " ^ Int.to_string n
 let i32 n = "i32.const " ^ Int.to_string n
-let pointer (e : Typed_ast.Expr.t) = Abi_constants.is_pointer e.ty
 
 (* -------------------------------------------------------------------- *)
 (* Counting a body's temporaries                                        *)
@@ -22,14 +21,14 @@ let none = { slots = 0; locals = 0 }
 let ( ++ ) a b = { slots = a.slots + b.slots; locals = a.locals + b.locals }
 let sum counts = List.fold_left ( ++ ) none counts
 
-(* One temporary per operand, a slot for a pointer and a local for a scalar. *)
+(* One temporary per unnamed value: a slot for a pointer, a local for a
+   scalar. *)
+let one ty =
+  if Abi_constants.is_pointer ty then { slots = 1; locals = 0 }
+  else { slots = 0; locals = 1 }
+
 let parked operands =
-  sum
-    (List.map
-       (fun e ->
-         if pointer e then { slots = 1; locals = 0 }
-         else { slots = 0; locals = 1 })
-       operands)
+  sum (List.map (fun (e : Typed_ast.Expr.t) -> one e.ty) operands)
 
 let rec of_expr (e : Typed_ast.Expr.t) =
   match e.desc with
@@ -48,7 +47,7 @@ let rec of_expr (e : Typed_ast.Expr.t) =
 let rec of_stmt (s : Typed_ast.Stmt.t) =
   match s.desc with
   | Assign (Local _, e) -> of_expr e
-  | Assign (Field _, e) -> { slots = 0; locals = 1 } ++ of_expr e
+  | Assign (Field f, e) -> one f.ty ++ of_expr e
   | CallStmt { receiver; actuals; _ } ->
       { slots = 1; locals = 0 } ++ parked actuals ++ of_expr receiver
       ++ sum (List.map of_expr actuals)
@@ -140,8 +139,8 @@ let place frame (v : Typed_ast.Var.t) =
 let self _ = Slot 0
 let result frame = Local frame.result
 
-let temporary frame ~pointer =
-  if pointer then (
+let temporary frame ty =
+  if Abi_constants.is_pointer ty then (
     if frame.next_slot >= frame.temporaries.slots then
       invalid_arg "Frame.temporary: more pointer temporaries than counted";
     frame.next_slot <- frame.next_slot + 1;

@@ -48,8 +48,9 @@ val result : t -> place
 (** Where a return leaves its value, for [define] to push once the frame is
     released. *)
 
-val temporary : t -> pointer:bool -> place
-(** The next temporary of that kind, in the order the body was counted. *)
+val temporary : t -> Liveoak_frontend.Ast.ty -> place
+(** The next place for an unnamed value of that type, in the order the body was
+    counted: a root for a pointer, a wasm local for a scalar. *)
 
 val read : t -> place -> Body.t
 

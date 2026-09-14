@@ -116,7 +116,7 @@ pushed after the frame is released.
     i32.load 20
     i32.eqz
     if
-    i32.const .L.str.11
+    i32.const .L.str.6e657874
     i32.const 4
     call lo_abort_null_receiver
     unreachable

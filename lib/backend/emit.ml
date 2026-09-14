@@ -1,9 +1,15 @@
 open Wasm
 module Layout = Liveoak_ir.Layout
 
-(* What a body is emitted against: the program's memory, and the function's
-   place in it. *)
-type env = { memory : Memory.t; frame : Frame.t }
+(* What a body is emitted against: the program's class layout, and the
+   function's frame. *)
+type env = { layout : Layout.t; frame : Frame.t }
+
+let literal bytes =
+  [
+    "i32.const " ^ Abi_constants.literal_symbol bytes;
+    "i32.const " ^ Int.to_string (String.length bytes);
+  ]
 
 open Liveoak_sema
 
@@ -36,7 +42,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
   | Lit (LInt n) -> [ "i32.const " ^ Int32.to_string n ]
   | Lit (LBool b) -> [ i32 (if b then 1 else 0) ]
   | Lit (LString "") -> [ address Abi_constants.empty_string ]
-  | Lit (LString s) -> Memory.literal env.memory s @ [ "call lo_string_new" ]
+  | Lit (LString s) -> literal s @ [ "call lo_string_new" ]
   | Var (Local v) -> Frame.read env.frame (Frame.place env.frame v)
   | Var (Field f) ->
       Frame.read env.frame (Frame.self env.frame)
@@ -48,7 +54,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
       (* The actuals, then the allocation, the String fields' defaults, the
          constructor, and the object. *)
       let stores, loads = stage env actuals in
-      let obj = Frame.temporary env.frame ~pointer:true in
+      let obj = Frame.temporary env.frame e.ty in
       let empty_string (f : Typed_ast.Field.t) =
         Frame.read env.frame obj
         @ [
@@ -60,7 +66,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
       @ Frame.write env.frame obj
           [ address (Abi_constants.class_symbol target.owner); "call lo_alloc" ]
       @ List.concat_map empty_string
-          (Abi_constants.string_fields (Memory.layout env.memory) target.owner)
+          (Abi_constants.string_fields env.layout target.owner)
       @ Frame.read env.frame obj @ loads
       @ [
           "call "
@@ -100,7 +106,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
    call ([super.m(...)]) has [this] as receiver and a statically resolved
    target, so it needs neither the check nor the vtable. *)
 and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
-  let self = Frame.temporary env.frame ~pointer:true in
+  let self = Frame.temporary env.frame receiver.ty in
   let receiver = Frame.write env.frame self (expr env receiver) in
   let stores, loads = stage ~receiver:self env actuals in
   match dispatch with
@@ -111,15 +117,14 @@ and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
         ]
   | Virtual ->
       let abort =
-        Memory.literal env.memory target.name
-        @ [ "call lo_abort_null_receiver"; "unreachable" ]
+        literal target.name @ [ "call lo_abort_null_receiver"; "unreachable" ]
       in
       receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
       @ Body.if_ abort [] @ loads @ Frame.read env.frame self
       @ [
           load 0;
           load Abi_constants.descriptor_vtable_offset;
-          load (4 * Layout.slot (Memory.layout env.memory) target);
+          load (4 * Layout.slot env.layout target);
           "call_indirect "
           ^ Signature.to_string (Abi_constants.signature_of target);
         ]
@@ -134,8 +139,7 @@ and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
   in
   let held =
     List.map
-      (fun (e : Typed_ast.Expr.t) ->
-        Frame.temporary env.frame ~pointer:(Abi_constants.is_pointer e.ty))
+      (fun (e : Typed_ast.Expr.t) -> Frame.temporary env.frame e.ty)
       actuals
   in
   ( List.concat
@@ -161,11 +165,9 @@ let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t =
   | Assign (Local v, e) ->
       Frame.write env.frame (Frame.place env.frame v) (expr env e)
   | Assign (Field f, e) ->
-      (* The value is computed before `this` is loaded, since it may collect;
-         nothing collects between the two, so a wasm local holds it whatever
-         its type. Pointer stores go through the write barrier the ABI
-         mandates. *)
-      let value = Frame.temporary env.frame ~pointer:false in
+      (* The value is computed before `this` is loaded, since it may collect.
+         Pointer stores go through the write barrier the ABI mandates. *)
+      let value = Frame.temporary env.frame f.ty in
       let store =
         if Abi_constants.is_pointer f.ty then
           i32 (Abi_constants.field_offset f.index)
@@ -216,9 +218,7 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   let by_stream ~stderr ~stdout =
     [ "local.get 0"; load Abi_constants.stream_offset ] @ Body.if_ stderr stdout
   in
-  let write_stderr bytes =
-    Memory.literal env.memory bytes @ [ "call host_write_stderr" ]
-  in
+  let write_stderr bytes = literal bytes @ [ "call host_write_stderr" ] in
   function
   | Read_int -> return_ env [ "call lo_read_int" ]
   | Read_bool -> return_ env [ "call lo_read_bool" ]
@@ -249,9 +249,9 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   | Println ->
       by_stream ~stderr:(write_stderr "\n") ~stdout:[ "call lo_println" ]
 
-let method_ memory ~owner (m : Typed_ast.Method.t) =
+let method_ layout ~owner (m : Typed_ast.Method.t) =
   let symbol = Abi_constants.method_symbol ~owner m.target.name in
-  let env = { memory; frame = Memory.frame memory symbol } in
+  let env = { layout; frame = Frame.of_method m } in
   Frame.define env.frame ~symbol
     (Abi_constants.signature_of m.target)
     (match m.body with
@@ -263,7 +263,7 @@ let method_ memory ~owner (m : Typed_ast.Method.t) =
 
 (* [this(...)]: the same object, another constructor of the class. *)
 let delegation env (d : Typed_ast.Constructor.delegation) =
-  let self = Frame.temporary env.frame ~pointer:true in
+  let self = Frame.temporary env.frame (TClass d.target.owner) in
   let stores, loads = stage ~receiver:self env d.actuals in
   Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
   @ stores @ loads
@@ -273,11 +273,11 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
           (List.length d.actuals);
     ]
 
-let constructor memory ~owner (c : Typed_ast.Constructor.t) =
+let constructor layout ~owner (c : Typed_ast.Constructor.t) =
   let symbol =
     Abi_constants.constructor_symbol ~owner (List.length c.formals)
   in
-  let env = { memory; frame = Memory.frame memory symbol } in
+  let env = { layout; frame = Frame.of_constructor c } in
   Frame.define env.frame ~symbol
     { params = 1 + List.length c.formals; results = 0 }
     (Option.fold ~none:[] ~some:(delegation env) c.delegate
@@ -286,8 +286,7 @@ let constructor memory ~owner (c : Typed_ast.Constructor.t) =
 (* ------------------------------------------------------------------------ *)
 (* Class                                                                     *)
 
-let class_ memory (c : Typed_ast.Class.t) =
-  let layout = Memory.layout memory in
+let class_ layout (c : Typed_ast.Class.t) =
   let vtable =
     List.map
       (fun (target : Typed_ast.Method_ref.t) ->
@@ -301,8 +300,8 @@ let class_ memory (c : Typed_ast.Class.t) =
     | Some parent -> Data.Address (Abi_constants.class_symbol parent)
     | None -> Int32 0
   in
-  ( List.map (method_ memory ~owner:c.name) c.methods
-    @ List.map (constructor memory ~owner:c.name) c.constructors,
+  ( List.map (method_ layout ~owner:c.name) c.methods
+    @ List.map (constructor layout ~owner:c.name) c.constructors,
     [
       rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
       rodata
@@ -332,9 +331,9 @@ let class_ memory (c : Typed_ast.Class.t) =
    runtime before anything else (ABI §3.6) and hands over to lo.start, an
    ordinary framed function without a receiver whose one root holds the
    Main object across its constructor: new Main(), main(), return. *)
-let start memory : Func.t =
-  let env = { memory; frame = Memory.frame memory "lo.start" } in
-  let constructor, main = Layout.entry (Memory.layout memory) in
+let start layout : Func.t =
+  let constructor, main = Layout.entry layout in
+  let env = { layout; frame = Frame.of_entry constructor } in
   let new_main : Typed_ast.Expr.t =
     {
       desc = New (constructor, []);
@@ -357,15 +356,16 @@ let entry : Func.t =
   }
 
 let program (Typed_ast.Program classes, layout) : Assembly.t =
-  let memory = Memory.of_program (Program classes, layout) in
-  let functions, data = List.split (List.map (class_ memory) classes) in
+  let functions, data = List.split (List.map (class_ layout) classes) in
   let functions =
     Skeleton.assembly.functions @ List.concat functions
-    @ [ start memory; entry ]
+    @ [ start layout; entry ]
   in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
   {
     declarations = Skeleton.assembly.declarations @ List.map declare functions;
     functions;
-    data = Skeleton.assembly.data @ List.concat data @ Memory.literals memory;
+    data =
+      Skeleton.assembly.data @ List.concat data
+      @ Literals.data (Program classes);
   }
