@@ -46,4 +46,9 @@ val dispatch : t -> runtime_class:string -> name:string -> T.Method_ref.t
 (** The implementation a virtual call reaches on an object of [runtime_class]:
     the named entry of its vtable. *)
 
-val constructor : t -> owner:string -> arity:int -> T.Constructor_ref.t
+val method_body : t -> T.Method_ref.t -> T.Method.t
+val constructor_body : t -> T.Constructor_ref.t -> T.Constructor.t
+
+val entry : t -> T.Constructor_ref.t * T.Method_ref.t
+(** How a run starts: Main's zero-argument constructor, then its [main]. The
+    entry-point pass proved both exist. *)

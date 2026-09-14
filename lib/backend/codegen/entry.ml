@@ -6,14 +6,10 @@ let emit layout literals : Func.t =
   let frame =
     Frame.create ~receiver:false layout literals ~formals:[] ~locals:[]
   in
-  let main =
-    Construct.emit ~expr:Expr.emit frame
-      (Liveoak_ir.Layout.constructor layout ~owner:"Main" ~arity:0)
-      []
-  in
+  let constructor, main = Liveoak_ir.Layout.entry layout in
   Frame.define frame ~symbol:"lo_entry"
     ~prelude:[ Instr.Call "lo_runtime_init" ]
     { params = 0; results = 1 }
-    (main
-    @ [ Instr.Call (Abi_constants.method_symbol ~owner:"Main" "main") ]
+    (Construct.emit ~expr:Expr.emit frame constructor []
+    @ [ Instr.Call (Abi_constants.method_symbol ~owner:main.owner main.name) ]
     @ Stmt.return_ frame)

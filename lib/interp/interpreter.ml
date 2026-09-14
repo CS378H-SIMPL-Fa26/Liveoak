@@ -1,16 +1,9 @@
 open Liveoak_frontend
 open Liveoak_sema
 module Layout = Liveoak_ir.Layout
-module String_map = Map.Make (String)
 
 type flow = Normal | Return of Value.t | Break
 type frame = { this : Value.object_; slots : Value.t array }
-
-type runtime = {
-  layout : Layout.t;
-  methods : Typed_ast.Method.t String_map.t;
-  constructors : Typed_ast.Constructor.t String_map.t;
-}
 
 exception Runtime_abort of Runtime_error.t
 
@@ -33,9 +26,6 @@ let default_value : Ast.ty -> Value.t = function
   | TString -> Value.default_string
   | TClass _ -> Value.Null
   | TVoid -> invariantf "void type has no default value"
-
-let key owner name = owner ^ "\000" ^ name
-let ctor_key owner arity = key owner (string_of_int arity)
 
 let get_binding fr : Typed_ast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -187,12 +177,7 @@ let is_decimal_int_token token =
     in
     digits first_digit
 
-let lookup table kind key =
-  match String_map.find_opt key table with
-  | Some value -> value
-  | None -> invariantf "resolved %s '%s' is absent" kind key
-
-let is_subclass rt ~sub ~super = Layout.subtype rt.layout ~sub ~super
+let is_subclass rt ~sub ~super = Layout.subtype rt ~sub ~super
 
 (* A fresh object: every effective field at its type's default. *)
 let allocate rt class_name =
@@ -202,7 +187,7 @@ let allocate rt class_name =
       Array.of_list
         (List.map
            (fun (f : Typed_ast.Field.t) -> default_value f.ty)
-           (Layout.fields rt.layout class_name));
+           (Layout.fields rt class_name));
   }
 
 let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
@@ -275,13 +260,11 @@ and invoke rt fr (call : Typed_ast.Expr.call) =
   let meth =
     match (call.dispatch, receiver) with
     | Virtual, Object obj ->
-        let target =
-          Layout.dispatch rt.layout ~runtime_class:obj.class_name
-            ~name:call.target.name
-        in
-        lookup rt.methods "method" (key target.owner target.name)
+        Layout.method_body rt
+          (Layout.dispatch rt ~runtime_class:obj.class_name
+             ~name:call.target.name)
     | Virtual, (Input | Output _) | Direct, _ ->
-        lookup rt.methods "method" (key call.target.owner call.target.name)
+        Layout.method_body rt call.target
     | Virtual, _ -> invariantf "virtual receiver is not an object"
   in
   call_method rt receiver meth actuals
@@ -391,10 +374,7 @@ and exec_block rt fr block =
   go (Liveoak_support.Nonempty.to_list block)
 
 and call_constructor rt obj target actuals =
-  let ctor =
-    lookup rt.constructors "constructor"
-      (ctor_key target.owner (List.length target.params))
-  in
+  let ctor = Layout.constructor_body rt target in
   let fr = make_frame obj ctor.formals ctor.locals actuals in
   Option.iter
     (fun (d : Typed_ast.Constructor.delegation) ->
@@ -407,39 +387,13 @@ and call_constructor rt obj target actuals =
       | Break | Return _ -> invariantf "abrupt constructor flow")
     ctor.body
 
-let build_runtime layout classes =
-  let add_unique kind key value table =
-    if String_map.mem key table then invariantf "duplicate %s '%s'" kind key;
-    String_map.add key value table
-  in
-  List.fold_left
-    (fun rt (cls : Typed_ast.Class.t) ->
-      let methods =
-        List.fold_left
-          (fun table (m : Typed_ast.Method.t) ->
-            add_unique "method" (key m.target.owner m.target.name) m table)
-          rt.methods cls.methods
-      in
-      let constructors =
-        List.fold_left
-          (fun table (c : Typed_ast.Constructor.t) ->
-            add_unique "constructor"
-              (ctor_key c.target.owner (List.length c.target.params))
-              c table)
-          rt.constructors cls.constructors
-      in
-      { rt with methods; constructors })
-    { layout; methods = String_map.empty; constructors = String_map.empty }
-    classes
-
-let run_program (Typed_ast.Program classes, layout) =
-  let rt = build_runtime layout classes in
-  let main_obj = allocate rt "Main" in
-  call_constructor rt main_obj
-    (Layout.constructor layout ~owner:"Main" ~arity:0)
-    [];
-  let meth = lookup rt.methods "method" (key "Main" "main") in
-  int_value (call_method rt (Value.Object main_obj) meth [])
+(* The layout is the whole runtime: every body is reached through it. *)
+let run_program ((_ : Typed_ast.t), rt) =
+  let constructor, main = Layout.entry rt in
+  let main_obj = allocate rt constructor.owner in
+  call_constructor rt main_obj constructor [];
+  int_value
+    (call_method rt (Value.Object main_obj) (Layout.method_body rt main) [])
 
 let run program =
   lookahead := None;

@@ -7,7 +7,8 @@ type class_ = {
   ancestors : string list;
   fields : T.Field.t list;
   vtable : T.Method_ref.t list;
-  constructors : T.Constructor_ref.t list;
+  methods : T.Method.t list;
+  constructors : T.Constructor.t list;
 }
 
 type t = { classes : class_ String_map.t; order : string list }
@@ -66,10 +67,29 @@ let of_program (T.Program classes) =
           (fun vtable (m : T.Method.t) -> override vtable m.target)
           inherited_vtable c.methods
       in
-      let constructors =
-        List.map (fun (k : T.Constructor.t) -> k.target) c.constructors
+      let unique what names =
+        List.iteri
+          (fun i n ->
+            if List.mem n (List.filteri (fun j _ -> j < i) names) then
+              invariantf "class '%s' declares %s '%s' twice" name what n)
+          names
       in
-      String_map.add name { ancestors; fields; vtable; constructors } layouts
+      unique "method"
+        (List.map (fun (m : T.Method.t) -> m.target.name) c.methods);
+      unique "constructor arity"
+        (List.map
+           (fun (k : T.Constructor.t) ->
+             string_of_int (List.length k.target.params))
+           c.constructors);
+      String_map.add name
+        {
+          ancestors;
+          fields;
+          vtable;
+          methods = c.methods;
+          constructors = c.constructors;
+        }
+        layouts
   in
   {
     classes =
@@ -106,14 +126,39 @@ let dispatch t ~runtime_class ~name =
   | Some m -> m
   | None -> invariantf "class '%s' has no method '%s'" runtime_class name
 
-let constructor t ~owner ~arity =
+let method_body t (m : T.Method_ref.t) =
   match
     List.find_opt
-      (fun (k : T.Constructor_ref.t) -> List.length k.params = arity)
-      (find t owner).constructors
+      (fun (d : T.Method.t) -> d.target.name = m.name)
+      (find t m.owner).methods
   with
-  | Some k -> k
-  | None -> invariantf "class '%s' has no constructor of arity %d" owner arity
+  | Some d -> d
+  | None -> invariantf "class '%s' has no method '%s'" m.owner m.name
+
+let constructor_body t (k : T.Constructor_ref.t) =
+  let arity = List.length k.params in
+  match
+    List.find_opt
+      (fun (d : T.Constructor.t) -> List.length d.target.params = arity)
+      (find t k.owner).constructors
+  with
+  | Some d -> d
+  | None -> invariantf "class '%s' has no constructor of arity %d" k.owner arity
+
+let entry t =
+  let main = find t "Main" in
+  let constructor =
+    match
+      List.find_opt
+        (fun (d : T.Constructor.t) -> d.target.params = [])
+        main.constructors
+    with
+    | Some d -> d.target
+    | None -> invariantf "Main has no zero-argument constructor"
+  in
+  ( constructor,
+    (method_body t { owner = "Main"; name = "main"; params = []; ret = TInt })
+      .target )
 
 let sexp_of_class t name =
   let c = find t name in
@@ -135,8 +180,8 @@ let sexp_of_class t name =
            c.vtable);
       Sexp.list ~box:V [ "constructors" ]
         (List.map
-           (fun (k : T.Constructor_ref.t) ->
-             Sexp.list ("constructor" :: List.map ty k.params) [])
+           (fun (k : T.Constructor.t) ->
+             Sexp.list ("constructor" :: List.map ty k.target.params) [])
            c.constructors);
     ]
 
