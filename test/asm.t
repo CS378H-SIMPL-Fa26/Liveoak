@@ -1,5 +1,6 @@
-A constructor registers a shadow-stack frame holding `this`, assigns its
-formal through `this`, and releases the frame. Assembly for the class's
+A constructor registers a shadow-stack frame holding `this`, defaults its
+class's String field to the empty string, assigns its formal through `this`,
+and releases the frame. Assembly for the class's
 descriptor follows: name, pointer offsets, vtable, then the descriptor itself
 (name, name length, parent, instance size, pointer offsets and count, vtable
 size and address).
@@ -36,6 +37,10 @@ size and address).
     local.get 2
     call lo_push_frame
     block
+    local.get 2
+    i32.load 8
+    i32.const LO_EMPTY_STRING
+    i32.store 16
     local.get 1
     local.set 4
     local.get 2
@@ -86,9 +91,8 @@ size and address).
     .int32 lo.vtable.Counter
   .size lo.class.Counter, 32
 
-`new` evaluates the actuals into temporaries, allocates, defaults the String
-field to the empty string, runs the constructor, and yields the object. The
-call that follows parks its receiver in a root, checks it for null once the
+`new` evaluates the actuals into temporaries, allocates, runs the
+constructor, and yields the object. The call that follows parks its receiver in a root, checks it for null once the
 actuals are in, and dispatches through the descriptor's vtable. The return
 leaves its value in a local and branches out of the body block; the value is
 pushed after the frame is released.
@@ -96,10 +100,6 @@ pushed after the frame is released.
   $ sed -n '/^lo.user.Main.main:/,/end_function/p' counter.s | sed -n '/lo.class.Counter/,$p'
     i32.const lo.class.Counter
     call lo_alloc
-    i32.store 16
-    local.get 2
-    i32.load 16
-    i32.const LO_EMPTY_STRING
     i32.store 16
     local.get 2
     i32.load 16

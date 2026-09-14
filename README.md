@@ -131,8 +131,8 @@ What the generated code looks like, following the runtime ABI on wasm32:
 - Method calls evaluate the receiver, then the actuals, then check the
   receiver for null (`lo_abort_null_receiver`) and dispatch through the
   receiver's descriptor with `call_indirect`. Constructors and the runtime
-  are called directly. `new` allocates with `lo_alloc`, stores
-  `LO_EMPTY_STRING` into every String field, then runs the constructor.
+  are called directly. `new` allocates with `lo_alloc` and runs the constructor,
+  which first stores `LO_EMPTY_STRING` into its class's String fields.
 - Every function registers a shadow-stack frame (`lo_push_frame`) carved from
   the linker's `__stack_pointer` stack. Pointer-typed variables live only in
   the frame's roots, so the collector sees and updates them; scalars live in
