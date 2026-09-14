@@ -1,0 +1,29 @@
+// good test case
+// a child declaring methods in a different order than its parent keeps the parent's vtable slots
+// main method return value: 15
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        P p; int r;
+        p = new C();
+        r = 0;
+        if ((p.one() = 11)) { r = (r + 1); } else { ; }
+        if ((p.two() = 22)) { r = (r + 2); } else { ; }
+        if ((p.three() = 3)) { r = (r + 4); } else { ; }
+        if (((new C()).fresh() = 99)) { r = (r + 8); } else { ; }
+        return r;
+    }
+}
+
+class P () [ P() { ; } ] {
+    int one() { return 1; }
+    int two() { return 2; }
+    int three() { return 3; }
+}
+
+class C extends P () [ C() { super(); } ] {
+    int fresh() { return 99; }
+    int two() { return 22; }
+    int one() { return 11; }
+}

@@ -1,0 +1,45 @@
+// good test case
+// four levels: an override in the middle, a new method per level, super chains, calls through every static type
+// main method return value: 200
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        A a; B b; C c; D d; int r;
+        d = new D(); a = d; b = d; c = d;
+        r = 0;
+        if ((a.m() = 40)) { ; } else { r = (r + 1); }
+        if ((b.m() = 40)) { ; } else { r = (r + 2); }
+        if ((c.m() = 40)) { ; } else { r = (r + 4); }
+        if ((d.m() = 40)) { ; } else { r = (r + 8); }
+        if ((b.mb() = 2)) { ; } else { r = (r + 16); }
+        if ((c.mc() = 3)) { ; } else { r = (r + 32); }
+        if ((d.md() = 4)) { ; } else { r = (r + 64); }
+        if ((d.chain() = 1234)) { ; } else { r = (r + 128); }
+        if ((c.chain() = 1234)) { ; } else { r = (r + 128); }
+        if ((a.n() = 100)) { ; } else { r = (r + 1); }
+        if ((r = 0)) { return 200; } else { return r; }
+    }
+}
+
+class A () [ A() { ; } ] {
+    int n() { return 100; }
+    int m() { return 10; }
+    int chain() { return 1; }
+}
+
+class B extends A () [ B() { super(); } ] {
+    int mb() { return 2; }
+    int chain() { return ((super.chain() * 10) + 2); }
+}
+
+class C extends B () [ C() { super(); } ] {
+    int m() { return 40; }
+    int mc() { return 3; }
+    int chain() { return ((super.chain() * 10) + 3); }
+}
+
+class D extends C () [ D() { super(); } ] {
+    int md() { return 4; }
+    int chain() { return ((super.chain() * 10) + 4); }
+}

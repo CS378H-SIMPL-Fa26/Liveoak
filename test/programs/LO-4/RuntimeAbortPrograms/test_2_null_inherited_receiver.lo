@@ -1,0 +1,30 @@
+// runtime abort test case
+// a this(...) chain ends in super(...); an inherited String field defaults to ""; a null receiver aborts on an inherited method
+// expected exit code: 102
+// expected stderr substring: lo_abort_null_receiver: cannot dispatch poke
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        Kid k; Kid n;
+        k = new Kid();
+        if ((k.total() = 30)) { ; } else { return 1; }
+        if ((k.greet() = "")) { ; } else { return 2; }
+        n = null;
+        n.poke();
+        return 3;
+    }
+}
+
+class Par ( int a; String g; ) [ Par(int x) { a = x; } ] {
+    String greet() { return g; }
+    void poke() { ; }
+}
+
+class Kid extends Par ( int b; ) [
+    Kid() { this(10); }
+    Kid(int x) { this(x, 20); }
+    Kid(int x, int y) { super(x); b = y; }
+] {
+    int total() { return (a + b); }
+}

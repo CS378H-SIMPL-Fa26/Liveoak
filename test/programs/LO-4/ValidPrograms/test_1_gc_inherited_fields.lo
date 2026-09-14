@@ -1,0 +1,32 @@
+// good test case
+// the collector scans the String and class fields a child object inherits, across many collections
+// main method return value: 42
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        Child c;
+        int i;
+        Box b;
+        c = new Child(new Box(42), "keep");
+        i = 0;
+        while ((i < 300000)) {
+            b = new Box(i);
+            i = (i + 1);
+        }
+        if ((c.label() = "keep")) { return c.payload(); } else { return 1; }
+    }
+}
+
+class Box ( int v; ) [ Box(int x) { v = x; } ] {
+    int get() { return v; }
+}
+
+class Parent ( Box box; String name; ) [ Parent(Box b, String n) { box = b; name = n; } ] {
+    int payload() { return box.get(); }
+    String label() { return name; }
+}
+
+class Child extends Parent ( int extra; ) [ Child(Box b, String n) { super(b, n); extra = 7; } ] {
+    int extra_value() { return extra; }
+}
