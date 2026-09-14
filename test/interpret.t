@@ -45,6 +45,31 @@ Runtime errors preserve their specified diagnostics and exit statuses.
   lo_string_repeat: negative count -3
   [120]
 
+LO-4 inheritance executes superclass constructors, inherited field accesses,
+direct super calls, and virtual overriding.
+
+  $ liveoakc interpret examples/lo4/test_2_super_method_basic.lo
+  [35]
+  $ liveoakc interpret examples/lo4/test_4_super_method_walks_chain.lo
+  [123]
+  $ liveoakc interpret examples/lo4/test_8_vtable_dispatch_polymorphic.lo
+  [5]
+
+Casts preserve null, reject incompatible runtime classes, and instanceof walks
+the runtime class hierarchy.
+
+  $ liveoakc interpret examples/lo4/test_5_cast_null_passes.lo
+  [1]
+  $ liveoakc interpret examples/lo4/test_10_instanceof_unrelated_classes.lo
+  [99]
+  $ liveoakc interpret examples/lo4/downcast_instanceof.lo
+  [7]
+  $ liveoakc interpret examples/lo4/preamble_reference_identity.lo
+  [1]
+  $ liveoakc interpret examples/lo4/test_1_cast_failure.lo 2>&1
+  lo_cast_check: cannot cast Dog to Cat
+  [101]
+
 The actuals of a call are evaluated before the null-receiver check, so a read
 in argument position aborts first.
 

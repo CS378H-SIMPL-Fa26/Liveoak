@@ -14,6 +14,14 @@ let null_receiver name =
     exit_code = 102;
   }
 
+let cast_failure ~runtime_class ~target_class =
+  {
+    message =
+      Printf.sprintf "lo_cast_check: cannot cast %s to %s" runtime_class
+        target_class;
+    exit_code = 101;
+  }
+
 let read_int_eof = { message = "lo_read_int: end of input"; exit_code = 111 }
 
 let read_int_malformed =

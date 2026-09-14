@@ -1,0 +1,28 @@
+// The pre-bound Input and Output objects participate in instanceof and identity.
+// main method return value: 1
+
+class Main () {
+    int main() {
+        if ((in instanceof Input)) {
+            if ((in instanceof Output)) {
+                return 2;
+            } else {
+                if ((in = in)) {
+                    if ((out = out)) {
+                        if ((out = err)) {
+                            return 3;
+                        } else {
+                            return 1;
+                        }
+                    } else {
+                        return 4;
+                    }
+                } else {
+                    return 5;
+                }
+            }
+        } else {
+            return 6;
+        }
+    }
+}

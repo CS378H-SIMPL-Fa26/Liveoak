@@ -1,0 +1,32 @@
+// Successful downcasts preserve identity; instanceof follows the runtime ancestry.
+// main method return value: 7
+
+class Main () {
+    int main() {
+        Animal animal;
+        Dog dog;
+        animal = new Dog();
+        dog = ((Dog) animal);
+        if ((animal instanceof Animal)) {
+            if ((animal instanceof Dog)) {
+                if ((dog = animal)) {
+                    return dog.value();
+                } else {
+                    return 3;
+                }
+            } else {
+                return 2;
+            }
+        } else {
+            return 1;
+        }
+    }
+}
+
+class Animal () [ Animal() { ; } ] {
+    int value() { return 4; }
+}
+
+class Dog extends Animal () [ Dog() { super(); } ] {
+    int value() { return 7; }
+}
