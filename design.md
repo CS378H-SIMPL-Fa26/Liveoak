@@ -66,10 +66,10 @@ be overkill.
 
 The pipeline uses three distinct tree types, in the nanopass style: the
 surface `Ast`, the surface `Ast` paired with a `Symtab.t` side table, and
-`Typed_ast`. Each is an ordinary OCaml variant with no type parameters. When
-a pass changes what the tree carries, it builds a fresh tree of the next
-type, and constructors that a later phase has no use for simply do not exist
-in its tree.
+`Typed_ast`. Each tree is built from concrete OCaml records and variants with
+no type parameters. When a pass changes what the tree carries, it builds a fresh 
+tree of the next type, and constructors that a later phase has no use for simply 
+do not exist in its tree.
 
 Examples of what this buys:
 
@@ -122,7 +122,10 @@ This looks like it gives the same guarantees in one definition. In practice:
 - The type errors are the real problem. A mistake in a match arm reports
   something like `This pattern matches values of type parsed expr but a
   pattern was expected which matches values of type $0 expr; the type
-  constructor $0 would escape its scope`. This is a nightmare for a team.
+  constructor $0 would escape its scope`. This is a nightmare for a team. 
+  This illustrates a further point, which is that GADTs are complex to 
+  understand and use correctly for programmers who are relatively new to 
+  OCaml. We sacrifice verbosity for a more intuitive design.
 - Per-node annotations (a type on every typed expression) do not fit an
   index well; they end up duplicated on every constructor or bolted on as a
   wrapper record anyway, which is what the separate-module approach does
