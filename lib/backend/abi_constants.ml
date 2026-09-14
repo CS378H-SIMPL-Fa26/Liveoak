@@ -1,5 +1,9 @@
+(* The runtime ABI at the wasm pointer width: object and frame layout, the
+   symbols the object names things by, and which LO types are collector
+   roots. *)
+
 open Liveoak_frontend
-module T = Liveoak_sema.Typed_ast
+open Liveoak_sema
 module Layout = Liveoak_ir.Layout
 
 let header_size = 12
@@ -26,11 +30,18 @@ let instance_size layout name =
 (* Byte offsets of every effective pointer field, for the class descriptor. *)
 let pointer_offsets layout name =
   List.filter_map
-    (fun (f : T.Field.t) ->
+    (fun (f : Typed_ast.Field.t) ->
       if is_pointer f.ty then Some (field_offset f.index) else None)
     (Layout.fields layout name)
 
-let signature_of (target : T.Method_ref.t) : Wasm.Signature.t =
+(* The effective String fields, which a new object must set to the empty
+   string after lo_alloc zero-fills it. *)
+let string_fields layout name =
+  List.filter
+    (fun (f : Typed_ast.Field.t) -> f.ty = Ast.TString)
+    (Layout.fields layout name)
+
+let signature_of (target : Typed_ast.Method_ref.t) : Wasm.Signature.t =
   {
     params = 1 + List.length target.params;
     results = (if target.ret = TVoid then 0 else 1);
@@ -43,7 +54,7 @@ let vtable_symbol name = "lo.vtable." ^ name
 let pointers_symbol name = "lo.ptrs." ^ name
 let name_symbol name = "lo.name." ^ name
 
-let global_symbol : T.Binding.global -> string = function
+let global_symbol : Typed_ast.Binding.global -> string = function
   | In -> "lo.preamble.in"
   | Out -> "lo.preamble.out"
   | Err -> "lo.preamble.err"
