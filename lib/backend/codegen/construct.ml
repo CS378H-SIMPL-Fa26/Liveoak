@@ -1,5 +1,6 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
+module Layout = Liveoak_ir.Layout
 
 let emit ~expr frame (target : T.Constructor_ref.t) actuals =
   Frame.with_temps frame (fun () ->
@@ -23,7 +24,9 @@ let emit ~expr frame (target : T.Constructor_ref.t) actuals =
             Call "lo_alloc";
           ]
       @ List.concat_map empty_string
-          (Classes.string_fields (Frame.classes frame) target.owner)
+          (List.filter
+             (fun (f : T.Field.t) -> f.ty = TString)
+             (Layout.fields (Frame.layout frame) target.owner))
       @ Frame.unpark frame obj @ loads
       @ [
           Instr.Call

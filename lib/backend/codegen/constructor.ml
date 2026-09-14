@@ -1,8 +1,8 @@
 module T = Liveoak_sema.Typed_ast
 
-let emit classes literals ~owner (c : T.Constructor.t) =
+let emit layout literals ~owner (c : T.Constructor.t) =
   let frame =
-    Frame.create classes literals ~formals:c.formals ~locals:c.locals
+    Frame.create layout literals ~formals:c.formals ~locals:c.locals
   in
   let delegate (d : T.Constructor.delegation) =
     (* `this` is pushed like a receiver: parked if an actual may collect. *)

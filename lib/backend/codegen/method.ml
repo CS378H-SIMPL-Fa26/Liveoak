@@ -42,9 +42,9 @@ let intrinsic frame literals : T.Method.intrinsic -> Instr.t list =
   | Println ->
       by_stream ~stderr:(write_stderr "\n") ~stdout:[ Call "lo_println" ]
 
-let emit classes literals ~owner (m : T.Method.t) =
+let emit layout literals ~owner (m : T.Method.t) =
   let frame =
-    Frame.create classes literals ~formals:m.formals ~locals:m.locals
+    Frame.create layout literals ~formals:m.formals ~locals:m.locals
   in
   let body =
     match m.body with

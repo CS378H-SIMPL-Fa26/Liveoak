@@ -1,5 +1,6 @@
 open Liveoak_frontend
 module T = Liveoak_sema.Typed_ast
+module Layout = Liveoak_ir.Layout
 
 let header_size = 12
 let field_offset index = header_size + (4 * index)
@@ -14,6 +15,20 @@ let stream_offset = field_offset 0
 let is_pointer : Ast.ty -> bool = function
   | TString | TClass _ -> true
   | TInt | TBool | TVoid -> false
+
+(* Header plus the effective fields; Output carries one hidden field, its
+   stream. *)
+let instance_size layout name =
+  header_size
+  + (4 * List.length (Layout.fields layout name))
+  + if name = "Output" then 4 else 0
+
+(* Byte offsets of every effective pointer field, for the class descriptor. *)
+let pointer_offsets layout name =
+  List.filter_map
+    (fun (f : T.Field.t) ->
+      if is_pointer f.ty then Some (field_offset f.index) else None)
+    (Layout.fields layout name)
 
 let signature_of (target : T.Method_ref.t) : Wasm.Signature.t =
   {

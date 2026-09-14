@@ -1,17 +1,18 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
+module Layout = Liveoak_ir.Layout
 
-let functions classes literals (c : T.Class.t) =
-  List.map (Method.emit classes literals ~owner:c.name) c.methods
-  @ List.map (Constructor.emit classes literals ~owner:c.name) c.constructors
+let functions layout literals (c : T.Class.t) =
+  List.map (Method.emit layout literals ~owner:c.name) c.methods
+  @ List.map (Constructor.emit layout literals ~owner:c.name) c.constructors
 
-let data table (c : T.Class.t) =
-  let pointer_offsets = Classes.pointer_offsets table c.name in
+let data layout (c : T.Class.t) =
+  let pointer_offsets = Abi_constants.pointer_offsets layout c.name in
   let vtable =
     List.map
       (fun (target : T.Method_ref.t) ->
         Abi_constants.method_symbol ~owner:target.owner target.name)
-      (Classes.methods table c.name)
+      (Layout.vtable layout c.name)
   in
   let parent =
     match c.parent with
@@ -33,7 +34,7 @@ let data table (c : T.Class.t) =
         Address (Abi_constants.name_symbol c.name);
         Int32 (String.length c.name);
         parent;
-        Int32 (Classes.instance_size table c.name);
+        Int32 (Abi_constants.instance_size layout c.name);
         Address (Abi_constants.pointers_symbol c.name);
         Int32 (List.length pointer_offsets);
         Int32 (List.length vtable);
