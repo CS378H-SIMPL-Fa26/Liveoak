@@ -251,9 +251,12 @@ through the receiver's descriptor: `i32.load 0` (the descriptor),
 Constructors and the runtime are direct `call`s.
 
 **`new`** evaluates the actuals first (LO-3 §3.4.1), then `lo_alloc`, then
-stores `LO_EMPTY_STRING` into every String-typed field before the
-constructor runs (ABI §3.1: `lo_alloc` zero-fills, but a String's default is
-the empty string, and that is codegen's job), then calls the constructor.
+calls the constructor. **Every constructor begins** by storing
+`LO_EMPTY_STRING` into each of its class's String-typed fields (ABI §3.1:
+`lo_alloc` zero-fills, but a String's default is the empty string, and that
+is codegen's job; "before the constructor body executes" is satisfied at
+the top of the body, and a delegation or `super(...)` is always the first
+statement, so nothing is overwritten).
 
 **Field stores of pointers go through `lo_gc_write_barrier`** (ABI §3.4);
 scalar stores are `i32.store` at the field's offset, `12 + 4·index`.

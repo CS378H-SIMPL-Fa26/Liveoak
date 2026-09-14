@@ -131,16 +131,12 @@ let of_constructor (c : Typed_ast.Constructor.t) =
     (Option.fold ~none ~some:delegation c.delegate
     ++ sum (List.map of_stmt c.body))
 
-let of_entry (constructor : Typed_ast.Constructor_ref.t) =
+(* lo.start: no receiver, no variables, and one intermediate, the Main
+   object, held across its constructor. *)
+let of_entry () =
   create ~symbol:"lo.start"
     ~signature:{ params = 0; results = 1 }
-    ~formals:[] ~locals:[]
-    (of_expr
-       {
-         desc = New (constructor, []);
-         ty = TClass constructor.owner;
-         loc = Liveoak_support.Loc.dummy;
-       })
+    ~formals:[] ~locals:[] { slots = 1; locals = 0 }
 
 (* -------------------------------------------------------------------- *)
 (* Places                                                               *)

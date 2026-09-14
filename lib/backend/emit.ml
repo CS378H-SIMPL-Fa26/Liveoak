@@ -51,22 +51,13 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
   | This -> Frame.read env.frame (Frame.self env.frame)
   | Null -> [ i32 0 ]
   | New (target, actuals) ->
-      (* The actuals, then the allocation, the String fields' defaults, the
-         constructor, and the object. *)
+      (* The actuals, then the allocation, the constructor, and the object.
+         lo_alloc zero-fills; the constructor defaults the String fields. *)
       let stores, loads = stage env actuals in
       let obj = Frame.temporary env.frame e.ty in
-      let empty_string (f : Typed_ast.Field.t) =
-        Frame.read env.frame obj
-        @ [
-            address Abi_constants.empty_string;
-            store (Abi_constants.field_offset f.index);
-          ]
-      in
       stores
       @ Frame.write env.frame obj
           [ address (Abi_constants.class_symbol target.owner); "call lo_alloc" ]
-      @ List.concat_map empty_string
-          (Abi_constants.string_fields env.layout target.owner)
       @ Frame.read env.frame obj @ loads
       @ [
           "call "
@@ -271,10 +262,22 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
           (List.length d.actuals);
     ]
 
+(* A constructor first defaults the String fields — lo_alloc zero-fills,
+   and zero is null, but a String starts as the empty string (ABI §3.1) —
+   then delegates if it does, then runs its body. *)
 let constructor layout (c : Typed_ast.Constructor.t) =
   let env = { layout; frame = Frame.of_constructor c } in
+  let empty_string (f : Typed_ast.Field.t) =
+    Frame.read env.frame (Frame.self env.frame)
+    @ [
+        address Abi_constants.empty_string;
+        store (Abi_constants.field_offset f.index);
+      ]
+  in
   Frame.define env.frame
-    (Option.fold ~none:[] ~some:(delegation env) c.delegate
+    (List.concat_map empty_string
+       (Abi_constants.string_fields layout c.target.owner)
+    @ Option.fold ~none:[] ~some:(delegation env) c.delegate
     @ List.concat_map (stmt env body) c.body)
 
 (* ------------------------------------------------------------------------ *)
@@ -321,30 +324,9 @@ let class_ layout (c : Typed_ast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-(* Helper: lo.start, what the skeleton's lo_entry hands over to once the
-   runtime is initialized — an ordinary framed function without a receiver
-   whose one root holds the Main object across its constructor: new Main(),
-   main(), return. *)
-let start layout : Func.t =
-  let constructor, main = Layout.entry layout in
-  let env = { layout; frame = Frame.of_entry constructor } in
-  let new_main : Typed_ast.Expr.t =
-    {
-      desc = New (constructor, []);
-      ty = TClass constructor.owner;
-      loc = Liveoak_support.Loc.dummy;
-    }
-  in
-  Frame.define env.frame
-    (return_ env
-       (expr env new_main
-       @ [ "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name ]))
-
 let program (Typed_ast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
-  let functions =
-    Skeleton.assembly.functions @ List.concat functions @ [ start layout ]
-  in
+  let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
   {
     declarations = Skeleton.assembly.declarations @ List.map declare functions;

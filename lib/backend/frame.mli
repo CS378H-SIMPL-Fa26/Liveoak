@@ -35,9 +35,9 @@ val of_method : Typed_ast.Method.t -> t
 val of_constructor : Typed_ast.Constructor.t -> t
 (** Named and typed after their targets. *)
 
-val of_entry : Typed_ast.Constructor_ref.t -> t
-(** The frame of [lo.start]: no receiver, no variables, and the temporaries
-    [new Main()] needs. *)
+val of_entry : unit -> t
+(** The frame of [lo.start]: no receiver, no variables, and one intermediate,
+    the Main object. *)
 
 (** {1 Places} *)
 
