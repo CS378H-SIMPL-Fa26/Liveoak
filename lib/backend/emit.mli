@@ -14,14 +14,18 @@
 open Liveoak_sema
 open Wasm
 
-val expr : Memory.t -> Frame.t -> Typed_ast.Expr.t -> Body.t
+type env = { memory : Memory.t; frame : Frame.t }
+(** What a body is emitted against: the program's memory, and the function's
+    place in it. *)
+
+val expr : env -> Typed_ast.Expr.t -> Body.t
 (** Leaves one [i32] on the operand stack. *)
 
-val call : Memory.t -> Frame.t -> Typed_ast.Expr.call -> Body.t
+val call : env -> Typed_ast.Expr.call -> Body.t
 (** Receiver, then the actuals, then the null check, then dispatch; leaves the
     result, if the method has one. Shared by [MethodCall] and [CallStmt]. *)
 
-val block : Memory.t -> Frame.t -> Typed_ast.Stmt.block -> Body.t
+val block : env -> Typed_ast.Stmt.block -> Body.t
 (** A method body: leaves the operand stack as it found it; a return parks its
     value in the frame's result local and leaves the body. *)
 
