@@ -1,6 +1,7 @@
 open Liveoak_support
 open Liveoak_frontend
 open Liveoak_sema
+module Layout = Liveoak_ir.Layout
 open Liveoak_interp
 module Command = Core.Command
 
@@ -214,23 +215,25 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
     stop_after;
   }
 
-let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t =
+let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t * Layout.t =
   Lexer.of_string src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Inherit.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
+  |> Pass.apply ctx Layout.pass
 
 let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try ignore (checked_program ctx src : Typed_ast.t) with Pass.Stop -> ())
+      try ignore (checked_program ctx src : Typed_ast.t * Layout.t)
+      with Pass.Stop -> ())
 
 (* The assembly text for a checked program. *)
 let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
-    (Liveoak_backend.Codegen.emit (checked_program ctx src))
+    (Liveoak_backend.Codegen.emit (fst (checked_program ctx src)))
 
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
@@ -260,7 +263,7 @@ let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        match Interpreter.run (checked_program ctx src) with
+        match Interpreter.run (fst (checked_program ctx src)) with
         | Ok result -> exit (Int32.to_int result)
         | Error { message; exit_code } ->
             prerr_endline message;
@@ -312,7 +315,7 @@ let check_command : Command.t =
   Command.basic
     ~summary:
       "run the compiler pipeline (parse, wellformed, inherit, resolve, \
-       typecheck, entrypoint)"
+       typecheck, entrypoint, layout)"
     (let%map_open.Command file = file_param and ctx = pipeline_params in
      fun () -> cmd_check file ~ctx)
 

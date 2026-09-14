@@ -181,6 +181,33 @@ The check pipeline: parse then well-formedness checks.
           (locals)
           (block
             (return (typed int (int 0))))))))
+  === after layout ===
+  (layout
+    (class Input
+      (ancestors)
+      (fields)
+      (vtable
+        (slot 0 Input read_int)
+        (slot 1 Input read_bool)
+        (slot 2 Input read_string)
+        (slot 3 Input eof))
+      (constructors))
+    (class Output
+      (ancestors)
+      (fields)
+      (vtable
+        (slot 0 Output print_int)
+        (slot 1 Output print_bool)
+        (slot 2 Output print_string)
+        (slot 3 Output println))
+      (constructors))
+    (class Main
+      (ancestors)
+      (fields)
+      (vtable
+        (slot 0 Main main))
+      (constructors
+        (constructor))))
 
 Dumps are diagnostics and go to stderr; stdout stays reserved for the
 compilation artifact:
