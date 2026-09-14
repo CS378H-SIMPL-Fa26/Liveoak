@@ -224,13 +224,16 @@ evaluated; `""` is the address of the runtime's `LO_EMPTY_STRING` (ABI
 offsets.
 
 **Every runtime call is a safepoint** (ABI §1, §3.3), and the collector
-moves objects. So: pointer-typed variables live only in shadow-frame roots
-(`Frame`), never in wasm locals; and an operand list whose later entries
-may collect is staged into temporary roots before any of it is pushed
-(`Emit.stage`), because a pointer sitting on the operand stack is
-invisible to the collector. The frame itself is registered with
-`lo_push_frame` on entry and `lo_pop_frame` on exit (ABI §3.3), carved
-from the linker's `__stack_pointer` stack (§7.3.2).
+moves objects. So a pointer is never left on the operand stack, where a
+collection could not update it: pointer-typed variables live only in
+shadow-frame roots (`Frame`), and every operand list — a call's actuals, a
+binary operator's sides — is evaluated into temporaries first, a root for
+a pointer and a wasm local for a scalar (which must leave the stack too, to
+keep its order), and pushed only once all are computed (`Emit.stage`). How
+many temporaries a body needs is counted from it before emission
+(`Frame.of_method`). The frame itself is registered with `lo_push_frame`
+on entry and `lo_pop_frame` on exit (ABI §3.3), carved from the linker's
+`__stack_pointer` stack (§7.3.2).
 
 **`return` is a branch, not `return`.** The epilogue must run once, after
 the body, so a body is one `Block` and `Return e` is `e; local.set r; br` to

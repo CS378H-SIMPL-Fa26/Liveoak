@@ -54,8 +54,8 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     `Layout`: what the object's memory holds for this program — the literal
     pool, and a `frame` for every function (where each value lives,
     numbered by the typed tree's slots; how many temporaries the body needs,
-    counted by the same staging rule emission applies; prologue and
-    epilogue) — so that emission is lookups. `abi_constants` is the layout
+    one per operand of every call and operator; prologue and epilogue) —
+    so that emission is lookups. `abi_constants` is the layout
     and symbols the runtime ABI fixes; `skeleton` is what every object is
     built on — the helper functions, the pre-bound `in`/`out`/`err`, and
     the runtime's declarations — as an `Assembly.t` the program's classes

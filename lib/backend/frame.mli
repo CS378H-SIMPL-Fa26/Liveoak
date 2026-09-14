@@ -22,16 +22,11 @@ type t
 
     Every runtime entry point is a safepoint, and every method may reach one; a
     pointer sitting on the operand stack while one runs is invisible to the
-    collector. So an operand list — a call's actuals, a binary operator's sides
-    — is {e staged}: every operand is evaluated into a temporary first, then all
-    are pushed — whenever a pointer operand would otherwise sit beneath a later
-    operand that may collect. *)
-
-val may_collect : Typed_ast.Expr.t -> bool
-
-val staged : ?receiver:bool -> Typed_ast.Expr.t list -> bool
-(** Whether the list must be staged; [receiver] says a pointer is pushed before
-    the list. *)
+    collector and stale afterwards. So a pointer is never left there: every
+    operand list — a call's actuals, a binary operator's sides — is evaluated
+    into temporaries first, a root slot for a pointer and a wasm local for a
+    scalar (which must leave the stack too, to keep its order), and pushed only
+    once all are computed. *)
 
 (** {1 Laying out a function} *)
 

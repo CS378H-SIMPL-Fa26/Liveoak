@@ -7,37 +7,14 @@ let root_offset index = 8 + (4 * index)
 let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let local_get n = "local.get " ^ Int.to_string n
 let i32 n = "i32.const " ^ Int.to_string n
-
-(* -------------------------------------------------------------------- *)
-(* The rule for the operand stack                                       *)
-
-let rec may_collect (e : Typed_ast.Expr.t) =
-  match e.desc with
-  | Lit (LString _) | New _ | MethodCall _ -> true
-  | Unary (Srev, _) | Binary ((Sconcat | Srepeat | Slt | Sgt | Seq), _, _) ->
-      true
-  | Lit (LInt _ | LBool _) | Var _ | This | Null -> false
-  | Unary ((Ineg | Not), x) -> may_collect x
-  | Binary (_, l, r) -> may_collect l || may_collect r
-  | Cond (c, a, b) -> may_collect c || may_collect a || may_collect b
-  | Cast (Upcast, operand) -> may_collect operand
-  | Cast (Downcast, _) | InstanceOf _ -> true
-
 let pointer (e : Typed_ast.Expr.t) = Abi_constants.is_pointer e.ty
-
-let staged ?(receiver = false) operands =
-  let rec exposed = function
-    | [] -> false
-    | e :: rest -> (pointer e && List.exists may_collect rest) || exposed rest
-  in
-  (receiver && List.exists may_collect operands) || exposed operands
 
 (* -------------------------------------------------------------------- *)
 (* Counting a body's temporaries                                        *)
 
 (* (slots, locals) the emitter claims for a node and everything under it,
-   mirroring Emit exactly: a staged list parks each operand by its kind; new
-   parks its actuals and the object; a call its receiver; a field store its
+   mirroring Emit exactly: an operand list parks each operand by its kind;
+   new also parks the object, a call its receiver; a field store parks its
    value in a local. *)
 type count = { slots : int; locals : int }
 
@@ -45,34 +22,23 @@ let none = { slots = 0; locals = 0 }
 let ( ++ ) a b = { slots = a.slots + b.slots; locals = a.locals + b.locals }
 let sum counts = List.fold_left ( ++ ) none counts
 
-let parked ?receiver operands =
-  if not (staged ?receiver operands) then none
-  else
-    sum
-      (List.map
-         (fun e ->
-           if pointer e then { slots = 1; locals = 0 }
-           else { slots = 0; locals = 1 })
-         operands)
+(* One temporary per operand, a slot for a pointer and a local for a scalar. *)
+let parked operands =
+  sum
+    (List.map
+       (fun e ->
+         if pointer e then { slots = 1; locals = 0 }
+         else { slots = 0; locals = 1 })
+       operands)
 
 let rec of_expr (e : Typed_ast.Expr.t) =
   match e.desc with
   | Lit _ | Var _ | This | Null -> none
   | New (_, actuals) ->
-      (* always staged: the allocation comes between the actuals and the
-         constructor *)
-      { slots = 1; locals = 0 }
-      ++ sum
-           (List.map
-              (fun a ->
-                if pointer a then { slots = 1; locals = 0 }
-                else { slots = 0; locals = 1 })
-              actuals)
+      { slots = 1; locals = 0 } ++ parked actuals
       ++ sum (List.map of_expr actuals)
   | MethodCall { receiver; actuals; _ } ->
-      { slots = 1; locals = 0 }
-      ++ parked ~receiver:true actuals
-      ++ of_expr receiver
+      { slots = 1; locals = 0 } ++ parked actuals ++ of_expr receiver
       ++ sum (List.map of_expr actuals)
   | Unary (_, x) | Cast (_, x) | InstanceOf (x, _) -> of_expr x
   | Binary ((And | Or), l, r) -> of_expr l ++ of_expr r
@@ -84,9 +50,7 @@ let rec of_stmt (s : Typed_ast.Stmt.t) =
   | Assign (Local _, e) -> of_expr e
   | Assign (Field _, e) -> { slots = 0; locals = 1 } ++ of_expr e
   | CallStmt { receiver; actuals; _ } ->
-      { slots = 1; locals = 0 }
-      ++ parked ~receiver:true actuals
-      ++ of_expr receiver
+      { slots = 1; locals = 0 } ++ parked actuals ++ of_expr receiver
       ++ sum (List.map of_expr actuals)
   | If (c, yes, no) -> of_expr c ++ of_block yes ++ of_block no
   | While (c, body) -> of_expr c ++ of_block body
@@ -148,8 +112,7 @@ let of_method (m : Typed_ast.Method.t) =
 
 let of_constructor (c : Typed_ast.Constructor.t) =
   let delegation (d : Typed_ast.Constructor.delegation) =
-    { slots = 1; locals = 0 }
-    ++ parked ~receiver:true d.actuals
+    { slots = 1; locals = 0 } ++ parked d.actuals
     ++ sum (List.map of_expr d.actuals)
   in
   create ~receiver:true ~formals:c.formals ~locals:c.locals
