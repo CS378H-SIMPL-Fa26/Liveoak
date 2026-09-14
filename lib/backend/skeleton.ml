@@ -108,7 +108,7 @@ let imod : Func.t =
 
 (* Digits are written backwards into the scratch buffer (at most ten, plus
    a sign) and handed to the host. The magnitude is unsigned so INT_MIN
-   needs no special case. Locals: 1 the cursor, 2 the magnitude. *)
+   needs no special case. Locals: 1 the claimed, 2 the magnitude. *)
 let stderr_int : Func.t =
   {
     symbol = "lo.stderr.int";
@@ -174,7 +174,7 @@ let stderr_int : Func.t =
    other, its one root holding Main across its constructor. *)
 let start : Func.t =
   let frame = Frame.of_entry () in
-  let main, _ = Frame.temporary frame Frame.start (TClass "Main") in
+  let main, _ = Frame.temporary frame Frame.none_claimed (TClass "Main") in
   Frame.define frame
     (Frame.write frame (Frame.result frame)
        (Frame.write frame main
