@@ -1,9 +1,7 @@
+open Liveoak_sema
 open Wasm
 module Layout = Liveoak_ir.Layout
 
-(* What a body is emitted against: the program's class layout, the
-   function's frame, and how many of the frame's temporaries the body has
-   claimed so far. Each emitter returns its code and the env after it. *)
 type env = { layout : Layout.t; frame : Frame.t; cursor : Frame.cursor }
 
 let temporary env ty =
@@ -15,8 +13,6 @@ let literal bytes =
     "i32.const " ^ Abi_constants.literal_symbol bytes;
     "i32.const " ^ Int.to_string (String.length bytes);
   ]
-
-open Liveoak_sema
 
 (* ------------------------------------------------------------------------ *)
 (* Expr                                                                      *)
@@ -57,8 +53,6 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
   | This -> (Frame.read env.frame (Frame.self env.frame), env)
   | Null -> ([ i32 0 ], env)
   | New (target, actuals) ->
-      (* The actuals, then the allocation, the constructor, and the object.
-         lo_alloc zero-fills; the constructor defaults the String fields. *)
       let obj, env = temporary env e.ty in
       let (stores, loads), env = stage env actuals in
       ( stores
@@ -84,8 +78,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
   | Unary (Srev, x) ->
       let x, env = expr env x in
       (x @ [ "call lo_string_reverse" ], env)
-  (* & and | evaluate their right operand only when the left leaves the
-     answer open. *)
+  (* & and | short-circuit *)
   | Binary (And, l, r) ->
       let l, env = expr env l in
       let r, env = expr env r in
@@ -119,9 +112,8 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
         @ [ address (Abi_constants.class_symbol target); "call lo_instanceof" ],
         env )
 
-(* Receiver, then the actuals, then the null check, then dispatch. A direct
-   call ([super.m(...)]) has [this] as receiver and a statically resolved
-   target, so it needs neither the check nor the vtable. *)
+(* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
+   neither the check nor the vtable. *)
 and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
   let self, env = temporary env receiver.ty in
   let receiver, env = expr env receiver in
@@ -149,10 +141,9 @@ and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
           ]),
     env )
 
-(* Helper: code that evaluates the actuals left to right into temporaries,
-   and code that pushes them (after [receiver], when given), in that order.
-   A pointer never waits on the operand stack, where a collection could not
-   update it; a scalar leaves the stack too, so the order is kept. *)
+(* Evaluate the actuals into temporaries, then push them (after the
+   receiver, if any): a pointer never waits on the operand stack across a
+   collection. *)
 and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
   let push_receiver =
     match receiver with Some self -> Frame.read env.frame self | None -> []
@@ -172,14 +163,13 @@ and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
 (* ------------------------------------------------------------------------ *)
 (* Stmt                                                                      *)
 
-(* Labels are counted from the function's outermost block, index 0, which a
-   return branches to; [depth] is how many enclose the current statement. *)
+(* Labels are counted from the body's block, index 0, which a return
+   branches to; [depth] is how many enclose the current statement. *)
 type control = { depth : int; loop_exit : int option }
 
 let body = { depth = 1; loop_exit = None }
 let branch control index = [ "br " ^ Int.to_string (control.depth - 1 - index) ]
 
-(* Return what [value] computes, from the body's top level. *)
 let return_ env value =
   Frame.write env.frame (Frame.result env.frame) value @ branch body 0
 
@@ -189,8 +179,7 @@ let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t * env =
       let value, env = expr env e in
       (Frame.write env.frame (Frame.place env.frame v) value, env)
   | Assign (Field f, e) ->
-      (* The value is computed before `this` is loaded, since it may collect.
-         Pointer stores go through the write barrier the ABI mandates. *)
+      (* the value first: computing it may move `this` *)
       let value, env = temporary env f.ty in
       let e, env = expr env e in
       let store =
@@ -214,8 +203,7 @@ let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t * env =
       let no, env = block env inner no in
       (c @ Body.if_ yes no, env)
   | While (c, b) ->
-      (* The block is the loop's exit; inside, depth 0 repeats the loop and
-         depth 1 leaves it. *)
+      (* the block is the loop's exit: inside, br 0 repeats, br 1 leaves *)
       let inner =
         { depth = control.depth + 2; loop_exit = Some control.depth }
       in
@@ -247,9 +235,8 @@ let block env b = fst (block env body b)
 (* ------------------------------------------------------------------------ *)
 (* Method                                                                    *)
 
-(* Helper: the preamble's bodies. Input reads through the runtime; Output
-   prints through it for stdout and through the host's stderr import
-   otherwise, branching on the receiver's stream field. *)
+(* The preamble's bodies: Input reads through the runtime; Output prints
+   through it for stdout and through the host's stderr import for err. *)
 let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   let by_stream ~stderr ~stdout =
     [ "local.get 0"; load Abi_constants.stream_offset ] @ Body.if_ stderr stdout
@@ -295,7 +282,6 @@ let method_ layout (m : Typed_ast.Method.t) =
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
 
-(* [this(...)]: the same object, another constructor of the class. *)
 let delegation env (d : Typed_ast.Constructor.delegation) =
   let self, env = temporary env (TClass d.target.owner) in
   let (stores, loads), env = stage ~receiver:self env d.actuals in
@@ -308,9 +294,8 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
       ],
     env )
 
-(* A constructor first defaults the String fields — lo_alloc zero-fills,
-   and zero is null, but a String starts as the empty string (ABI §3.1) —
-   then delegates if it does, then runs its body. *)
+(* String fields default to "" (lo_alloc zero-fills), then the delegation,
+   then the body. *)
 let constructor layout (c : Typed_ast.Constructor.t) =
   let env = { layout; frame = Frame.of_constructor c; cursor = Frame.start } in
   let empty_string (f : Typed_ast.Field.t) =
