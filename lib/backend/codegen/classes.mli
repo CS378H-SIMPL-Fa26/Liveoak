@@ -14,7 +14,8 @@ val slot : t -> T.Method_ref.t -> int
     their parent slot; overrides replace that slot; new methods append. *)
 
 val string_fields : t -> string -> T.Field.t list
-(** The effective fields a [new] must set to the empty string after [lo_alloc]. *)
+(** The effective fields a [new] must set to the empty string after [lo_alloc].
+*)
 
 val pointer_offsets : t -> string -> int list
 (** Byte offsets of every effective pointer field, for the class descriptor. *)

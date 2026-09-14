@@ -83,7 +83,9 @@ let of_program classes =
         in
         String_map.add name (layout parent class_) layouts
   in
-  List.fold_left (fun layouts name -> visit layouts name) String_map.empty
+  List.fold_left
+    (fun layouts name -> visit layouts name)
+    String_map.empty
     (List.map fst (String_map.bindings classes))
 
 let find table name =
