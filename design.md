@@ -7,7 +7,7 @@ covers layout and usage.
 
 ### 1.1 Libraries
 
-Five libraries, layered strictly: nothing depends on a layer above it.
+Six libraries, layered strictly: nothing depends on a layer above it.
 
 ```
 liveoak_support     loc, nonempty, diag, error_code, pass, sexp
@@ -15,6 +15,8 @@ liveoak_support     loc, nonempty, diag, error_code, pass, sexp
 liveoak_frontend    token, lexer, parser, ast, ast_printer, pretty, string_lit
       ^
 liveoak_sema        wellformed, inherit, resolve, symtab, typecheck, typed_ast, entrypoint
+      ^
+liveoak_ir          layout
       ^                    ^
 liveoak_interp      liveoak_backend (wasm model + codegen/)
       ^                    ^
@@ -29,9 +31,12 @@ bin/main.ml         the liveoakc CLI (Core.Command); assembles the pipeline
   dump, and a pretty printer that re-emits source.
 - `sema` holds one module per semantic phase. It depends on `frontend` for
   the `Ast` type only, never on the lexer or parser.
-- `interp` and `backend` consume `Typed_ast` and know nothing of the surface
-  syntax. The backend is further split into a language-agnostic model of
-  WebAssembly (`wasm.ml`) and the LO-specific lowering (`codegen/`).
+- `ir` computes, once, the facts about classes that every consumer of the
+  checked program needs at run time: effective fields, vtables, dispatch.
+- `interp` and `backend` consume `Typed_ast` and `Layout.t` and know nothing
+  of the surface syntax. The backend is further split into a
+  language-agnostic model of WebAssembly (`wasm.ml`) and the LO-specific
+  lowering (`codegen/`).
 - `bin/main.ml` is the only place the whole pipeline is assembled, and the
   only code with dependencies beyond the stdlib.
 
@@ -44,6 +49,7 @@ text --lexer--> tokens --parse--> Ast
     --resolve-----> Ast * Symtab.t      (adds a side table)
     --typecheck---> Typed_ast           (fresh tree; Symtab consumed)
     --entrypoint--> Typed_ast           (validates Main.main)
+    --layout------> Typed_ast * Layout.t (adds a side table)
     --> Interpreter.run  |  Codegen.emit --> Wasm.Assembly --> clang -c --> .o
 ```
 
@@ -64,12 +70,13 @@ be overkill.
 
 ### 2.2 Intermediate representations: one concrete module per stage
 
-The pipeline uses three distinct tree types, in the nanopass style: the
-surface `Ast`, the surface `Ast` paired with a `Symtab.t` side table, and
-`Typed_ast`. Each tree is built from concrete OCaml records and variants with
-no type parameters. When a pass changes what the tree carries, it builds a fresh 
-tree of the next type, and constructors that a later phase has no use for simply 
-do not exist in its tree.
+The pipeline uses four distinct IR types, in the nanopass style: the
+surface `Ast`, the surface `Ast` paired with a `Symtab.t` side table,
+`Typed_ast`, and `Typed_ast` paired with a `Layout.t` side table. Each tree
+is built from concrete OCaml records and variants with no type parameters.
+When a pass changes what the tree carries, it builds a fresh tree of the next
+type, and constructors that a later phase has no use for simply do not exist
+in its tree.
 
 Examples of what this buys:
 
@@ -303,10 +310,48 @@ What the typed tree carries, and why:
 `int main()` with no formals. This runs last because it inspects typed
 signatures and synthesized constructors.
 
-## 6. Interpreter
+## 6. Layout (`Typed_ast -> Typed_ast * Layout.t`)
+
+The last pass before execution, in its own library `liveoak_ir` because it
+belongs to neither the checker nor a particular consumer. It computes what an
+instance of each class looks like and how a method is found from one, once,
+for both the interpreter and the code generator.
+
+### 6.1 What it holds
+
+Per class, keyed by name:
+
+- **`ancestors`**, the parent chain nearest first. `subtype` is membership
+  in it.
+- **`fields`**, the effective fields: the parent's, then the class's own, in
+  index order.
+- **`vtable`**, implementations in slot order. An inherited method keeps its
+  parent's slot and implementation, an override replaces the implementation
+  in that slot, and a new method takes the next slot.
+- The method and constructor bodies of the class, and `entry`: Main's
+  zero-argument constructor and its `main`, which `entrypoint` proved exist.
+
+`dispatch ~runtime_class ~name` is the named entry of the runtime class's
+vtable. The interpreter uses it directly; the code generator uses `slot`
+and lets the descriptor in memory do the same lookup.
+
+No additional facts are computed here; the information is simply collected
+so that any downstream consumer has one authoritative source of truth.
+
+### 6.2 Why a pass and not a helper
+
+It is a `Pass.t` like the others so that `-dump-after layout` prints it. The
+dump is the one place the object model is stated in full, and tests assert
+vtable slots and field order against it instead of grepping assembly. Also,
+since virtually any kind of interesting backend would need some if not all of
+the information presented therein, we chose to promote it to be a pass so
+that any future backends running afterwards would be forced to at least
+accept the above if not use it.
+
+## 7. Interpreter
 
 Todo
 
-## 7. WebAssembly back end
+## 8. WebAssembly back end
 
 Todo
