@@ -1,8 +1,9 @@
 (* The skeleton every object is built on, whatever the program, in the
    order an object is laid out: the declarations of the runtime's entry
    points, the host's stderr import and the linker's stack pointer; the
-   helper functions that make LO's total division out of wasm's partial one
-   and format integers for stderr; the pre-bound in, out and err, static
+   exported entry and the helper functions that make LO's total division
+   out of wasm's partial one and format integers for stderr; the pre-bound
+   in, out and err, static
    objects outside the collected heap; and the object they make, which
    Emit.program appends the program's classes and literals to. *)
 
@@ -175,7 +176,18 @@ let stderr_int : Func.t =
         |};
   }
 
-let functions : Func.t list = [ idiv; imod; stderr_int ]
+(* The exported entry: initialize the runtime before anything else (ABI
+   §3.6), then hand over to lo.start, which Emit synthesizes for the program:
+   construct Main, run main, return its result as the exit status. *)
+let entry : Func.t =
+  {
+    symbol = "lo_entry";
+    signature = { params = 0; results = 1 };
+    locals = 0;
+    body = [ "call lo_runtime_init"; "call lo.start" ];
+  }
+
+let functions : Func.t list = [ entry; idiv; imod; stderr_int ]
 
 (* -------------------------------------------------------------------- *)
 (* 3. Data                                                              *)

@@ -30,7 +30,6 @@ val block : env -> Typed_ast.Stmt.block -> Body.t
     value in the frame's result local and leaves the body. *)
 
 val method_ : Liveoak_ir.Layout.t -> Typed_ast.Method.t -> Func.t
-
 val constructor : Liveoak_ir.Layout.t -> Typed_ast.Constructor.t -> Func.t
 
 val class_ :

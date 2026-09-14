@@ -321,10 +321,10 @@ let class_ layout (c : Typed_ast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-(* Helper: the synthesized entry, in two parts. lo_entry initializes the
-   runtime before anything else (ABI §3.6) and hands over to lo.start, an
-   ordinary framed function without a receiver whose one root holds the
-   Main object across its constructor: new Main(), main(), return. *)
+(* Helper: lo.start, what the skeleton's lo_entry hands over to once the
+   runtime is initialized — an ordinary framed function without a receiver
+   whose one root holds the Main object across its constructor: new Main(),
+   main(), return. *)
 let start layout : Func.t =
   let constructor, main = Layout.entry layout in
   let env = { layout; frame = Frame.of_entry constructor } in
@@ -340,19 +340,10 @@ let start layout : Func.t =
        (expr env new_main
        @ [ "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name ]))
 
-let entry : Func.t =
-  {
-    symbol = "lo_entry";
-    signature = { params = 0; results = 1 };
-    locals = 0;
-    body = [ "call lo_runtime_init"; "call lo.start" ];
-  }
-
 let program (Typed_ast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions =
-    Skeleton.assembly.functions @ List.concat functions
-    @ [ start layout; entry ]
+    Skeleton.assembly.functions @ List.concat functions @ [ start layout ]
   in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
   {
