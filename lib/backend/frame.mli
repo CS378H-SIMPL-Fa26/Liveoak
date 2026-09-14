@@ -52,7 +52,7 @@ val result : t -> place
 
 type claimed
 (** How many temporaries a body has claimed so far. Emission threads it: each
-    claim returns the place and the claimed after it. *)
+    claim returns the place and the count after it. *)
 
 val none_claimed : claimed
 
