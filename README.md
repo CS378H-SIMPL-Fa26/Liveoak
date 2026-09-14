@@ -50,10 +50,10 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     function per nonterminal of the typed tree, in the tree's order —
     `expr`, `call`, `stmt`/`block`, `method_`, `constructor`, `class_`,
     `program` — each returning that level's wasm value. Everything else is
-    a helper they draw on. `frame` lays a function out from its body
-    before it is emitted: where each value lives, numbered by the typed
-    tree's slots; how many unnamed intermediates the body needs, one per
-    operand of every call and operator; prologue and epilogue. `literals`
+    a helper they draw on. `frame` assigns variables places numbered by the
+    typed tree's slots and allocates unnamed intermediates as emission
+    advances an immutable count. The final claimed counts size the frame and
+    temporary locals when the prologue and epilogue are added. `literals`
     is the data section for the strings the tree contains, each at a
     symbol computed from its bytes. `abi_constants` is the layout
     and symbols the runtime ABI fixes; `skeleton` is what every object is

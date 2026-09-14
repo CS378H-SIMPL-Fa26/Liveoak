@@ -30,7 +30,7 @@ val call : env -> Typed_ast.Expr.call -> Body.t * env
 (** Receiver, then the actuals, then the null check, then dispatch; leaves the
     result, if the method has one. Shared by [MethodCall] and [CallStmt]. *)
 
-val block : env -> Typed_ast.Stmt.block -> Body.t
+val block : env -> Typed_ast.Stmt.block -> Body.t * env
 (** A method body: leaves the operand stack as it found it; a return parks its
     value in the frame's result local and leaves the body. *)
 

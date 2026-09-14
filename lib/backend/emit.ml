@@ -230,7 +230,7 @@ and stmts env control (ss : Typed_ast.Stmt.t list) =
       (code @ s, env))
     ([], env) ss
 
-let block env b = fst (block env body b)
+let block env b = block env body b
 
 (* ------------------------------------------------------------------------ *)
 (* Method                                                                    *)
@@ -276,10 +276,12 @@ let method_ layout (m : Typed_ast.Method.t) =
   let env =
     { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
   in
-  Frame.define env.frame
-    (match m.body with
+  let code, env =
+    match m.body with
     | Source b -> block env b
-    | Intrinsic i -> intrinsic env i)
+    | Intrinsic i -> (intrinsic env i, env)
+  in
+  Frame.define env.frame env.claimed code
 
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
@@ -312,8 +314,8 @@ let constructor layout (c : Typed_ast.Constructor.t) =
   let delegation, env =
     Option.fold ~none:([], env) ~some:(delegation env) c.delegate
   in
-  let body, _ = stmts env body c.body in
-  Frame.define env.frame
+  let body, env = stmts env body c.body in
+  Frame.define env.frame env.claimed
     (List.concat_map empty_string
        (Abi_constants.string_fields layout c.target.owner)
     @ delegation @ body)

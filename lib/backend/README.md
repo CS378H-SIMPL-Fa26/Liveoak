@@ -230,8 +230,9 @@ shadow-frame roots (`Frame`), and every operand list — a call's actuals, a
 binary operator's sides — is evaluated into temporaries first, a root for
 a pointer and a wasm local for a scalar (which must leave the stack too, to
 keep its order), and pushed only once all are computed (`Emit.stage`). How
-many temporaries a body needs is counted from it before emission
-(`Frame.of_method`). The frame itself is registered with `lo_push_frame`
+many temporaries a body needs is recorded by the claimed counts during emission;
+`Frame.define` uses the final claimed counts to size the frame and declare locals.
+The frame itself is registered with `lo_push_frame`
 on entry and `lo_pop_frame` on exit (ABI §3.3), carved from the linker's
 `__stack_pointer` stack (§7.3.2).
 

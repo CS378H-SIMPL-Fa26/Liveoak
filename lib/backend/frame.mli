@@ -1,5 +1,5 @@
-(** A function's places: where each of its values lives, decided from its body
-    before it is emitted, and the code that creates those places on entry and
+(** A function's places: where its variables live, the temporaries claimed
+    during emission, and the code that creates those places on entry and
     releases them on exit.
 
     A place is a slot in the function's shadow-stack frame — a block in linear
@@ -8,8 +8,8 @@
     place is numbered by its typed-tree slot in both — root [this + slot] or
     wasm local [this + slot], the other unused — the same numbering the
     interpreter's frame uses. Temporaries, for values the emitter must hold
-    across a call, follow; how many there are is counted from the body by the
-    rule below, and emission claims them in order. Wasm locals: [this] and the
+    across a call, follow; emission claims them in order, and the final claimed
+    counts determine how many the function needs. Wasm locals: [this] and the
     formals are the parameters, then the hoisted locals, then the frame address,
     then the result local, then the scalar temporaries. *)
 
@@ -67,9 +67,10 @@ val write : t -> place -> Body.t -> Body.t
 
 (** {1 The function} *)
 
-val define : t -> Body.t -> Func.t
-(** The function: its symbol and type, the wasm locals it declares, and the body
-    with the frame around it — registered on entry, released after the body's
-    block, which every return branches to, its value left in [result] and pushed
-    last. Pointer formals are copied into their slots and never read from their
-    parameters again. *)
+val define : t -> claimed -> Body.t -> Func.t
+(** Uses the final claimed counts to size the shadow frame and declare temporary
+    locals. The function: its symbol and type, the wasm locals it declares, and
+    the body with the frame around it — registered on entry, released after the
+    body's block, which every return branches to, its value left in [result] and
+    pushed last. Pointer formals are copied into their slots and never read from
+    their parameters again. *)
