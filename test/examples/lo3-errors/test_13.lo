@@ -1,6 +1,6 @@
 // bad test case
 // cannot use reserved words as identifiers
-// expected compile error: E_RESERVED_KEYWORD_AS_IDENTIFIER
+// expected compile error: E_PARSE_PHASE_OTHER (test file says E_RESERVED_KEYWORD_AS_IDENTIFIER; corrected by staff on Ed, 2026-09-13: `while waiter;` fails first)
 // Author: Tyler Collins (Summer 2022)
 
 class Main() {
