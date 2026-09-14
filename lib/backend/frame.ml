@@ -73,9 +73,10 @@ type t = {
   temporaries : count;
 }
 
-type cursor = count
+type claimed = count
+(** temporaries claimed so far, by kind *)
 
-let start = none
+let none_claimed = none
 let has_receiver frame = frame.signature.params > List.length frame.formals
 let this frame = if has_receiver frame then 1 else 0
 let variables frame = List.length frame.formals + List.length frame.locals
@@ -130,17 +131,17 @@ let place frame (v : Typed_ast.Var.t) =
 let self _ = Slot 0
 let result frame = Local (result_local frame)
 
-let temporary frame (cursor : cursor) ty =
+let temporary frame (claimed : claimed) ty =
   if Abi_constants.is_pointer ty then (
-    if cursor.slots >= frame.temporaries.slots then
+    if claimed.slots >= frame.temporaries.slots then
       invalid_arg "Frame.temporary: more pointer temporaries than counted";
-    ( Slot (this frame + variables frame + cursor.slots),
-      { cursor with slots = cursor.slots + 1 } ))
+    ( Slot (this frame + variables frame + claimed.slots),
+      { claimed with slots = claimed.slots + 1 } ))
   else (
-    if cursor.locals >= frame.temporaries.locals then
+    if claimed.locals >= frame.temporaries.locals then
       invalid_arg "Frame.temporary: more scalar temporaries than counted";
-    ( Local (result_local frame + 1 + cursor.locals),
-      { cursor with locals = cursor.locals + 1 } ))
+    ( Local (result_local frame + 1 + claimed.locals),
+      { claimed with locals = claimed.locals + 1 } ))
 
 let read frame = function
   | Slot slot ->

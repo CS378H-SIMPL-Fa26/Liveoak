@@ -2,11 +2,11 @@ open Liveoak_sema
 open Wasm
 module Layout = Liveoak_ir.Layout
 
-type env = { layout : Layout.t; frame : Frame.t; cursor : Frame.cursor }
+type env = { layout : Layout.t; frame : Frame.t; claimed : Frame.claimed }
 
 let temporary env ty =
-  let place, cursor = Frame.temporary env.frame env.cursor ty in
-  (place, { env with cursor })
+  let place, claimed = Frame.temporary env.frame env.claimed ty in
+  (place, { env with claimed })
 
 let literal bytes =
   [
@@ -273,7 +273,9 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
       by_stream ~stderr:(write_stderr "\n") ~stdout:[ "call lo_println" ]
 
 let method_ layout (m : Typed_ast.Method.t) =
-  let env = { layout; frame = Frame.of_method m; cursor = Frame.start } in
+  let env =
+    { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
+  in
   Frame.define env.frame
     (match m.body with
     | Source b -> block env b
@@ -297,7 +299,9 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
 (* String fields default to "" (lo_alloc zero-fills), then the delegation,
    then the body. *)
 let constructor layout (c : Typed_ast.Constructor.t) =
-  let env = { layout; frame = Frame.of_constructor c; cursor = Frame.start } in
+  let env =
+    { layout; frame = Frame.of_constructor c; claimed = Frame.none_claimed }
+  in
   let empty_string (f : Typed_ast.Field.t) =
     Frame.read env.frame (Frame.self env.frame)
     @ [

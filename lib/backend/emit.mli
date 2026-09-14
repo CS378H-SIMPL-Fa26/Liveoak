@@ -17,7 +17,7 @@ open Wasm
 type env = {
   layout : Liveoak_ir.Layout.t;
   frame : Frame.t;
-  cursor : Frame.cursor;
+  claimed : Frame.claimed;
 }
 (** What a body is emitted against: the program's class layout, the function's
     frame, and how many of its temporaries the body has claimed so far. Each
