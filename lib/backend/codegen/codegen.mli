@@ -11,6 +11,8 @@
     target's sizes and offsets, [Literals] is the string pool, and [Runtime],
     [Preamble] and [Entry] the program's fixed parts. *)
 
-val emit : Liveoak_sema.Typed_ast.t * Liveoak_ir.Layout.t -> Wasm.Assembly.t
+module Layout := Liveoak_ir.Layout
+
+val emit : Liveoak_sema.Typed_ast.t * Layout.t -> Wasm.Assembly.t
 (** Everything the object holds: declarations, helpers, the classes' functions
     and data, the entry point, the preamble and the literals. *)

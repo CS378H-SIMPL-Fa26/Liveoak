@@ -177,8 +177,6 @@ let is_decimal_int_token token =
     in
     digits first_digit
 
-let is_subclass rt ~sub ~super = Layout.subtype rt ~sub ~super
-
 (* A fresh object: every effective field at its type's default. *)
 let allocate rt class_name =
   {
@@ -228,7 +226,7 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       match (kind, value) with
       | Upcast, _ | Downcast, Null -> value
       | Downcast, Object obj
-        when is_subclass rt ~sub:obj.class_name ~super:target ->
+        when Layout.subtype rt ~sub:obj.class_name ~super:target ->
           value
       | Downcast, Object obj ->
           raise
@@ -239,9 +237,9 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | InstanceOf (operand, target) -> (
       match eval_expr rt fr operand with
       | Null -> Bool false
-      | Object obj -> Bool (is_subclass rt ~sub:obj.class_name ~super:target)
-      | Input -> Bool (is_subclass rt ~sub:"Input" ~super:target)
-      | Output _ -> Bool (is_subclass rt ~sub:"Output" ~super:target)
+      | Object obj -> Bool (Layout.subtype rt ~sub:obj.class_name ~super:target)
+      | Input -> Bool (Layout.subtype rt ~sub:"Input" ~super:target)
+      | Output _ -> Bool (Layout.subtype rt ~sub:"Output" ~super:target)
       | _ -> invariantf "instanceof operand is not an object")
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
@@ -388,15 +386,15 @@ and call_constructor rt obj target actuals =
     ctor.body
 
 (* The layout is the whole runtime: every body is reached through it. *)
-let run_program ((_ : Typed_ast.t), rt) =
+let run_program (rt : Layout.t) =
   let constructor, main = Layout.entry rt in
   let main_obj = allocate rt constructor.owner in
   call_constructor rt main_obj constructor [];
   int_value
     (call_method rt (Value.Object main_obj) (Layout.method_body rt main) [])
 
-let run program =
+let run layout =
   lookahead := None;
-  try Ok (run_program program) with
+  try Ok (run_program layout) with
   | Runtime_abort error -> Error error
   | Out_of_memory -> Error Runtime_error.out_of_memory

@@ -263,7 +263,8 @@ let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        match Interpreter.run (checked_program ctx src) with
+        let _, layout = checked_program ctx src in
+        match Interpreter.run layout with
         | Ok result -> exit (Int32.to_int result)
         | Error { message; exit_code } ->
             prerr_endline message;
