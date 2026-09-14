@@ -1,12 +1,5 @@
-(* The skeleton every object is built on, whatever the program, in the
-   order an object is laid out: the declarations of the runtime's entry
-   points, the host's stderr import and the linker's stack pointer; the
-   exported entry and lo.start it hands over to, and the helper functions
-   that make LO's total division out of wasm's partial one and format
-   integers for stderr; the pre-bound
-   in, out and err, static
-   objects outside the collected heap; and the object they make, which
-   Emit.program appends the program's classes and literals to. *)
+(* What every object is built on, whatever the program: declarations,
+   functions, data, and the object they make. *)
 
 open Wasm
 
@@ -177,10 +170,8 @@ let stderr_int : Func.t =
         |};
   }
 
-(* lo.start: construct Main with its zero-argument constructor — the entry
-   check proved both exist — call main, and return its result. A framed
-   function like any other, its one root holding the Main object across its
-   constructor. *)
+(* lo.start: new Main(), main(), return — a framed function like any
+   other, its one root holding Main across its constructor. *)
 let start : Func.t =
   let frame = Frame.of_entry () in
   let main, _ = Frame.temporary frame Frame.start (TClass "Main") in
@@ -194,8 +185,7 @@ let start : Func.t =
        @ [ "call " ^ Abi_constants.method_symbol ~owner:"Main" "main" ])
     @ [ "br 0" (* leave the body's block: return *) ])
 
-(* The exported entry: initialize the runtime before anything else (ABI
-   §3.6), then hand over to lo.start. *)
+(* The exported entry: the runtime is initialized before any frame exists. *)
 let entry : Func.t =
   {
     symbol = "lo_entry";
@@ -210,8 +200,7 @@ let functions : Func.t list = [ entry; start; idiv; imod; stderr_int ]
 (* 3. Data                                                              *)
 (* -------------------------------------------------------------------- *)
 
-(* An instance of a preamble class, outside the heap: the header, then for
-   Output its stream field. *)
+(* A preamble instance outside the heap: the header, then Output's stream. *)
 let singleton symbol cls fields =
   {
     Data.symbol;

@@ -1,8 +1,7 @@
 open Liveoak_sema
 open Wasm
 
-(* A ShadowFrame is parent, num_roots, then the roots. Frames are carved from
-   the linker's stack, which stays 16-byte aligned. *)
+(* A ShadowFrame is parent, num_roots, then the roots; 16-byte aligned. *)
 let root_offset index = 8 + (4 * index)
 let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let local_get n = "local.get " ^ Int.to_string n
@@ -11,18 +10,14 @@ let i32 n = "i32.const " ^ Int.to_string n
 (* -------------------------------------------------------------------- *)
 (* Counting a body's temporaries                                        *)
 
-(* (slots, locals) the emitter claims for a node and everything under it,
-   mirroring Emit exactly: an operand list parks each operand by its kind;
-   new also parks the object, a call its receiver; a field store parks its
-   value in a local. *)
+(* The temporaries the emitter claims for a node and everything under it,
+   mirroring Emit exactly. *)
 type count = { slots : int; locals : int }
 
 let none = { slots = 0; locals = 0 }
 let ( ++ ) a b = { slots = a.slots + b.slots; locals = a.locals + b.locals }
 let sum counts = List.fold_left ( ++ ) none counts
 
-(* One temporary per unnamed value: a slot for a pointer, a local for a
-   scalar. *)
 let one ty =
   if Abi_constants.is_pointer ty then { slots = 1; locals = 0 }
   else { slots = 0; locals = 1 }
@@ -72,17 +67,12 @@ type t = {
   temporaries : count;
 }
 
-(* How many temporaries a body has claimed so far, by kind: threaded through
-   emission, starting at [start]. *)
 type cursor = count
 
 let start = none
 
-(* Root [this + slot] and wasm local [this + slot] both belong to the
-   variable with that typed-tree slot; a pointer uses the root, a scalar the
-   local, and the other stays unused. Root 0 is the receiver. A pointer
-   formal's root starts as its parameter, a pointer local's as its type's
-   default: the empty string for a String, null for a class. *)
+(* A variable's root and wasm local are both [this + slot]; a pointer uses
+   the root, a scalar the local. Root 0 is the receiver. *)
 let create ~symbol ~(signature : Signature.t) ~(formals : Typed_ast.Var.t list)
     ~(locals : Typed_ast.Var.t list) temporaries =
   let receiver = signature.params > List.length formals in
@@ -133,8 +123,6 @@ let of_constructor (c : Typed_ast.Constructor.t) =
     (Option.fold ~none ~some:delegation c.delegate
     ++ sum (List.map of_stmt c.body))
 
-(* lo.start: no receiver, no variables, and one intermediate, the Main
-   object, held across its constructor. *)
 let of_entry () =
   create ~symbol:"lo.start"
     ~signature:{ params = 0; results = 1 }
@@ -179,11 +167,9 @@ let write frame place value =
 (* -------------------------------------------------------------------- *)
 (* The function                                                         *)
 
-(* Variables' roots start as recorded; temporaries start null. The frame is
-   registered on entry and released after the body's block, which every
-   return branches to after leaving its value in the result local; the value
-   is pushed once the frame is gone. A branch never carries a value: LLVM 14's
-   assembler, the grading image's, does not account for one. *)
+(* Returns leave their value in the result local and branch out of the
+   body's block; it is pushed after the frame is released. (A branch never
+   carries a value: LLVM 14, the grading image's, rejects that.) *)
 let define frame body : Func.t =
   let initial =
     frame.initial @ List.init frame.temporaries.slots (fun _ -> i32 0)
