@@ -252,11 +252,16 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
 let method_ layout ~owner (m : Typed_ast.Method.t) =
   let symbol = Abi_constants.method_symbol ~owner m.target.name in
   let env = { layout; frame = Frame.of_method m } in
-  Frame.define env.frame ~symbol
-    (Abi_constants.signature_of m.target)
-    (match m.body with
-    | Source b -> block env b
-    | Intrinsic i -> intrinsic env i)
+  {
+    Func.symbol;
+    signature = Abi_constants.signature_of m.target;
+    locals = Frame.locals env.frame;
+    body =
+      Frame.wrap env.frame
+        (match m.body with
+        | Source b -> block env b
+        | Intrinsic i -> intrinsic env i);
+  }
 
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
@@ -278,10 +283,15 @@ let constructor layout ~owner (c : Typed_ast.Constructor.t) =
     Abi_constants.constructor_symbol ~owner (List.length c.formals)
   in
   let env = { layout; frame = Frame.of_constructor c } in
-  Frame.define env.frame ~symbol
-    { params = 1 + List.length c.formals; results = 0 }
-    (Option.fold ~none:[] ~some:(delegation env) c.delegate
-    @ List.concat_map (stmt env body) c.body)
+  {
+    Func.symbol;
+    signature = { params = 1 + List.length c.formals; results = 0 };
+    locals = Frame.locals env.frame;
+    body =
+      Frame.wrap env.frame
+        (Option.fold ~none:[] ~some:(delegation env) c.delegate
+        @ List.concat_map (stmt env body) c.body);
+  }
 
 (* ------------------------------------------------------------------------ *)
 (* Class                                                                     *)
@@ -341,11 +351,18 @@ let start layout : Func.t =
       loc = Liveoak_support.Loc.dummy;
     }
   in
-  Frame.define env.frame ~symbol:"lo.start"
-    { params = 0; results = 1 }
-    (return_ env
-       (expr env new_main
-       @ [ "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name ]))
+  {
+    Func.symbol = "lo.start";
+    signature = { params = 0; results = 1 };
+    locals = Frame.locals env.frame;
+    body =
+      Frame.wrap env.frame
+        (return_ env
+           (expr env new_main
+           @ [
+               "call " ^ Abi_constants.method_symbol ~owner:main.owner main.name;
+             ]));
+  }
 
 let entry : Func.t =
   {
