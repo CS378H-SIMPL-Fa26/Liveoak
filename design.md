@@ -18,7 +18,7 @@ liveoak_sema        wellformed, inherit, resolve, symtab, typecheck, typed_ast, 
       ^
 liveoak_ir          layout
       ^                    ^
-liveoak_interp      liveoak_backend (wasm model + codegen/)
+liveoak_interp      liveoak_backend (wasm, emit, frame, literals, skeleton, abi_constants)
       ^                    ^
 bin/main.ml         the liveoakc CLI (Core.Command); assembles the pipeline
 ```
@@ -35,8 +35,8 @@ bin/main.ml         the liveoakc CLI (Core.Command); assembles the pipeline
   checked program needs at run time: effective fields, vtables, dispatch.
 - `interp` and `backend` consume `Typed_ast` and `Layout.t` and know nothing
   of the surface syntax. The backend is further split into a
-  language-agnostic model of WebAssembly (`wasm.ml`) and the LO-specific
-  lowering (`codegen/`).
+  language-agnostic model of a WebAssembly object (`wasm.ml`) and the
+  LO-specific lowering (`emit.ml` and its helpers; see §8).
 - `bin/main.ml` is the only place the whole pipeline is assembled, and the
   only code with dependencies beyond the stdlib.
 
@@ -50,7 +50,7 @@ text --lexer--> tokens --parse--> Ast
     --typecheck---> Typed_ast           (fresh tree; Symtab consumed)
     --entrypoint--> Typed_ast           (validates Main.main)
     --layout------> Typed_ast * Layout.t (adds a side table)
-    --> Interpreter.run  |  Codegen.emit --> Wasm.Assembly --> clang -c --> .o
+    --> Interpreter.run  |  Emit.program --> Wasm.Assembly --> clang -c --> .o
 ```
 
 Each arrow after the lexer is a `Pass.t`, and the driver composes them with
@@ -354,4 +354,234 @@ Todo
 
 ## 8. WebAssembly back end
 
-Todo
+`Emit.program : Typed_ast.t * Layout.t -> Wasm.Assembly.t` lowers the checked
+program to one relocatable object, printed as LLVM's wasm32 assembly. The CLI
+hands that text to `clang --target=wasm32-unknown-unknown -c`; the grading
+contract links the object against the course runtime with `wasm-ld`. The
+compiler's responsibility ends at the assembly text. `lib/backend/README.md`
+is the reference for the instructions emitted; this section is about the
+shape of the code and the decisions behind it.
+
+### 8.1 Modules
+
+```
+Emit           one emitter per nonterminal of the typed tree; exports program
+  Frame        a function's places (roots, wasm locals, temporaries) and its
+               prologue/epilogue
+  Literals     the data objects for every string the program can name
+  Skeleton     what every object contains regardless of the program
+  Abi_constants  the runtime ABI as numbers and symbol names
+Wasm           the target: declarations, functions, data; prints itself
+```
+
+`Wasm` knows nothing of LO. Everything else knows nothing of assembly syntax
+beyond writing instruction lines. `Layout` (§6) supplies field order, vtable
+slots and the dispatch targets; the backend adds only the byte-level facts
+the interpreter has no use for (offsets, sizes, symbols).
+
+`Emit` is structured as the typed tree is: `expr`, `call`, `stage`, then
+`stmt`/`block`/`stmts`, then `method_`, `constructor`, `class_`, `program`.
+Reading it top to bottom follows the nonterminals in order, and each emitter
+produces the part of `Wasm` its level corresponds to — instruction lines for
+expressions and statements, a `Func.t` for a method or constructor, a
+function list and a data list for a class, and the `Assembly.t` for the
+program.
+
+### 8.2 Modelling the assembly
+
+`Wasm.Body.t` is `string list`: a function body is the assembly, one
+instruction per line, exactly as the assembler reads it. The only
+constructors are for structured control — `Body.block`, `Body.loop`,
+`Body.if_` — which add the matching `end_*` line so a bracket cannot be left
+unbalanced. Above bodies the model is the three things an object contains:
+
+- `Decl.t` — a `.functype` for every function the object calls, an
+  `Import` from the host (`host_write_stderr`), and the linker's
+  `__stack_pointer` global;
+- `Func.t` — symbol, signature (a count of `i32` parameters and results,
+  since every LO value is an `i32`), extra locals, body;
+- `Data.t` — a symbol, its section, and a list of `Int32 | Address | Byte |
+  Bytes | Ascii` from which `.size` is derived. `Address sym` is a `.int32
+  sym` relocation: the linker fills in a data symbol's address or, for a
+  function, its index in the function table.
+
+`Assembly.to_string` prints declarations, then functions, then data. It does
+no optimization and no checking; what the emitter writes is what clang sees.
+
+**Alternatives considered.**
+
+*Modeling the instruction set.* The first version had a `Wasm.Instr.t`
+variant, one constructor per mnemonic (`Local_get of int | Load of int |
+Call of string | If of ... | ...`), and a printer. It was a second, noisier
+spelling of the assembly — readers translated `Load 28` back to `i32.load
+28` to check the emitter against the reference — and the type guaranteed
+nothing clang does not already check. With no passes to run over
+instructions, the tree had no consumer but the printer. What stays typed is
+what the emitters compose — declarations, functions, data — where a symbol,
+a signature or a size can go wrong silently.
+
+*WAT.* WAT has no relocations: a descriptor cannot hold the address of its
+vtable, nor a vtable a function's table index, without the compiler laying
+out memory itself — memory the separately linked runtime also owns. The
+LLVM dialect gives `.int32 sym` and lets `wasm-ld` place both.
+
+### 8.3 Objects and dispatch
+
+Everything is an `i32`: an integer, a boolean (0/1), or a linear-memory
+offset (`null` is 0). The runtime ABI fixes the object model and the backend
+only reproduces it:
+
+- An instance is a 12-byte header followed by 4-byte fields in `Layout`
+  order, so field `i` is at offset `12 + 4i` and an inherited field has the
+  same offset in every subclass.
+- A class descriptor is a 32-byte `.rodata` object: name, parent, instance
+  size, pointer-field offsets (for the collector), and the vtable address.
+  `Emit.class_` writes one per user class, from `Layout.fields` and
+  `Layout.vtable`.
+- A vtable is a `.rodata` array of function-table indices. A virtual call
+  loads the receiver's descriptor, its vtable, the slot `Layout.slot` gives
+  the method, and `call_indirect`s with the method's signature. A
+  `super.m(...)` call (`dispatch = Direct`) is a plain `call` of the
+  resolved symbol. `new` calls `lo_alloc` with the descriptor, then the
+  constructor's symbol directly.
+- `in`, `out` and `err` are static instances in `.data`: a header pointing
+  at the preamble class's descriptor, and for `Output` one hidden field
+  selecting the stream. The preamble methods are `Intrinsic` bodies
+  (§5.4) that branch on that field: stdout through the runtime's
+  `lo_print_*`, stderr through the host's `host_write_stderr` import.
+
+Symbols are `lo.user.Owner.m`, `lo.ctor.Owner.arity`, `lo.class.C`,
+`lo.vtable.C`, and so on, all derived in `Abi_constants`, so any module can
+name a class's descriptor or a method's implementation without a table.
+
+### 8.4 Frames and the collector
+
+The runtime's collector moves objects. It finds live pointers through a
+*shadow stack*: each function registers a frame — `{parent; num_roots;
+roots[]}` in linear memory, carved off the linker's `__stack_pointer` stack
+and 16-byte aligned — with `lo_push_frame`, and releases it with
+`lo_pop_frame`. The collector reads and rewrites the roots; it cannot see
+wasm locals or the operand stack. That fact drives the whole design of
+`Frame`.
+
+**Places.** A variable lives in a *place*: a root slot if its type is a
+pointer (`String` or a class), a wasm local otherwise. Both are numbered
+`this + slot` from the typed tree's per-body slot (§5.3), so the
+interpreter's frame and the compiled frame agree on the index of every
+variable; the counterpart index (the root of a scalar, the local of a
+pointer) is simply unused. `Frame.read` and `Frame.write` produce the lines
+for a place — `local.get fp; i32.load 8+4i` for a root, `local.get i` for a
+local — and `Emit` never spells an offset itself.
+
+**Temporaries.** A pointer may never sit on the operand stack across a call,
+since every runtime entry point is a safepoint and any method may reach
+one; after a collection the value on the stack is stale. So an operand list
+(a call's actuals, a binary operator's operands) is *staged*: each operand is
+evaluated into a fresh temporary — a root for a pointer, a wasm local for a
+scalar, which must leave the stack too to preserve the order — and only
+after all are computed are they pushed together (`Emit.stage`). The same
+holds for the object under construction in `new`, the receiver of a call
+while its actuals are evaluated, and the value of a pointer field store
+while `this` is reloaded.
+
+Temporaries are *claimed* during emission. `Frame.temporary frame claimed ty`
+returns the next place of that kind and the count after it; `Emit` threads
+the count in its `env` record alongside the layout and the frame, so every
+emitter has type `env -> ... -> Body.t * env`. After the body is emitted the
+final count sizes the frame and the `.local` declaration.
+
+**The function.** `Frame.define frame claimed body` wraps the body: the
+prologue carves the frame, writes `num_roots`, initializes every root (the
+receiver and pointer formals from their parameters, `String` locals to the
+runtime's `LO_EMPTY_STRING`, everything else to null — the collector reads
+every root, so none may hold garbage) and calls `lo_push_frame`; the
+epilogue pops it and restores `__stack_pointer`. The body sits in a `block`;
+a `return` writes the result local and branches to that block, so there is
+exactly one exit path and the epilogue is emitted once. (A `br` never carries
+a value: LLVM 14, the grading image's assembler, rejects it.)
+
+**Alternatives considered.**
+
+*Pointers in wasm locals, spilled to roots around calls.* The reference
+design in many GC'd-to-wasm compilers, and cheaper at run time: no memory
+traffic to read a variable. Rejected because every call site would need
+spill and reload code for every live pointer, which is the analysis the
+backend otherwise avoids entirely, and the interpreter's slot numbering
+would no longer describe the compiled frame. LO programs are small; the
+extra loads are not where their time goes.
+
+*Every value in a root, scalars included.* One mechanism instead of two.
+Rejected because roots must hold null or an object — the collector
+dereferences them — so an integer in a root would have to be boxed or
+tagged, and the ABI has neither.
+
+*Temporaries as a mutable counter in the frame.* The obvious imperative
+design: `Frame.temporary frame ty` bumps a `mutable` field and returns the
+place. It works, but makes the emitters' evaluation order load-bearing in a
+way nothing in their types shows: two emitters called in the wrong order
+silently share a slot. Threading `claimed` through `env` costs a tuple on
+every return and in exchange the compiler checks that every claim is
+sequenced, and `Frame` has no state at all — `Frame.t` is the function's
+facts (symbol, signature, formals, locals) and every index is a pure
+function of them.
+
+*A prepass that counts temporaries.* Since claims are deterministic, the
+count could be computed by a walk of the typed tree before emission, and
+then `Frame` would be complete before `Emit` starts. This is what the code
+did for a while. It was removed because the walk restated the emitters'
+claiming policy in a second place (one per operand, one for a `new`'s
+object, one for a call's receiver, one for a field store's value), which
+drifted whenever an emitter changed.
+
+### 8.5 What every object contains
+
+`Skeleton` is a constant `Assembly.t` — declarations, then functions, then
+data — that `Emit.program` prefixes to the program's own parts:
+
+- the `.functype` of every runtime entry point, the stderr import, and the
+  stack-pointer global;
+- `lo_entry`, the exported entry, which initializes the runtime and calls
+  `lo.start`; `lo.start`, built through `Frame` like any user function,
+  whose one root holds the `Main` object across its constructor before
+  `main` is called; `lo.idiv`, `lo.imod`, and `lo.stderr.int`, the
+  integer formatter for `err` (the runtime prints only to stdout);
+- the three preamble instances and a scratch object.
+
+`lo_entry` has no frame on purpose: the runtime must be initialized before
+any frame is pushed, and giving it a frame put `lo_runtime_init` after
+`lo_push_frame`.
+
+`Literals` walks the typed tree once and emits one `.rodata` object per
+distinct string the program can name: its non-empty string literals, the
+method names `lo_abort_null_receiver` prints, and the words `err` prints.
+The symbol of a literal is a function of its bytes (`.L.str.` and the bytes
+in hexadecimal), so an emitter names a literal without a table and
+`Literals` cannot disagree with it. The empty string is the runtime's
+`LO_EMPTY_STRING`, never allocated.
+
+### 8.7 Assembling and linking
+
+`liveoakc asm` prints the assembly; `liveoakc compile -o FILE` writes it to a
+temporary file and runs `clang --target=wasm32-unknown-unknown -c`. The link
+line — `wasm-ld --no-entry --export=lo_entry --allow-undefined` against the
+runtime archive — belongs to the contract script and the conformance
+runner's constants, not the compiler, since the runtime's location is the
+harness's to know.
+
+Two properties of the toolchain shape what the backend tests. LLVM 14 in the
+grading image is why branches never carry values (§8.4). `wasm-ld`'s default
+64 KiB stack is placed after static data, so a program recursing a few
+thousand frames deep overflows the shadow stack into the runtime's own
+data and aborts as if out of memory, rather than trapping; raising the stack
+(`-z stack-size`) is a link-line decision and is left to the harness.
+
+### 8.8 Verification
+
+`test/asm.t` checks representative assembly, and the conformance runner
+(`test/conformance`) compiles, links and runs every course program in
+`compile` mode alongside `interpret` mode, so the two back ends are checked
+against each other on exit code and output. Because the compiled frame and
+the interpreter's frame index variables identically and both dispatch
+through `Layout`, a divergence between them points at a runtime-ABI detail
+(a default value, an offset, a zero-fill assumption) rather than at the
+semantics, which is where the two are most likely to differ.
