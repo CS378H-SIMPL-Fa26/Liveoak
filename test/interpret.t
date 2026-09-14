@@ -64,6 +64,8 @@ the runtime class hierarchy.
   [99]
   $ liveoakc interpret examples/lo4/downcast_instanceof.lo
   [7]
+  $ liveoakc interpret examples/lo4/preamble_reference_identity.lo
+  [1]
   $ liveoakc interpret examples/lo4/test_1_cast_failure.lo 2>&1
   lo_cast_check: cannot cast Dog to Cat
   [101]

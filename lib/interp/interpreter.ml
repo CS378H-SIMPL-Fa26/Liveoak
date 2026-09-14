@@ -99,7 +99,11 @@ let apply_binary op left right =
       match (left, right) with
       | Null, Null -> Bool true
       | Object left, Object right -> Bool (left == right)
-      | Null, Object _ | Object _, Null -> Bool false
+      | Input, Input -> Bool true
+      | Output left, Output right -> Bool (left = right)
+      | ( (Null | Object _ | Input | Output _),
+          (Null | Object _ | Input | Output _) ) ->
+          Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
   | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
@@ -271,6 +275,8 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       match eval_expr rt fr operand with
       | Null -> Bool false
       | Object obj -> Bool (is_subclass rt ~sub:obj.class_name ~super:target)
+      | Input -> Bool (is_subclass rt ~sub:"Input" ~super:target)
+      | Output _ -> Bool (is_subclass rt ~sub:"Output" ~super:target)
       | _ -> invariantf "instanceof operand is not an object")
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
