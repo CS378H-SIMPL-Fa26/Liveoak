@@ -1,7 +1,9 @@
-(** The model of what the back end emits, knowing nothing of LO: a typed tree
-    that prints itself in LLVM's wasm32 assembly syntax, which
-    [clang --target=wasm32-unknown-unknown -c] encodes as a relocatable object.
-*)
+(** The parts a relocatable WebAssembly object is assembled from — declarations,
+    functions, data — printed in the syntax LLVM's wasm32 assembler reads, which
+    [clang --target=wasm32-unknown-unknown -c] encodes as the object [wasm-ld]
+    links. A function's body is the assembly text itself, one instruction per
+    line; only the brackets of structured control have combinators, so they
+    cannot be left unbalanced. *)
 
 module Signature : sig
   (** A function type. Every LO value is an [i32], so a signature is two counts:
@@ -13,52 +15,24 @@ module Signature : sig
   (** ["(i32, i32) -> (i32)"] *)
 end
 
-module Instr : sig
-  (** The instruction subset the back end emits, entirely [i32]. Structured
-      control carries its body, so a function body is one nested list and a
-      branch names how many enclosing blocks it leaves. *)
+module Body : sig
+  (** Instructions, one per line, as the assembler reads them. *)
 
-  type result = Unit | I32  (** what a block or if leaves on the stack *)
+  type t = string list
 
-  type t =
-    | Const of int32
-    | Address of string  (** [i32.const] of a data symbol: its address *)
-    | Add
-    | Sub
-    | Mul
-    | Div_s
-    | Rem_s
-    | Div_u
-    | Rem_u
-    | And
-    | Or
-    | Eqz
-    | Eq
-    | Lt_s
-    | Gt_s
-    | Load of int  (** [i32.load] at an offset from the address on the stack *)
-    | Store of int
-    | Store8 of int
-    | Local_get of int
-    | Local_set of int
-    | Local_tee of int
-    | Global_get of string
-    | Global_set of string
-    | Call of string
-    | Call_indirect of Signature.t
-        (** through the module's function table, index on the stack *)
-    | Block of result * t list
-    | Loop of t list
-    | If of result * t list * t list
-    | Br of int
-    | Br_if of int
-    | Unreachable
+  val lines : string -> t
+  (** A body written as one multi-line string; blank lines are dropped. *)
 
-  val int : int -> t
-  (** [Const] of a small integer. *)
+  val block : ?result:bool -> t -> t
+  (** [block … end_block], yielding an [i32] if [result]. A [br] to it from
+      depth [d] leaves it. *)
 
-  val to_lines : t list -> string list
-  (** LLVM assembly, one instruction per line, block structure by keyword. *)
+  val loop : t -> t
+  (** [loop … end_loop]. A [br] to it repeats it. *)
+
+  val if_ : ?result:bool -> t -> t -> t
+  (** [if … else … end_if] on the [i32] on the stack; the [else] is omitted when
+      its arm is empty. *)
 end
 
 module Func : sig
@@ -68,7 +42,7 @@ module Func : sig
     symbol : string;
     signature : Signature.t;
     locals : int;  (** wasm locals after the parameters *)
-    body : Instr.t list;
+    body : Body.t;
   }
 
   val to_string : t -> string
@@ -112,7 +86,7 @@ module Decl : sig
 end
 
 module Assembly : sig
-  (** One relocatable object, as LLVM's wasm32 assembler reads it. *)
+  (** One relocatable object. *)
 
   type t = {
     declarations : Decl.t list;

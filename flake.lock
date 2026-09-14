@@ -1,5 +1,28 @@
 {
   "nodes": {
+    "lo-runtime": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-overlay": [
+          "rust-overlay"
+        ]
+      },
+      "locked": {
+        "lastModified": 1789081680,
+        "narHash": "sha256-6QudS/ZfBTX7b9pNtcaPt+D0fdFDCQi0okLMOPUIlcg=",
+        "ref": "refs/heads/main",
+        "rev": "a0452ad36ad9caf6df2d0f69b5e857bd20515ec4",
+        "revCount": 72,
+        "type": "git",
+        "url": "ssh://git@github.com/CS378H-SIMPL-Fa26/lo-runtime.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/CS378H-SIMPL-Fa26/lo-runtime.git"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1782847189,
@@ -34,8 +57,30 @@
     },
     "root": {
       "inputs": {
+        "lo-runtime": "lo-runtime",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-tools": "nixpkgs-tools"
+        "nixpkgs-tools": "nixpkgs-tools",
+        "rust-overlay": "rust-overlay"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1789372034,
+        "narHash": "sha256-mu6atvdBHYpDsFhJkPtSsS6auSWAnWONVJMCvpL0900=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "a5f41d15ba0e9442542c5324fbccd7a87105a90d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
       }
     }
   },

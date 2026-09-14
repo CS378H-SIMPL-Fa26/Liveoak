@@ -39,23 +39,27 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
 - `lib/backend/`: library `liveoak_backend`.
-  - `wasm`: the model of what is emitted, knowing nothing of LO: `Instr`
-    (the i32 instruction subset, structured control carrying its body),
+  - `wasm`: what a program is assembled from, knowing nothing of LO:
     `Func`, `Data`, `Decl`, and `Assembly` (one relocatable object), each
-    printing itself in LLVM's wasm32 syntax. `lib/backend/README.md` maps
-    every constructor to its production in the WebAssembly specification
-    and to LLVM's spelling of it.
-  - `codegen/`: `Codegen.emit` lowers the checked `Typed_ast` to a
-    `Wasm.Assembly.t`, per the runtime ABI (see below), in one pass over
-    the tree after a pre-scan of the class declarations. Its modules mirror
-    the tree: `class` (a class's functions and descriptor data), `method`
-    and `constructor` (one function each), `stmt` and `expr` (their bodies,
-    as instruction lists), with `construct` (`new`) and `call` (dispatch)
-    over `operands`, which stages an operand list safely across
-    collections; all against a `frame`, the function under emission
-    (roots, temporaries, prologue, epilogue). Beside them `abi_constants`, `classes`,
-    `literals`, and the program's fixed parts `runtime`, `preamble` and
-    `entry`. Every module has an interface.
+    printing itself in LLVM's wasm32 syntax. A function's `Body` is the
+    assembly text, one instruction per line, with combinators only for the
+    brackets of structured control. `lib/backend/README.md` maps every
+    instruction emitted to its production in the WebAssembly specification.
+  - `emit`: `Emit.program` lowers the checked `Typed_ast` and its `Layout`
+    to a `Wasm.Assembly.t`, per the runtime ABI (see below). It has one
+    function per nonterminal of the typed tree, in the tree's order —
+    `expr`, `call`, `stmt`/`block`, `method_`, `constructor`, `class_`,
+    `program` — each returning that level's wasm value. Everything else is
+    a helper they draw on. `frame` assigns variables places numbered by the
+    typed tree's slots and allocates unnamed intermediates as emission
+    advances an immutable count. The final claimed counts size the frame and
+    temporary locals when the prologue and epilogue are added. `literals`
+    is the data section for the strings the tree contains, each at a
+    symbol computed from its bytes. `abi_constants` is the layout
+    and symbols the runtime ABI fixes; `skeleton` is what every object is
+    built on — the helper functions, the pre-bound `in`/`out`/`err`, and
+    the runtime's declarations — as an `Assembly.t` the program's classes
+    are appended to.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled, and the only code with dependencies beyond
@@ -102,8 +106,18 @@ input.
 
 `liveoakc compile` emits the program as one relocatable `wasm32-unknown-unknown`
 object with unresolved references to the runtime's entry points; `clang` (on
-PATH, with the WebAssembly target) does the encoding. Link the object against
-the runtime archive and run it under the course host:
+PATH, with the WebAssembly target) does the encoding. The dev shell (`nix
+develop`, or direnv) provides `clang`, `wasm-ld`, `cargo` with the wasm32
+target, and `wasmrun`, the course host harness, built from `lo-runtime`'s
+flake. Build the runtime archive once from the vendored crate:
+
+```sh
+( cd runtime/rust && cargo build --release --lib --target wasm32-unknown-unknown )
+# -> runtime/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a,
+#    the runner's and the grading contract's default
+```
+
+Then link a compiled object against it and run it under the host:
 
 ```sh
 dune exec liveoakc -- compile prog.lo -o prog.o
@@ -127,8 +141,8 @@ What the generated code looks like, following the runtime ABI on wasm32:
 - Method calls evaluate the receiver, then the actuals, then check the
   receiver for null (`lo_abort_null_receiver`) and dispatch through the
   receiver's descriptor with `call_indirect`. Constructors and the runtime
-  are called directly. `new` allocates with `lo_alloc`, stores
-  `LO_EMPTY_STRING` into every String field, then runs the constructor.
+  are called directly. `new` allocates with `lo_alloc` and runs the constructor,
+  which first stores `LO_EMPTY_STRING` into its class's String fields.
 - Every function registers a shadow-stack frame (`lo_push_frame`) carved from
   the linker's `__stack_pointer` stack. Pointer-typed variables live only in
   the frame's roots, so the collector sees and updates them; scalars live in
