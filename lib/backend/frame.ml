@@ -70,9 +70,13 @@ type t = {
   symbol : string;
   signature : Signature.t;
   temporaries : count;
-  mutable next_slot : int;  (** temporaries claimed so far, by kind *)
-  mutable next_local : int;
 }
+
+(* How many temporaries a body has claimed so far, by kind: threaded through
+   emission, starting at [start]. *)
+type cursor = count
+
+let start = none
 
 (* Root [this + slot] and wasm local [this + slot] both belong to the
    variable with that typed-tree slot; a pointer uses the root, a scalar the
@@ -106,8 +110,6 @@ let create ~symbol ~(signature : Signature.t) ~(formals : Typed_ast.Var.t list)
     symbol;
     signature;
     temporaries;
-    next_slot = 0;
-    next_local = 0;
   }
 
 let of_method (m : Typed_ast.Method.t) =
@@ -150,17 +152,17 @@ let place frame (v : Typed_ast.Var.t) =
 let self _ = Slot 0
 let result frame = Local frame.result
 
-let temporary frame ty =
+let temporary frame (cursor : cursor) ty =
   if Abi_constants.is_pointer ty then (
-    if frame.next_slot >= frame.temporaries.slots then
+    if cursor.slots >= frame.temporaries.slots then
       invalid_arg "Frame.temporary: more pointer temporaries than counted";
-    frame.next_slot <- frame.next_slot + 1;
-    Slot (List.length frame.initial + frame.next_slot - 1))
+    ( Slot (List.length frame.initial + cursor.slots),
+      { cursor with slots = cursor.slots + 1 } ))
   else (
-    if frame.next_local >= frame.temporaries.locals then
+    if cursor.locals >= frame.temporaries.locals then
       invalid_arg "Frame.temporary: more scalar temporaries than counted";
-    frame.next_local <- frame.next_local + 1;
-    Local (frame.result + frame.next_local))
+    ( Local (frame.result + 1 + cursor.locals),
+      { cursor with locals = cursor.locals + 1 } ))
 
 let read frame = function
   | Slot slot ->
