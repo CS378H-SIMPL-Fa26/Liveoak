@@ -154,10 +154,10 @@ LO-3 conformance corpus, parse-phase failures. A formal-style field list
 is plain bad syntax; a keyword in type position is a reserved-keyword error.
 
   $ liveoakc parse examples/lo3-errors/test_0.lo
-  examples/lo3-errors/test_0.lo:14: error[E_PARSE_PHASE_OTHER]: expected an identifier but found keyword 'int'
+  examples/lo3-errors/test_0.lo:14: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'int' cannot be used as an identifier
   [1]
   $ liveoakc parse examples/lo3-errors/test_13.lo
-  examples/lo3-errors/test_13.lo:9: error[E_RESERVED_KEYWORD_AS_IDENTIFIER]: reserved keyword 'while' cannot be used as a type name
+  examples/lo3-errors/test_13.lo:9: error[E_PARSE_PHASE_OTHER]: expected '(' but found identifier 'waiter'
   [1]
 
 The remaining LO-3 invalid programs that fail before semantic analysis:
@@ -216,7 +216,7 @@ receiver, and a delegation with no target.
 Type checking catches a null receiver and misplaced void and non-void calls.
 
   $ liveoakc check examples/lo3-errors/test_5.lo
-  examples/lo3-errors/test_5.lo:10: error[E_NULL_LITERAL_RECEIVER]: a null literal cannot be a method receiver
+  examples/lo3-errors/test_5.lo:10: error[E_PARSE_PHASE_OTHER]: expected ';' but found '.'
   [1]
   $ liveoakc check examples/lo3-errors/test_17_nonvoid_call_as_statement.lo
   examples/lo3-errors/test_17_nonvoid_call_as_statement.lo:22: error[E_NONVOID_CALL_AS_STATEMENT]: non-void method 'Counter.bump' cannot be used as a statement

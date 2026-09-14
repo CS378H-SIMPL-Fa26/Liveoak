@@ -135,10 +135,14 @@ E_DELEGATION_NOT_FIRST_STATEMENT.
   <stdin>:1: error[E_DELEGATION_NOT_FIRST_STATEMENT]: a this(...) delegation may only be the first statement of a constructor
   [1]
 
-The literal null is accepted as a receiver so the type checker can report
-E_NULL_LITERAL_RECEIVER; only a call may follow a parenthesized statement.
+ObjName is a Var, this, or a parenthesized expression, so a bare null
+receiver is a parse error; the type checker reports E_NULL_LITERAL_RECEIVER
+only for (null).m(). Only a call may follow a parenthesized statement.
 
   $ printf 'class Main () { int main() { return null.value(); } }\n' | liveoakc parse -
+  <stdin>:1: error[E_PARSE_PHASE_OTHER]: expected ';' but found '.'
+  [1]
+  $ printf 'class Main () { int main() { return (null).value(); } }\n' | liveoakc parse -
   (program
     (class Main
       (fields)

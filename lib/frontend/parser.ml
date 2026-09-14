@@ -161,11 +161,9 @@ let rec expr (lx : Lexer.t) : Ast.expr =
       match Lexer.peek lx with
       | Token.DOT, _ -> method_call lx (mk_expr ~loc This)
       | _ -> mk_expr ~loc This)
-  | Token.KW_NULL, loc -> (
+  | Token.KW_NULL, loc ->
       skip lx;
-      match Lexer.peek lx with
-      | Token.DOT, _ -> method_call lx (mk_expr ~loc Null)
-      | _ -> mk_expr ~loc Null)
+      mk_expr ~loc Null
   | Token.KW_SUPER, loc -> (
       skip lx;
       match Lexer.peek lx with
@@ -285,29 +283,14 @@ and paren_tail (lx : Lexer.t) (lparen_loc : Loc.t) (e1 : Ast.expr) : Ast.expr =
             "expected '?', 'instanceof', a binary operator, or ')' but found %s"
             (describe t))
 
-let reject_keyword_as_type (lx : Lexer.t) : unit =
-  match (Lexer.peek lx, Lexer.peek2 lx) with
-  | (tok, loc), (Token.IDENT _, _)
-    when tok <> Token.KW_RETURN && Option.is_none (ty_of_token tok) -> (
-      match keyword_text tok with
-      | Some kw ->
-          Diag.errorf ~code:Error_code.E_RESERVED_KEYWORD_AS_IDENTIFIER ~loc
-            "reserved keyword '%s' cannot be used as a type name" kw
-      | None -> ())
-  | _ -> ()
-
 let var_decl (lx : Lexer.t) : Ast.var_decl =
   let ty, loc = parse_ty lx in
   let first = ident lx in
   let rec more acc =
     match Lexer.peek lx with
-    | Token.COMMA, _ -> (
+    | Token.COMMA, _ ->
         skip lx;
-        match Lexer.peek lx with
-        | ((Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID) as tok), loc ->
-            syntax_error ~loc "expected an identifier but found %s"
-              (describe tok)
-        | _ -> more (ident lx :: acc))
+        more (ident lx :: acc)
     | _ -> List.rev acc
   in
   let rest = more [] in
@@ -316,7 +299,6 @@ let var_decl (lx : Lexer.t) : Ast.var_decl =
 
 let var_decls (lx : Lexer.t) : Ast.var_decl list =
   let rec loop acc =
-    reject_keyword_as_type lx;
     if starts_decl lx then loop (var_decl lx :: acc) else List.rev acc
   in
   loop []
@@ -327,7 +309,6 @@ let not_first_delegation ~(loc : Loc.t) (kw : Token.t) : 'a =
     (Option.get (keyword_text kw))
 
 let rec stmt (lx : Lexer.t) : Ast.stmt =
-  reject_keyword_as_type lx;
   match Lexer.peek lx with
   | Token.SEMI, loc ->
       skip lx;

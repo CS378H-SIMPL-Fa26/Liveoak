@@ -1,6 +1,6 @@
 // bad test case
 // Using formal syntax for class variables
-// expected compile error: E_PARSE_PHASE_OTHER
+// expected compile error: E_RESERVED_KEYWORD_AS_IDENTIFIER (test file says E_PARSE_PHASE_OTHER; corrected by staff on Ed, 2026-09-13)
 // Author: Aaron Wollman (Summer 2021)
 
 class Main() {

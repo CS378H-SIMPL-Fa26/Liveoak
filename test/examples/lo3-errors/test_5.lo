@@ -1,6 +1,6 @@
 // bad test case
 // Call a method from null
-// expected compile error: E_NULL_LITERAL_RECEIVER
+// expected compile error: E_PARSE_PHASE_OTHER (test file says E_NULL_LITERAL_RECEIVER; corrected by staff on Ed, 2026-09-13: ObjName has no null form)
 // Author: Aaron Wollman (Summer 2021)
 
 class Main() {
