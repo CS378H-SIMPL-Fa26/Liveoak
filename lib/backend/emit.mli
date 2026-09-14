@@ -14,14 +14,19 @@
 open Liveoak_sema
 open Wasm
 
-type env = { layout : Liveoak_ir.Layout.t; frame : Frame.t }
-(** What a body is emitted against: the program's class layout, and the
-    function's frame. *)
+type env = {
+  layout : Liveoak_ir.Layout.t;
+  frame : Frame.t;
+  cursor : Frame.cursor;
+}
+(** What a body is emitted against: the program's class layout, the function's
+    frame, and how many of its temporaries the body has claimed so far. Each
+    emitter returns its code and the env after it. *)
 
-val expr : env -> Frame.cursor -> Typed_ast.Expr.t -> Body.t * Frame.cursor
+val expr : env -> Typed_ast.Expr.t -> Body.t * env
 (** Leaves one [i32] on the operand stack. *)
 
-val call : env -> Frame.cursor -> Typed_ast.Expr.call -> Body.t * Frame.cursor
+val call : env -> Typed_ast.Expr.call -> Body.t * env
 (** Receiver, then the actuals, then the null check, then dispatch; leaves the
     result, if the method has one. Shared by [MethodCall] and [CallStmt]. *)
 
