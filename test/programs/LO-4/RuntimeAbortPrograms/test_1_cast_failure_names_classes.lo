@@ -1,0 +1,20 @@
+// runtime abort test case
+// a failed downcast names the runtime class and the target class
+// expected exit code: 101
+// expected stderr substring: lo_cast_check: cannot cast Cat to Dog
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        Animal a; Dog d;
+        a = new Cat();
+        d = ((Dog) a);
+        return 1;
+    }
+}
+
+class Animal () [ Animal() { ; } ] { int k() { return 0; } }
+
+class Dog extends Animal () [ Dog() { super(); } ] { int bark() { return 1; } }
+
+class Cat extends Animal () [ Cat() { super(); } ] { int meow() { return 2; } }

@@ -74,6 +74,13 @@ An inheriting class has no implicit constructor.
   <stdin>:2: error[E_MISSING_CONSTRUCTOR_IN_INHERITING_CLASS]: class 'B' extends 'A' but declares no constructor section
   [1]
 
+Every constructor of an inheriting class begins with a `this(...)` or
+`super(...)` delegation.
+
+  $ printf 'class A () [ A() { ; } ] {}\nclass B extends A () [ B() { ; } ] {}\n' | liveoakc check -stop-after inherit -
+  <stdin>:2: error[E_INHERITANCE_CHECK_OTHER]: constructor 'B' of inheriting class 'B' must begin with super(...) or this(...)
+  [1]
+
 Every super form needs a parent, and super.m(...) an ancestor declaring m.
 
   $ printf 'class A () [ A() { super(); } ] {}\n' | liveoakc check -stop-after inherit -

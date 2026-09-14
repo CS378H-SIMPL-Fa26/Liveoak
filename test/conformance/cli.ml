@@ -17,17 +17,23 @@ let command =
     ~summary:"Run the LO conformance suite (lo-testing) against liveoakc"
     ~readme:(fun () ->
       sprintf
-        "liveoakc, wasm-ld and wasmrun are taken from PATH. The suite and \
-         runtime locations\n\
-         must be given; the runtime archive is expected at %s under --runtime.\n\
+        "liveoakc, wasm-ld and wasmrun are taken from PATH; the suite location \
+         must be given.\n\
+         Compile mode links against the archive p1-grading-contract.sh uses:\n\
+        \  %s\n\
+         under --runtime (default %s, the vendored crate lo-build builds),\n\
+         or the file $%s names when it is set.\n\
          Output goes to %s under the current directory unless --out is given."
-        Constants.runtime_lib_relative Constants.default_out_dir)
+        Constants.runtime_lib_relative Constants.default_runtime_dir
+        Constants.runtime_lib_env Constants.default_out_dir)
     (let%map_open.Command tests =
        flag "--tests" (required absolute_path)
          ~doc:"DIR conformance suite root (lo-testing)"
      and runtime =
-       flag "--runtime" (required absolute_path)
-         ~doc:"DIR runtime repository root (lo-runtime)"
+       flag "--runtime" (optional absolute_path)
+         ~doc:
+           (sprintf "DIR runtime root holding the crate (default %s)"
+              Constants.default_runtime_dir)
      and out =
        flag "--out" (optional absolute_path)
          ~doc:"DIR output directory (wiped each run)"
@@ -62,7 +68,13 @@ let command =
              (match out with
              | Some dir -> dir
              | None -> absolute Constants.default_out_dir);
-           runtime_lib = runtime ^/ Constants.runtime_lib_relative;
+           runtime_lib =
+             (match (Sys.getenv Constants.runtime_lib_env, runtime) with
+             | Some lib, _ -> absolute lib
+             | None, Some dir -> dir ^/ Constants.runtime_lib_relative
+             | None, None ->
+                 absolute Constants.default_runtime_dir
+                 ^/ Constants.runtime_lib_relative);
            modes;
            levels;
            jobs = Int.max 1 jobs;

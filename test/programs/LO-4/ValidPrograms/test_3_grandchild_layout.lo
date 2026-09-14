@@ -1,0 +1,40 @@
+// good test case
+// field offsets across three levels, read through every static type, with collections in between
+// main method return value: 63
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        G g; M m; T t; int i; int r; Box junk;
+        g = new G(); m = g; t = g;
+        i = 0;
+        while ((i < 200000)) { junk = new Box(); i = (i + 1); }
+        r = 0;
+        if ((t.tv() = 1)) { r = (r + 1); } else { ; }
+        if ((m.mv() = 2)) { r = (r + 2); } else { ; }
+        if ((g.gv() = 3)) { r = (r + 4); } else { ; }
+        if ((g.ts() = "top")) { r = (r + 8); } else { ; }
+        if (((g.ms()).tag() = "mid")) { r = (r + 16); } else { ; }
+        if ((g.sum() = 6)) { r = (r + 32); } else { ; }
+        return r;
+    }
+}
+
+class Box () [ Box() { ; } ] { int z() { return 0; } }
+
+class Tag ( String s; ) [ Tag(String v) { s = v; } ] { String tag() { return s; } }
+
+class T ( int a; String ts; ) [ T() { a = 1; ts = "top"; } ] {
+    int tv() { return a; }
+    String ts() { return ts; }
+}
+
+class M extends T ( int b; Tag mt; ) [ M() { super(); b = 2; mt = new Tag("mid"); } ] {
+    int mv() { return b; }
+    Tag ms() { return mt; }
+}
+
+class G extends M ( int c; ) [ G() { super(); c = 3; } ] {
+    int gv() { return c; }
+    int sum() { return ((a + b) + c); }
+}

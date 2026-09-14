@@ -1,0 +1,29 @@
+// good test case
+// super.m() as a void statement, in a constructor, and with allocating actuals; this(...) with allocating actuals
+// main method return value: 12
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        K k;
+        k = new K();
+        k.bump();
+        if ((k.name() = "ab")) { return k.count(); } else { return 1; }
+    }
+}
+
+class Tag ( String s; ) [ Tag(String v) { s = v; } ] { String get() { return s; } }
+
+class P ( int n; String nm; ) [ P(Tag t) { n = 10; nm = t.get(); } ] {
+    void bump() { n = (n + 1); }
+    void label(Tag t) { nm = (nm + t.get()); }
+    int count() { return n; }
+    String name() { return nm; }
+}
+
+class K extends P () [
+    K() { this(new Tag("a")); }
+    K(Tag t) { super(t); super.label(new Tag("b")); }
+] {
+    void bump() { super.bump(); n = (n + 1); }
+}

@@ -161,6 +161,18 @@ let check_constructors (c : Ast.class_decl) : unit =
         ~loc:c.class_loc
         "class '%s' extends '%s' but declares no constructor section"
         c.class_name parent
+  | Some _, Some ctors ->
+      Nonempty.iter
+        (fun (ctor : Ast.constructor_decl) ->
+          match ctor.ctor_delegate with
+          | Some _ -> ()
+          | None ->
+              Diag.errorf ~code:Error_code.E_INHERITANCE_CHECK_OTHER
+                ~loc:ctor.ctor_loc
+                "constructor '%s' of inheriting class '%s' must begin with \
+                 super(...) or this(...)"
+                ctor.ctor_name c.class_name)
+        ctors
   | None, Some ctors ->
       Nonempty.iter
         (fun (ctor : Ast.constructor_decl) ->
@@ -173,7 +185,7 @@ let check_constructors (c : Ast.class_decl) : unit =
                 ctor.ctor_name c.class_name
           | Some (This _) | None -> ())
         ctors
-  | Some _, Some _ | None, None -> ()
+  | None, None -> ()
 
 let check_super_calls (ancestors : Ast.class_decl list) (c : Ast.class_decl) :
     unit =

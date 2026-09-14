@@ -16,7 +16,8 @@ let emit classes literals ~owner (c : T.Constructor.t) =
         @ stores @ loads
         @ [
             Wasm.Instr.Call
-              (Abi_constants.constructor_symbol ~owner (List.length d.actuals));
+              (Abi_constants.constructor_symbol ~owner:d.target.owner
+                 (List.length d.actuals));
           ])
   in
   let body =
