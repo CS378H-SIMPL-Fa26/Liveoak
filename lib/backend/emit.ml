@@ -45,9 +45,9 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t =
   | This -> Frame.read env.frame (Frame.self env.frame)
   | Null -> [ i32 0 ]
   | New (target, actuals) ->
-      (* The actuals, then the allocation (a safepoint, so they are parked),
-         the String fields' defaults, the constructor, and the object. *)
-      let stores, loads = stage ~always:true env actuals in
+      (* The actuals, then the allocation, the String fields' defaults, the
+         constructor, and the object. *)
+      let stores, loads = stage env actuals in
       let obj = Frame.temporary env.frame ~pointer:true in
       let empty_string (f : Typed_ast.Field.t) =
         Frame.read env.frame obj
@@ -124,31 +124,23 @@ and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
           ^ Signature.to_string (Abi_constants.signature_of target);
         ]
 
-(* Helper: code that evaluates the actuals left to right, and code that
-   pushes them (after [receiver], when given), in that order. They are one
-   and the same unless a pointer would sit on the operand stack, invisible
-   to the collector, while a later actual collects: then every value is
-   parked until all are computed. [always] parks them regardless, for a
-   caller that collects in between. Temporaries claimed belong to the
-   caller's [Frame.with_temps]. *)
-and stage ?(always = false) ?receiver env (actuals : Typed_ast.Expr.t list) =
+(* Helper: code that evaluates the actuals left to right into temporaries,
+   and code that pushes them (after [receiver], when given), in that order.
+   A pointer never waits on the operand stack, where a collection could not
+   update it; a scalar leaves the stack too, so the order is kept. *)
+and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
   let push_receiver =
     match receiver with Some self -> Frame.read env.frame self | None -> []
   in
-  if not (always || Frame.staged ~receiver:(Option.is_some receiver) actuals)
-  then ([], push_receiver @ List.concat_map (expr env) actuals)
-  else
-    let held =
-      List.map
-        (fun (e : Typed_ast.Expr.t) ->
-          Frame.temporary env.frame ~pointer:(Abi_constants.is_pointer e.ty))
-        actuals
-    in
-    ( List.concat
-        (List.map2
-           (fun h e -> Frame.write env.frame h (expr env e))
-           held actuals),
-      push_receiver @ List.concat_map (Frame.read env.frame) held )
+  let held =
+    List.map
+      (fun (e : Typed_ast.Expr.t) ->
+        Frame.temporary env.frame ~pointer:(Abi_constants.is_pointer e.ty))
+      actuals
+  in
+  ( List.concat
+      (List.map2 (fun h e -> Frame.write env.frame h (expr env e)) held actuals),
+    push_receiver @ List.concat_map (Frame.read env.frame) held )
 
 (* ------------------------------------------------------------------------ *)
 (* Stmt                                                                      *)
