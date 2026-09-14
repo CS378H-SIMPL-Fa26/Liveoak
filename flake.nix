@@ -50,9 +50,19 @@
               # project dependencies (see dune-project `depends`)
               ocamlPackages.core # Command-based CLI in bin/main.ml
               ocamlPackages.core_unix # Command_unix.run
-              ocamlPackages.ppx_variants_conv # derives Token.Variants.to_name
               ocamlPackages.ppx_let # [%map_open.Command] in bin/main.ml
-              ocamlPackages.variantslib # runtime support for the above
+
+              # the conformance runner (test/conformance). Its dune stanzas are
+              # (optional) so the grading image, which lacks these, still
+              # builds the compiler; that also means a missing library here
+              # silently drops the runner rather than failing the build, so
+              # name everything it needs rather than rely on what utop or
+              # core happen to pull in.
+              ocamlPackages.lwt
+              ocamlPackages.lambda-term # brings zed
+              ocamlPackages.ppx_sexp_conv
+              ocamlPackages.ppx_compare
+              ocamlPackages.ppx_enumerate
 
               # standalone tools, version-pinned by the project
               toolPackages.dune_3 # 3.23.1, dune-project needs >= 3.23
