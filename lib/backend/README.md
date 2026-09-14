@@ -189,7 +189,8 @@ the RISC-V M extension: `x / 0 = -1`, `x % 0 = x`, `INT_MIN / -1 = INT_MIN`,
 divisor and on `INT_MIN / -1`, and `i32.rem_s` trap on a zero divisor
 (`INT_MIN % -1` is already `0`). Reference §7.3.1 prescribes a guard around
 each. `Emit.expr` lowers `Idiv` and `Imod` to calls of two helper functions,
-`lo.idiv` and `lo.imod` (`Runtime.helpers`), whose bodies are those guards:
+`lo.idiv` and `lo.imod` (`Skeleton.idiv` and `Skeleton.imod`), whose bodies
+are those guards:
 
 ```
 lo.idiv a b = if b = 0 then -1
@@ -204,7 +205,7 @@ which §2.3.1 defines as LO's overflow behaviour; `~x` is `0 - x`, since
 
 **`&` and `|` short-circuit** (§2.3.1: "with short-circuit evaluation, as in
 Java and C"). `i32.and`/`i32.or` evaluate both operands, so `Emit.expr` lowers
-them to an `If`: `l & r` is `l; if i32 (r) else (0)`, `l | r` is
+them with `Body.if_`: `l & r` is `l; if i32 (r) else (0)`, `l | r` is
 `l; if i32 (1) else (r)`. The conformance suite's `test_43` depends on this.
 
 **Comparisons produce `0`/`1` directly**, so `bool` needs no
@@ -237,8 +238,9 @@ on entry and `lo_pop_frame` on exit (ABI §3.3), carved from the linker's
 `__stack_pointer` stack (§7.3.2).
 
 **`return` is a branch, not `return`.** The epilogue must run once, after
-the body, so a body is one `Block` and `Return e` is `e; local.set r; br` to
-it (`Emit.stmt`), with `local.get r` after the epilogue. The value travels in a
+the body, so a body is wrapped with `Body.block` and `Return e` is
+`e; local.set r; br` to it (`Emit.stmt`), with `local.get r` after the
+epilogue. The value travels in a
 local rather than on the branch because LLVM 14's assembler, the grading
 image's, does not credit a `br` with consuming its operand and rejects the
 function with "superfluous return values"; a valueless branch is read the
@@ -268,25 +270,26 @@ scalar stores are `i32.store` at the field's offset, `12 + 4·index`.
 heap, §2.3); `Input`/`Output` methods are ordinary vtable entries whose
 bodies call `lo_read_*`/`lo_print_*`. `err` branches on a hidden stream
 field and writes through the host's `host_write_stderr` import, formatting
-integers itself (`lo.stderr.int`, `Preamble.helpers`), which is why
-`Div_u`, `Rem_u` and `Store8` are in the instruction type at all.
+integers itself (`lo.stderr.int`, defined by `Skeleton.stderr_int`), which
+uses `i32.div_u`, `i32.rem_u`, and `i32.store8`.
 
-**`lo_entry`** (§7.7) calls `lo_runtime_init`, allocates `Main`, runs its
-zero-argument constructor, calls `main`, and returns the `i32` as the exit
-status, under a one-root frame of its own.
+**`lo_entry`** (§7.7) calls `lo_runtime_init`, then `lo.start`, and returns
+its `i32` as the exit status. `lo.start` allocates `Main`, runs its
+zero-argument constructor, and calls `main` under a one-root frame.
 
 ## How the model becomes text
 
-`Wasm.Assembly.to_string` is the only serializer; nothing in `Emit`
-produces text. The output is one `.s` file for
+`Emit` produces instruction lines inside a `Wasm.Assembly.t`.
+`Wasm.Assembly.to_string` formats the declarations, functions, and data
+into one `.s` file for
 `clang --target=wasm32-unknown-unknown -c`, laid out as:
 
 1. **Declarations** (`Decl.to_lines`), one per line, first. LLVM requires a
    function's `.functype` before any `call` of it, so every function the
    object calls or defines is declared here: the runtime entry points
-   (`Runtime.declarations`), the host import with its
+   (`Skeleton.declarations`), the host import with its
    `.import_module`/`.import_name` pair, `.globaltype __stack_pointer, i32`,
-   the helpers, `lo_entry`, and every method and constructor.
+   the helpers, `lo_entry`, `lo.start`, and every method and constructor.
 2. **Functions** (`Func.to_string`), each in its own section
    `.section .text.<symbol>,"",@`, as `.globl`, `.type <symbol>,@function`,
    the label, `.functype`, `.local i32, …` when there are locals, the body,

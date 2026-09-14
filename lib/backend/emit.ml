@@ -153,12 +153,13 @@ and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
       (fun (stores, loads, env) (e : Typed_ast.Expr.t) ->
         let held, env = temporary env e.ty in
         let value, env = expr env e in
-        ( stores @ Frame.write env.frame held value,
-          loads @ Frame.read env.frame held,
+        ( Frame.write env.frame held value :: stores,
+          Frame.read env.frame held :: loads,
           env ))
       ([], [], env) actuals
   in
-  ((stores, push_receiver @ loads), env)
+  ( (List.concat (List.rev stores), push_receiver @ List.concat (List.rev loads)),
+    env )
 
 (* ------------------------------------------------------------------------ *)
 (* Stmt                                                                      *)
@@ -224,11 +225,14 @@ and block env control (b : Typed_ast.Stmt.block) =
   stmts env control (Liveoak_support.Nonempty.to_list b)
 
 and stmts env control (ss : Typed_ast.Stmt.t list) =
-  List.fold_left
-    (fun (code, env) s ->
-      let s, env = stmt env control s in
-      (code @ s, env))
-    ([], env) ss
+  let chunks, env =
+    List.fold_left
+      (fun (chunks, env) s ->
+        let code, env = stmt env control s in
+        (code :: chunks, env))
+      ([], env) ss
+  in
+  (List.concat (List.rev chunks), env)
 
 let block env b = block env body b
 
