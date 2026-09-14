@@ -188,19 +188,17 @@ A compile error stops before any assembly is written.
   <stdin>:1: error[E_UNKNOWN_VARIABLE]: variable 'x' is not declared
   [1]
 
-LO-4 descriptors point at their superclass.  A child vtable keeps an inherited
-slot and replaces it with the overriding implementation.
+LO-4 slots come from the layout pass (layout.t shows them); the back end
+names each slot's implementation, and a descriptor points at its superclass
+and its vtable.
 
-  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.vtable.Animal:/,/^.size lo.vtable.Animal/p'
-  lo.vtable.Animal:
-    .int32 lo.user.Animal.speak
-  .size lo.vtable.Animal, 4
   $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.vtable.Dog:/,/^.size lo.vtable.Dog/p'
   lo.vtable.Dog:
     .int32 lo.user.Dog.speak
   .size lo.vtable.Dog, 4
-  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.class.Dog:/,/^.size lo.class.Dog/p' | sed -n '4p'
+  $ liveoakc asm examples/lo4/test_8_vtable_dispatch_polymorphic.lo | sed -n '/^lo.class.Dog:/,/^.size lo.class.Dog/p' | grep -E '\.int32 lo\.(class|vtable)\.'
     .int32 lo.class.Animal
+    .int32 lo.vtable.Dog
 
 `super` calls are statically dispatched to the method resolved by the typed
 AST, rather than making an indirect vtable call.

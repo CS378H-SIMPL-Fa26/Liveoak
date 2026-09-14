@@ -1,15 +1,9 @@
 open Liveoak_frontend
 open Liveoak_sema
-module String_map = Map.Make (String)
+module Layout = Liveoak_ir.Layout
 
 type flow = Normal | Return of Value.t | Break
 type frame = { this : Value.object_; slots : Value.t array }
-
-type runtime = {
-  classes : Typed_ast.Class.t String_map.t;
-  methods : Typed_ast.Method.t String_map.t;
-  constructors : Typed_ast.Constructor.t String_map.t;
-}
 
 exception Runtime_abort of Runtime_error.t
 
@@ -32,9 +26,6 @@ let default_value : Ast.ty -> Value.t = function
   | TString -> Value.default_string
   | TClass _ -> Value.Null
   | TVoid -> invariantf "void type has no default value"
-
-let key owner name = owner ^ "\000" ^ name
-let ctor_key owner arity = key owner (string_of_int arity)
 
 let get_binding fr : Typed_ast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -186,38 +177,16 @@ let is_decimal_int_token token =
     in
     digits first_digit
 
-let lookup table kind key =
-  match String_map.find_opt key table with
-  | Some value -> value
-  | None -> invariantf "resolved %s '%s' is absent" kind key
-
-let lookup_class rt name = lookup rt.classes "class" name
-
-let rec is_subclass rt ~sub ~super =
-  sub = super
-  ||
-  match (lookup_class rt sub).parent with
-  | None -> false
-  | Some parent -> is_subclass rt ~sub:parent ~super
-
-let rec effective_fields rt class_name =
-  let cls = lookup_class rt class_name in
-  let inherited =
-    match cls.parent with
-    | None -> []
-    | Some parent -> effective_fields rt parent
-  in
-  inherited @ cls.fields
-
-let rec lookup_virtual_method rt class_name method_name =
-  match String_map.find_opt (key class_name method_name) rt.methods with
-  | Some meth -> meth
-  | None -> (
-      match (lookup_class rt class_name).parent with
-      | Some parent -> lookup_virtual_method rt parent method_name
-      | None ->
-          invariantf "runtime class '%s' has no method '%s'" class_name
-            method_name)
+(* A fresh object: every effective field at its type's default. *)
+let allocate rt class_name =
+  {
+    Value.class_name;
+    fields =
+      Array.of_list
+        (List.map
+           (fun (f : Typed_ast.Field.t) -> default_value f.ty)
+           (Layout.fields rt class_name));
+  }
 
 let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   let open Typed_ast.Expr in
@@ -230,13 +199,7 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | Null -> Null
   | New (target, args) ->
       let actuals = eval_exprs rt fr args in
-      let fields =
-        Array.of_list
-          (List.map
-             (fun (f : Typed_ast.Field.t) -> default_value f.ty)
-             (effective_fields rt target.owner))
-      in
-      let obj = { Value.class_name = target.owner; fields } in
+      let obj = allocate rt target.owner in
       call_constructor rt obj target actuals;
       Object obj
   | MethodCall call_expr -> invoke rt fr call_expr
@@ -263,7 +226,7 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       match (kind, value) with
       | Upcast, _ | Downcast, Null -> value
       | Downcast, Object obj
-        when is_subclass rt ~sub:obj.class_name ~super:target ->
+        when Layout.subtype rt ~sub:obj.class_name ~super:target ->
           value
       | Downcast, Object obj ->
           raise
@@ -274,9 +237,9 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | InstanceOf (operand, target) -> (
       match eval_expr rt fr operand with
       | Null -> Bool false
-      | Object obj -> Bool (is_subclass rt ~sub:obj.class_name ~super:target)
-      | Input -> Bool (is_subclass rt ~sub:"Input" ~super:target)
-      | Output _ -> Bool (is_subclass rt ~sub:"Output" ~super:target)
+      | Object obj -> Bool (Layout.subtype rt ~sub:obj.class_name ~super:target)
+      | Input -> Bool (Layout.subtype rt ~sub:"Input" ~super:target)
+      | Output _ -> Bool (Layout.subtype rt ~sub:"Output" ~super:target)
       | _ -> invariantf "instanceof operand is not an object")
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
@@ -295,9 +258,11 @@ and invoke rt fr (call : Typed_ast.Expr.call) =
   let meth =
     match (call.dispatch, receiver) with
     | Virtual, Object obj ->
-        lookup_virtual_method rt obj.class_name call.target.name
+        Layout.method_body rt
+          (Layout.dispatch rt ~runtime_class:obj.class_name
+             ~name:call.target.name)
     | Virtual, (Input | Output _) | Direct, _ ->
-        lookup rt.methods "method" (key call.target.owner call.target.name)
+        Layout.method_body rt call.target
     | Virtual, _ -> invariantf "virtual receiver is not an object"
   in
   call_method rt receiver meth actuals
@@ -407,10 +372,7 @@ and exec_block rt fr block =
   go (Liveoak_support.Nonempty.to_list block)
 
 and call_constructor rt obj target actuals =
-  let ctor =
-    lookup rt.constructors "constructor"
-      (ctor_key target.owner (List.length target.params))
-  in
+  let ctor = Layout.constructor_body rt target in
   let fr = make_frame obj ctor.formals ctor.locals actuals in
   Option.iter
     (fun (d : Typed_ast.Constructor.delegation) ->
@@ -423,56 +385,16 @@ and call_constructor rt obj target actuals =
       | Break | Return _ -> invariantf "abrupt constructor flow")
     ctor.body
 
-let build_runtime classes =
-  let add_unique kind key value table =
-    if String_map.mem key table then invariantf "duplicate %s '%s'" kind key;
-    String_map.add key value table
-  in
-  List.fold_left
-    (fun rt (cls : Typed_ast.Class.t) ->
-      let classes = add_unique "class" cls.name cls rt.classes in
-      let methods =
-        List.fold_left
-          (fun table (m : Typed_ast.Method.t) ->
-            add_unique "method" (key m.target.owner m.target.name) m table)
-          rt.methods cls.methods
-      in
-      let constructors =
-        List.fold_left
-          (fun table (c : Typed_ast.Constructor.t) ->
-            add_unique "constructor"
-              (ctor_key c.target.owner (List.length c.target.params))
-              c table)
-          rt.constructors cls.constructors
-      in
-      { classes; methods; constructors })
-    {
-      classes = String_map.empty;
-      methods = String_map.empty;
-      constructors = String_map.empty;
-    }
-    classes
+(* The layout is the whole runtime: every body is reached through it. *)
+let run_program (rt : Layout.t) =
+  let constructor, main = Layout.entry rt in
+  let main_obj = allocate rt constructor.owner in
+  call_constructor rt main_obj constructor [];
+  int_value
+    (call_method rt (Value.Object main_obj) (Layout.method_body rt main) [])
 
-let run_program (Typed_ast.Program classes) =
-  let rt = build_runtime classes in
-  let main_class = lookup rt.classes "class" "Main" in
-  let main_obj =
-    {
-      Value.class_name = "Main";
-      fields =
-        Array.of_list
-          (List.map
-             (fun (f : Typed_ast.Field.t) -> default_value f.ty)
-             (effective_fields rt main_class.name));
-    }
-  in
-  let ctor = { Typed_ast.Constructor_ref.owner = "Main"; params = [] } in
-  call_constructor rt main_obj ctor [];
-  let meth = lookup rt.methods "method" (key "Main" "main") in
-  int_value (call_method rt (Value.Object main_obj) meth [])
-
-let run program =
+let run layout =
   lookahead := None;
-  try Ok (run_program program) with
+  try Ok (run_program layout) with
   | Runtime_abort error -> Error error
   | Out_of_memory -> Error Runtime_error.out_of_memory

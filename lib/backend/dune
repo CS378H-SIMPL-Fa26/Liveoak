@@ -2,4 +2,4 @@
 
 (library
  (name liveoak_backend)
- (libraries liveoak_support liveoak_frontend liveoak_sema))
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir))

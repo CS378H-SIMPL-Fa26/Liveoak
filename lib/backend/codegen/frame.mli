@@ -7,13 +7,14 @@
     local, then the scalar temporaries. *)
 
 module T := Liveoak_sema.Typed_ast
+module Layout := Liveoak_ir.Layout
 open Wasm
 
 type t
 
 val create :
   ?receiver:bool ->
-  Classes.t ->
+  Layout.t ->
   Literals.t ->
   formals:T.Var.t list ->
   locals:T.Var.t list ->
@@ -21,7 +22,7 @@ val create :
 (** [receiver] (default true): the function takes [this] as its first parameter,
     root 0. *)
 
-val classes : t -> Classes.t
+val layout : t -> Layout.t
 val literals : t -> Literals.t
 
 val this : t -> Instr.t list

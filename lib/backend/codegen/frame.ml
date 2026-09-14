@@ -1,8 +1,9 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
+module Layout = Liveoak_ir.Layout
 
 type t = {
-  classes : Classes.t;
+  layout : Layout.t;
   literals : Literals.t;
   this : int;  (** 1 if the function takes a receiver, else 0 *)
   locals : int;
@@ -19,7 +20,7 @@ type t = {
 (* Roots: the receiver, then every pointer formal and local. A formal's root
    starts as its parameter, a local's as its type's default: the empty string
    for a String, null for a class. *)
-let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
+let create ?(receiver = true) layout literals ~(formals : T.Var.t list)
     ~(locals : T.Var.t list) =
   let this = if receiver then 1 else 0 in
   let pointers =
@@ -33,7 +34,7 @@ let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
     else Instr.int 0
   in
   {
-    classes;
+    layout;
     literals;
     this;
     locals = List.length locals;
@@ -48,7 +49,7 @@ let create ?(receiver = true) classes literals ~(formals : T.Var.t list)
     max_temp_scalars = 0;
   }
 
-let classes frame = frame.classes
+let layout frame = frame.layout
 let literals frame = frame.literals
 let set_result frame = [ Instr.Local_set frame.result ]
 

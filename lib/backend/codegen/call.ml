@@ -1,5 +1,6 @@
 open Wasm
 module T = Liveoak_sema.Typed_ast
+module Layout = Liveoak_ir.Layout
 
 let emit ~expr frame ({ receiver; target; actuals; dispatch } : T.Expr.call) =
   Frame.with_temps frame (fun () ->
@@ -29,6 +30,6 @@ let emit ~expr frame ({ receiver; target; actuals; dispatch } : T.Expr.call) =
           @ [
               Instr.Load 0;
               Load Abi_constants.descriptor_vtable_offset;
-              Load (4 * Classes.slot (Frame.classes frame) target);
+              Load (4 * Layout.slot (Frame.layout frame) target);
               Call_indirect (Abi_constants.signature_of target);
             ])
