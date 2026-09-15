@@ -1,10 +1,39 @@
 # LiveOak
 
+Group 1: Ravi Tej Guntuku, Arnav Jain, Emily Liang, Abhinav Peri, Oleg Pittman, Noah Schell
+
 ## Install
 
-Run `opam install . --deps-only` to get the exact OCaml/compiler switch
+Run these commands from the repository root in an opam switch using OCaml
+5.4.0 (the version required by `dune-project`):
 
-## Layout (WIP)
+```sh
+opam install . --deps-only
+eval "$(opam env)"
+dune build bin/main.exe
+```
+
+The dependency installation uses the selected switch; it does not create a
+project switch. To build and use the conformance runner as well, install its
+additional dependencies, which are not declared in the package metadata:
+
+```sh
+opam install lwt lambda-term zed ppx_sexp_conv ppx_compare ppx_enumerate
+dune build
+```
+
+Without those dependencies, plain `dune build` can fail with
+`liveoak_test_runner ... hidden (optional with unavailable dependencies)`.
+The explicit compiler target above does not require the runner.
+
+Alternatively, `nix develop` (or direnv via `.envrc`) provides the development
+shell, including the runner dependencies and Wasm tools. Its `lo-runtime`
+input uses GitHub SSH and requires access to that repository.
+
+Once the project is building, see `test/conformance/README.md` for a useful 
+test runner.
+
+## Architecture
 
 - `lib/support/`: library `liveoak_support`, the kernel every layer sees;
   depends on nothing in this project.
@@ -18,11 +47,12 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
   Text in, surface `Ast` out.
   - `lexer`; pull-based (tokens on demand), line-only locations,
     `peek`/`peek2` lookahead.
-  - `parser`: recursive descent; produces the surface `Ast` for the LO-3
-    program shape, a sequence of classes. Programs from earlier levels are
+  - `parser`: recursive descent; produces the surface `Ast` for the LO-4
+    program shape, a sequence of classes with inheritance. Programs from earlier levels are
     written as an `int main()` inside `class Main`.
-  - `ast`: surface AST, s-expression `dump`, `erase_locs`.
-  - `pretty`: re-emits valid LO0 source (round-trips through the parser).
+  - `ast`: surface AST; `ast_printer` renders its s-expression dump.
+  - `pretty`: re-emits class-shaped LO source, including inheritance,
+    for round-trip checking through the parser.
 - `lib/sema/`: library `liveoak_sema`; depends on `support` and `frontend`
   (for `Ast`), never on the lexer or parser. One module per phase of the
   error-code taxonomy.
@@ -35,8 +65,19 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     The typed tree carries a type on every expression, a frame slot on every
     variable, monomorphic operators, and per-method hoisted locals; the
     symbol table is consumed here.
-- `lib/interp/`: library `liveoak_interp`; executes the checked `Typed_ast`
-  with a tree-walking interpreter. Each call gets a fresh slot-indexed frame,
+  - `entrypoint`: verifies `Main` declares `int main()` and has a
+    zero-argument constructor.
+- `lib/ir/`: library `liveoak_ir`; `Layout` computes the shared execution
+  structure from the checked typed AST. Each class has its ancestor chain,
+  effective fields in index order, vtable in slot order, and declared method
+  and constructor bodies. Parents are processed first regardless of source
+  order. Overrides replace an inherited slot; new methods append. The pass
+  returns the unchanged typed AST together with the layout. Body lookup and
+  entry-point references are also available through this table. Target byte
+  offsets and object sizes belong to the backend ABI, not this pass.
+- `lib/interp/`: library `liveoak_interp`; executes the checked program
+  with a tree-walking interpreter, using `Layout` for field allocation,
+  subtype checks, virtual dispatch, body lookup, and the entry point. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
 - `lib/backend/`: library `liveoak_backend`.
   - `wasm`: what a program is assembled from, knowing nothing of LO:
@@ -62,14 +103,12 @@ Run `opam install . --deps-only` to get the exact OCaml/compiler switch
     are appended to.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
-  whole pipeline is assembled, and the only code with dependencies beyond
-  the stdlib.
+  whole pipeline is assembled. The conformance runner also uses external
+  libraries, including Lwt and lambda-term.
 - `test/`: cram tests + corpus (`examples/lo0` through `examples/lo4`, each
   with an `-errors` sibling) and unit-test binaries for the lexer, the pass
   framework, and name resolution. Earlier-level examples are wrapped in
   `class Main`.
-
-Thought is pipeline stages get separate AST modules (nanopass-style).
 
 ## Usage
 
@@ -81,10 +120,10 @@ parse      print the AST as s-expressions
 print      pretty-print back to LO source
 roundtrip  parse -> print -> parse; silent iff ASTs match
 check      run the pipeline (parse, wellformed, inherit, resolve, typecheck,
-           entrypoint)
+           entrypoint, layout)
 
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
-interpret  run the pipeline and execute the checked LO-3 program
+interpret  run the pipeline and execute the checked LO-4 program
            [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
 asm        run the pipeline and print WebAssembly assembly (.s) for clang
 compile    as asm, then assemble with clang: -o FILE names the relocatable
@@ -92,7 +131,15 @@ compile    as asm, then assemble with clang: -o FILE names the relocatable
 ```
 
 The CLI is built on `Core.Command` (see `bin/main.ml`); `liveoakc help`
-lists everything.
+lists everything. The pipeline flags also apply to `asm` and `compile`;
+`-dump-after all` dumps every stage to stderr, while assembly goes to stdout.
+For example, inspect a four-level inheritance program:
+
+```sh
+dune exec liveoakc -- asm -dump-after all \
+  test/programs/LO-4/ValidPrograms/test_2_hierarchy_dispatch.lo \
+  2>&1 | less
+```
 
 For `interpret`, the program's signed 32-bit result is passed to the host as
 the process exit status (so the operating system may expose only its low eight
@@ -137,12 +184,16 @@ What the generated code looks like, following the runtime ABI on wasm32:
 - Every LO value is an `i32`; object references are offsets into linear
   memory and `null` is 0. Objects carry the 12-byte header; fields follow at
   4-byte strides. Each class gets a name, its pointer-field offsets, a vtable
-  in method-declaration order, and the 32-byte descriptor, all in `.rodata`.
-- Method calls evaluate the receiver, then the actuals, then check the
+  with inherited slots preserved, overrides replacing their implementations,
+  and new methods appended in declaration order. These and the 32-byte
+  descriptor are emitted in `.rodata`.
+- Virtual method calls evaluate the receiver, then the actuals, then check the
   receiver for null (`lo_abort_null_receiver`) and dispatch through the
   receiver's descriptor with `call_indirect`. Constructors and the runtime
-  are called directly. `new` allocates with `lo_alloc` and runs the constructor,
-  which first stores `LO_EMPTY_STRING` into its class's String fields.
+  are called directly, as are `super` method calls. `new` allocates with
+  `lo_alloc` and runs the constructor, which first stores `LO_EMPTY_STRING`
+  into all effective String fields (including inherited fields), then runs
+  constructor delegation and its body.
 - Every function registers a shadow-stack frame (`lo_push_frame`) carved from
   the linker's `__stack_pointer` stack. Pointer-typed variables live only in
   the frame's roots, so the collector sees and updates them; scalars live in
@@ -173,4 +224,5 @@ dune fmt              # ocamlformat
 
 Adding a valid program under a `test/examples/lo<N>/` directory automatically
 extends that level's round-trip loop; error cases live in
-`test/examples/lo<N>-errors/` with goldens in `test/errors.t`.
+`test/examples/lo<N>-errors/` with goldens in the corresponding cram tests, including `test/errors.t`
+and `test/lo4_inherit.t`.
