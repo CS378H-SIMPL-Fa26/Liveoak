@@ -36,7 +36,7 @@ bin/main.ml         the liveoakc CLI (Core.Command); assembles the pipeline
 - `interp` and `backend` consume `Typed_ast` and `Layout.t` and know nothing
   of the surface syntax. The backend is further split into a
   language-agnostic model of a WebAssembly object (`wasm.ml`) and the
-  LO-specific lowering (`emit.ml` and its helpers; see §8).
+  LO-specific lowering (`emit.ml` and its helpers; see §9).
 - `bin/main.ml` is the only place the whole pipeline is assembled, and the
   only code with dependencies beyond the stdlib.
 
@@ -195,26 +195,61 @@ nonterminal, producing the surface `Ast`.
   declaration's names, a class's constructors when the section is present),
   so emptiness is unrepresentable rather than checked.
 
-### 4.1 Surface AST choices
+## 5. Syntax trees
 
-- Method-call receivers are expressions (`MethodCall of expr * string *
-expr list`), so `null.m()` and `(new C()).m()` parse; the type checker
-  owns `E_NULL_LITERAL_RECEIVER`. `super` is a receiver form, never a
-  value, so `SuperCall` is its own constructor.
-- Constructors are `constructor_decl Nonempty.t option` on the class:
-  `None` is the implicit field-derived constructor, which the type checker
-  synthesizes. Keeping the distinction in the tree means later phases can
-  tell "declared no constructors" from "declared an empty one".
-- A `var_decl` carries a nonempty list of names (`int a, b, c;`) with a
-  location per name, so duplicate-declaration diagnostics point at the
-  right one.
+Two trees, one per side of the type checker: the surface `Ast` in
+`lib/frontend` and `Typed_ast` in `lib/sema`. §2.2 explains why they are two
+concrete types rather than one annotated tree; this section is about their
+shape.
 
-## 5. Semantic analysis
+### 5.1 The surface `Ast`
+
+`Ast` mirrors the grammar: one type per nonterminal, one constructor per
+production, the grammar's `+` as `Nonempty.t`, and nothing the parser did
+not see — names are strings, operators are the surface set (`Add`, not yet
+integer or string addition). Where the grammar has a special form, so does
+the tree: `super.m(...)` is `SuperCall`, since `super` is a receiver form
+and not a value; a constructor body is a `delegation option` followed by
+declarations and statements, since it may be empty and the delegation is a
+prefix rather than a statement; and a class with no constructor section is
+`constructors = None`, distinct from an empty one, so the checker knows to
+synthesize the field-derived constructor.
+
+### 5.2 The `Typed_ast`
+
+`Typed_ast` is what both back ends consume, so it carries every fact they
+need and none they must recompute. Nonterminal by nonterminal, condensed
+(locations omitted):
+
+| Nonterminal | Surface `Ast` | `Typed_ast` |
+| --- | --- | --- |
+| Program | `ClassProgram of class_decl list` | `Program of Class.t list` |
+| Class | `{ class_name; parent : string option; fields : var_decl list; constructors : constructor_decl Nonempty.t option; methods : method_decl list }` | `{ name; parent : string option; fields : Field.t list; constructors : Constructor.t list; methods : Method.t list }` |
+| Field | part of `var_decl = { vty : ty; names : (string * Loc.t) Nonempty.t }` | `Field.t = { owner; name; index : int; ty }` |
+| Method | `{ ret : ty; mname; formals : formal list; body : block }` | `Method.t = { target : Method_ref.t; formals : Var.t list; locals : Var.t list; body : Source of Stmt.block \| Intrinsic of intrinsic }` |
+| Constructor | `{ ctor_formals : formal list; ctor_delegate : (This of expr list \| Super of expr list) option; ctor_decls : var_decl list; ctor_stmts : stmt list }` | `Constructor.t = { target : Constructor_ref.t; formals : Var.t list; locals : Var.t list; delegate : { target : Constructor_ref.t; actuals } option; body : Stmt.t list }` |
+| Variable | `formal = { fty : ty; fname }`, or a name in a `var_decl` | `Var.t = { name; slot : int; ty }` |
+| Block | `{ bdecls : var_decl list; stmts : stmt Nonempty.t }` | `Stmt.block = Stmt.t Nonempty.t` |
+| Stmt | `Assign of string * expr \| CallStmt of expr * string * expr list \| SuperCallStmt of string * expr list \| If of expr * block * block \| While of expr * block \| Break \| Return of expr \| Skip` | `Assign of Target.t * Expr.t \| CallStmt of Expr.call \| If of Expr.t * block * block \| While of Expr.t * block \| Break \| Return of Expr.t \| Skip` |
+| Expr | `{ desc; eloc }`, `desc = Lit \| Var of string \| This \| Null \| New of string * expr list \| MethodCall of expr * string * expr list \| SuperCall of string * expr list \| Unary \| Binary of binop * … \| Cond \| Cast of ty * expr \| InstanceOf of expr * string` | `{ desc; ty : Ast.ty; loc }`, `desc = Lit \| Var of Binding.t \| This \| Null \| New of Constructor_ref.t * t list \| MethodCall of call \| Unary \| Binary of binop * … \| Cond \| Cast of (Upcast \| Downcast) * t \| InstanceOf of t * string` |
+| Call | spelled out in `MethodCall`/`SuperCall` | `call = { receiver : t; target : Method_ref.t; actuals : t list; dispatch : Virtual \| Direct }` |
+| Operators | `binop = Add \| Sub \| Mul \| Div \| Mod \| And \| Or \| Lt \| Gt \| Eq`, `unop = Neg \| Not` | `binop = Iadd \| Isub \| Imul \| Idiv \| Imod \| Ilt \| Igt \| Ieq \| Sconcat \| Srepeat \| Slt \| Sgt \| Seq \| Req \| And \| Or`, `unop = Ineg \| Srev \| Not` |
+| Reference | a `string` wherever a name appears | `Binding.t = Local of Var.t \| Field of Field.t \| Global of In \| Out \| Err`; `Target.t = Local \| Field`; `Method_ref.t = { owner; name; params; ret }`; `Constructor_ref.t = { owner; params }` |
+
+The shape follows one question, asked of every node: what would a back
+end have to look up here? Whatever the answer was became a field — a
+string became a `Binding.t`, `Method_ref.t`, `Constructor_ref.t` or
+`Field.t`; every expression got its static type; each operator was split by
+operand type; locals were hoisted with slots. What no back end needs is
+gone: `SuperCall` is a `MethodCall` with `dispatch = Direct`, and the
+constructor `option` is a list with the synthesized one in it.
+
+## 6. Semantic analysis
 
 One module per phase of the error-code taxonomy, in `lib/sema`, named after
 its section of the vocabulary.
 
-### 5.1 Well-formedness (`Ast -> Ast`)
+### 6.1 Well-formedness (`Ast -> Ast`)
 
 Structural checks that need no names resolved and no types:
 
@@ -231,7 +266,7 @@ Structural checks that need no names resolved and no types:
 It returns its input unchanged. It does not resolve names, check expressions,
 or synthesize constructors.
 
-### 5.2 Inheritance (`Ast -> Ast`)
+### 6.2 Inheritance (`Ast -> Ast`)
 
 Declaration-only checks over the class hierarchy, before any symbol table
 exists: parents exist and are user classes, the parent relation is acyclic,
@@ -240,7 +275,7 @@ exact signature, an inheriting class declares a constructor section, and
 every `super(...)` and `super.m(...)` has a target. `Main` may not extend
 anything.
 
-### 5.3 Name resolution (`Ast -> Ast * Symtab.t`)
+### 6.3 Name resolution (`Ast -> Ast * Symtab.t`)
 
 `resolve` builds the symbol table and validates what can be validated
 without expression types: declared class types exist, variables are bound,
@@ -262,7 +297,7 @@ arity and form an acyclic graph.
   `lookup_instance` (frame bindings, then own and inherited fields, then the
   preamble globals `in`/`out`/`err`).
 
-### 5.4 Type checking (`Ast * Symtab.t -> Typed_ast`)
+### 6.4 Type checking (`Ast * Symtab.t -> Typed_ast`)
 
 The type checker is the one conversion pass. It walks the surface tree with
 a context (symbol table, owning class, body scope, expected return type) and
@@ -304,20 +339,20 @@ What the typed tree carries, and why:
   and code generator implement I/O by matching on an enumeration rather
   than by name.
 
-### 5.5 Entry point (`Typed_ast -> Typed_ast`)
+### 6.5 Entry point (`Typed_ast -> Typed_ast`)
 
 `Main` must exist, must have a zero-argument constructor, and must declare
 `int main()` with no formals. This runs last because it inspects typed
 signatures and synthesized constructors.
 
-## 6. Layout (`Typed_ast -> Typed_ast * Layout.t`)
+## 7. Layout (`Typed_ast -> Typed_ast * Layout.t`)
 
 The last pass before execution, in its own library `liveoak_ir` because it
 belongs to neither the checker nor a particular consumer. It computes what an
 instance of each class looks like and how a method is found from one, once,
 for both the interpreter and the code generator.
 
-### 6.1 What it holds
+### 7.1 What it holds
 
 Per class, keyed by name:
 
@@ -338,7 +373,7 @@ and lets the descriptor in memory do the same lookup.
 No additional facts are computed here; the information is simply collected
 so that any downstream consumer has one authoritative source of truth.
 
-### 6.2 Why a pass and not a helper
+### 7.2 Why a pass and not a helper
 
 It is a `Pass.t` like the others so that `-dump-after layout` prints it. The
 dump is the one place the object model is stated in full, and tests assert
@@ -348,7 +383,7 @@ the information presented therein, we chose to promote it to be a pass so
 that any future backends running afterwards would be forced to at least
 accept the above if not use it.
 
-## 7. Interpreter
+## 8. Interpreter
 
 `Interpreter.run : Layout.t -> (int32, Runtime_error.t) result` executes a
 checked program directly as a tree walk. Although `Layout.pass` produces
@@ -367,7 +402,7 @@ allocates the `Main` object, runs its constructor, and invokes `main`. The
 `int32` returned by `main` becomes the successful result; a specified runtime
 abort becomes `Error Runtime_error.t`.
 
-### 7.1 Values, objects, and frames
+### 8.1 Values, objects, and frames
 
 `Value.t` is the interpreter's runtime representation:
 
@@ -420,7 +455,7 @@ object identity, and the OCaml collector for storage management. The
 interpreter models LO's dynamic behavior, while the separately compiled
 runtime models the ABI-level heap and collector.
 
-### 7.2 Tree walking and control flow
+### 8.2 Tree walking and control flow
 
 The interpreter separates expressions from statements:
 
@@ -450,7 +485,7 @@ ordinary recursive OCaml calls. Per-invocation frames hold program variables,
 and `Layout` supplies the class hierarchy and effective method tables needed
 when evaluation reaches an object operation.
 
-### 7.3 Calls, constructors, and virtual dispatch
+### 8.3 Calls, constructors, and virtual dispatch
 
 A call evaluates its receiver first, then its actual arguments, then checks for
 a null receiver and selects the method body. Each call carries a statically
@@ -499,7 +534,7 @@ object, and runs its constructor. A `this(...)` or `super(...)` delegation
 invokes another constructor with the same object as `this`, so the whole
 constructor chain initializes one object.
 
-### 7.4 Primitive operations, intrinsics, and errors
+### 8.4 Primitive operations, intrinsics, and errors
 
 Integers are represented as `int32`, giving the required wrap-around behavior.
 Division and remainder use LO's specified rules for division by zero and the
@@ -602,7 +637,7 @@ should make these cases unreachable. They are reported with `invariantf` as
 compiler/interpreter implementation errors rather than as errors in the
 executing LO program.
 
-### 7.5 Verification
+### 8.5 Verification
 
 `test/interpret.t` exercises objects, mutation, constructor delegation,
 recursion, control flow, left-to-right actual evaluation, short-circuiting,
@@ -616,7 +651,7 @@ implement values, allocation, primitive operations, and runtime services
 independently, agreement between them tests both the language semantics and the
 backend/runtime boundary.
 
-## 8. WebAssembly back end
+## 9. WebAssembly back end
 
 `Emit.program : Typed_ast.t * Layout.t -> Wasm.Assembly.t` lowers the checked
 program to one relocatable object, printed as LLVM's wasm32 assembly. The CLI
@@ -626,7 +661,7 @@ compiler's responsibility ends at the assembly text. `lib/backend/README.md`
 is the reference for the instructions emitted; this section is about the
 shape of the code and the decisions behind it.
 
-### 8.1 Modules
+### 9.1 Modules
 
 ```
 Emit           one emitter per nonterminal of the typed tree; exports program
@@ -639,7 +674,7 @@ Wasm           the target: declarations, functions, data; prints itself
 ```
 
 `Wasm` knows nothing of LO. Everything else knows nothing of assembly syntax
-beyond writing instruction lines. `Layout` (§6) supplies field order, vtable
+beyond writing instruction lines. `Layout` (§7) supplies field order, vtable
 slots and the dispatch targets; the backend adds only the byte-level facts
 the interpreter has no use for (offsets, sizes, symbols).
 
@@ -651,7 +686,28 @@ expressions and statements, a `Func.t` for a method or constructor, a
 function list and a data list for a class, and the `Assembly.t` for the
 program.
 
-### 8.2 Modelling the assembly
+### 9.2 What is known before emission
+
+The work divides by a rule: a *pre-scan* over declarations answers "what
+exists and where"; the *emission pass* over bodies answers "what code". An
+emitter never looks outside the function it is in except through a table a
+pre-scan built.
+
+| Pre-scan | Over | Produces | Read by |
+| --- | --- | --- | --- |
+| `Symtab` (§6.3) | class and member declarations | member signatures; one slot space per body | the checker, which bakes it into `Typed_ast` |
+| `Layout` (§7) | the class hierarchy | effective fields in index order, vtables by slot, `dispatch`, the entry point | interpreter and `Emit` alike |
+| `Frame.of_method` | one method's signature, formals and locals | the function's places and its prologue/epilogue | the emitters of that body |
+| `Literals` | every body, once | one data object per string the object can name | nobody: literal symbols are a function of the bytes, so emission needs the objects to exist, not to look them up |
+
+The emission pass is then a single walk of each body in typed-tree order,
+`env -> node -> Body.t * env`. The one thing deliberately *not* pre-scanned
+is how many temporaries a body needs: they are claimed during emission and
+threaded through `env` (§9.5). A counting prepass existed and was removed —
+it restated the emitters' claiming policy in a second place, which drifted
+whenever an emitter changed.
+
+### 9.3 Modelling the assembly
 
 `Wasm.Body.t` is `string list`: a function body is the assembly, one
 instruction per line, exactly as the assembler reads it. The only
@@ -689,141 +745,160 @@ vtable, nor a vtable a function's table index, without the compiler laying
 out memory itself — memory the separately linked runtime also owns. The
 LLVM dialect gives `.int32 sym` and lets `wasm-ld` place both.
 
-### 8.3 Objects and dispatch
+### 9.4 Objects and dispatch
 
 Everything is an `i32`: an integer, a boolean (0/1), or a linear-memory
-offset (`null` is 0). The runtime ABI fixes the object model and the backend
-only reproduces it:
+offset (`null` is 0). The runtime ABI fixes the object model — the 12-byte
+header, the 32-byte descriptor (name, parent, instance size, pointer-field
+offsets, vtable), `lo_alloc`'s zero-fill, the String layout, the
+shadow-frame shape, and that every `lo_*` call is a safepoint. It leaves
+open how fields are numbered, how vtables are filled, and where static
+objects live; those are the backend's decisions:
 
-- An instance is a 12-byte header followed by 4-byte fields in `Layout`
-  order, so field `i` is at offset `12 + 4i` and an inherited field has the
-  same offset in every subclass.
-- A class descriptor is a 32-byte `.rodata` object: name, parent, instance
-  size, pointer-field offsets (for the collector), and the vtable address.
-  `Emit.class_` writes one per user class, from `Layout.fields` and
-  `Layout.vtable`.
-- A vtable is a `.rodata` array of function-table indices. A virtual call
-  loads the receiver's descriptor, its vtable, the slot `Layout.slot` gives
-  the method, and `call_indirect`s with the method's signature. A
-  `super.m(...)` call (`dispatch = Direct`) is a plain `call` of the
-  resolved symbol. `new` calls `lo_alloc` with the descriptor, then the
-  constructor's symbol directly.
-- `in`, `out` and `err` are static instances in `.data`: a header pointing
-  at the preamble class's descriptor, and for `Output` one hidden field
-  selecting the stream. The preamble methods are `Intrinsic` bodies
-  (§5.4) that branch on that field: stdout through the runtime's
+- **Fields** are numbered in declaration order continuing from the parent's
+  (`Layout.fields`), so a field has the same offset, `12 + 4i`, in every
+  class that has it and a field access needs only the static type.
+  `Output`'s stream selector is a hidden field after the declared ones.
+- **Vtables extend the parent's.** An inherited method keeps its slot, an
+  override replaces the entry, a new method appends (§7.1). A virtual call
+  loads the receiver's descriptor, its vtable, and the slot `Layout.slot`
+  gives the method at its *static* type, then `call_indirect`s with the
+  signature from the `Method_ref`. A `super.m(...)` call (`dispatch =
+  Direct`) is a plain `call` of the resolved symbol. `new` calls `lo_alloc`
+  with the descriptor, then the constructor's symbol directly.
+- **Vtable entries are relocations.** Each is `.int32 symbol`, which
+  `wasm-ld` resolves to a function-table index; the descriptor's pointers to
+  its name, offsets and vtable are relocations the same way. This is why the
+  output is LLVM assembly and not WAT (§9.3).
+- **Static objects.** Descriptors, vtables, names and pointer-offset arrays
+  are `.rodata`. `in`, `out` and `err` are static `.data` instances — a
+  header pointing at the preamble class's descriptor, and for `Output` the
+  stream field — following the ABI's own `LO_EMPTY_STRING` precedent of
+  instances outside the heap. The preamble methods are `Intrinsic` bodies
+  (§6.4) that branch on the stream field: stdout through the runtime's
   `lo_print_*`, stderr through the host's `host_write_stderr` import.
 
-Symbols are `lo.user.Owner.m`, `lo.ctor.Owner.arity`, `lo.class.C`,
-`lo.vtable.C`, and so on, all derived in `Abi_constants`, so any module can
-name a class's descriptor or a method's implementation without a table.
+Every symbol the object defines is a function of the name it stands for, so
+any module can name a descriptor or a method's implementation without a
+table:
 
-### 8.4 Frames and the collector
+| Thing | Symbol | Section |
+| --- | --- | --- |
+| Method `m` implemented by class `O` | `lo.user.O.m` | `.text` |
+| Constructor of `O` with `n` formals | `lo.ctor.O.n` | `.text` |
+| Class descriptor of `C` | `lo.class.C` | `.rodata` |
+| Vtable of `C` | `lo.vtable.C` | `.rodata` |
+| Pointer-field offsets of `C` | `lo.ptrs.C` | `.rodata` |
+| Name of `C`, NUL-terminated | `lo.name.C` | `.rodata` |
+| String literal with bytes `b` | `.L.str.` + hex of `b` | `.rodata` |
+| `in`, `out`, `err` | `lo.preamble.in`, `.out`, `.err` | `.data` |
+| Entry, and the helpers the skeleton defines | `lo_entry`, `lo.start`, `lo.idiv`, `lo.imod`, `lo.stderr.int` | `.text` |
 
-The runtime's collector moves objects. It finds live pointers through a
-_shadow stack_: each function registers a frame — `{parent; num_roots;
-roots[]}` in linear memory, carved off the linker's `__stack_pointer` stack
-and 16-byte aligned — with `lo_push_frame`, and releases it with
-`lo_pop_frame`. The collector reads and rewrites the roots; it cannot see
-wasm locals or the operand stack. That fact drives the whole design of
-`Frame`.
+### 9.5 Frames and the collector
 
-**Places.** A variable lives in a _place_: a root slot if its type is a
-pointer (`String` or a class), a wasm local otherwise. Both are numbered
-`this + slot` from the typed tree's per-body slot (§5.3), so the
-interpreter's frame and the compiled frame agree on the index of every
-variable; the counterpart index (the root of a scalar, the local of a
-pointer) is simply unused. `Frame.read` and `Frame.write` produce the lines
-for a place — `local.get fp; i32.load 8+4i` for a root, `local.get i` for a
-local — and `Emit` never spells an offset itself.
+The runtime's collector moves objects, and it can only find and update
+pointers it can see: not wasm locals, not the operand stack, only the
+*shadow stack* — a frame per active function, in linear memory, that the
+function registers with `lo_push_frame` and releases with `lo_pop_frame`.
+`Frame` decides where every value of a function lives so that this holds:
 
-**Temporaries.** A pointer may never sit on the operand stack across a call,
-since every runtime entry point is a safepoint and any method may reach
-one; after a collection the value on the stack is stale. So an operand list
-(a call's actuals, a binary operator's operands) is _staged_: each operand is
-evaluated into a fresh temporary — a root for a pointer, a wasm local for a
-scalar, which must leave the stack too to preserve the order — and only
-after all are computed are they pushed together (`Emit.stage`). The same
-holds for the object under construction in `new`, the receiver of a call
-while its actuals are evaluated, and the value of a pointer field store
-while `this` is reloaded.
+> A pointer lives in a root of the frame. A scalar lives in a wasm local.
+> Nothing lives on the operand stack across a call.
 
-Temporaries are _claimed_ during emission. `Frame.temporary frame claimed ty`
-returns the next place of that kind and the count after it; `Emit` threads
-the count in its `env` record alongside the layout and the frame, so every
-emitter has type `env -> ... -> Body.t * env`. After the body is emitted the
-final count sizes the frame and the `.local` declaration.
+The ABI's wording — update the roots for each *live* pointer at each
+safepoint — allows pointers to live in wasm locals and be spilled around
+calls. We chose the stronger rule instead: no liveness analysis, no spill
+code at call sites, and the compiled frame is indexed exactly as the
+interpreter's. The cost is one load per pointer read, which LO programs do
+not notice.
 
-**The function.** `Frame.define frame claimed body` wraps the body: the
-prologue carves the frame, writes `num_roots`, initializes every root (the
-receiver and pointer formals from their parameters, `String` locals to the
-runtime's `LO_EMPTY_STRING`, everything else to null — the collector reads
-every root, so none may hold garbage) and calls `lo_push_frame`; the
-epilogue pops it and restores `__stack_pointer`. The body sits in a `block`;
-a `return` writes the result local and branches to that block, so there is
-exactly one exit path and the epilogue is emitted once. (A `br` never carries
-a value: LLVM 14, the grading image's assembler, rejects it.)
+Take
 
-**Alternatives considered.**
+```
+int f(A other, int k) { String s; s = "a"; return other.g(k, s); }
+```
 
-_Pointers in wasm locals, spilled to roots around calls._ The reference
-design in many GC'd-to-wasm compilers, and cheaper at run time: no memory
-traffic to read a variable. Rejected because every call site would need
-spill and reload code for every live pointer, which is the analysis the
-backend otherwise avoids entirely, and the interpreter's slot numbering
-would no longer describe the compiled frame. LO programs are small; the
-extra loads are not where their time goes.
+`Frame.of_method` lays it out as:
 
-_Every value in a root, scalars included._ One mechanism instead of two.
-Rejected because roots must hold null or an object — the collector
-dereferences them — so an integer in a root would have to be boxed or
-tagged, and the ABI has neither.
+```
+wasm locals   0 this   1 other   2 k    3 (s)   4 fp   5 result   6 tmp k
+frame roots   0 this   1 other   2 (k)  3 s     4 tmp other      5 tmp s
 
-_Temporaries as a mutable counter in the frame._ The obvious imperative
-design: `Frame.temporary frame ty` bumps a `mutable` field and returns the
-place. It works, but makes the emitters' evaluation order load-bearing in a
-way nothing in their types shows: two emitters called in the wrong order
-silently share a slot. Threading `claimed` through `env` costs a tuple on
-every return and in exchange the compiler checks that every claim is
-sequenced, and `Frame` has no state at all — `Frame.t` is the function's
-facts (symbol, signature, formals, locals) and every index is a pure
-function of them.
+fp+0   parent      written by lo_push_frame
+fp+4   num_roots   6
+fp+8   root 0      this        <- local 0
+fp+12  root 1      other       <- local 1
+fp+16  root 2      (k)         0, unused
+fp+20  root 3      s           LO_EMPTY_STRING
+fp+24  root 4      temporary   0
+fp+28  root 5      temporary   0
+```
 
-_A prepass that counts temporaries._ Since claims are deterministic, the
-count could be computed by a walk of the typed tree before emission, and
-then `Frame` would be complete before `Emit` starts. This is what the code
-did for a while. It was removed because the walk restated the emitters'
-claiming policy in a second place (one per operand, one for a `new`'s
-object, one for a call's receiver, one for a field store's value), which
-drifted whenever an emitter changed.
+A variable's index is `this + slot`, with `slot` from the typed tree
+(§6.3), in *both* numberings; a pointer uses the root, a scalar the local,
+and the other stays unused. It is the same index the interpreter's frame
+uses. `Frame.place` maps a variable to its place; `Frame.read` and
+`Frame.write` map a place to the lines that access it (`local.get 4;
+i32.load 20` for `s`, `local.get 2` for `k`), so `Emit` never spells an
+offset.
 
-### 8.5 What every object contains
+Temporaries follow the variables and are *claimed* as the body is emitted.
+`Emit` carries the count in its `env` and threads it through every emitter
+(`env -> ... -> Body.t * env`), so `Frame` itself has no state; the final
+count sizes the frame. Emitting `other.g(k, s)` claims three:
 
-`Skeleton` is a constant `Assembly.t` — declarations, then functions, then
-data — that `Emit.program` prefixes to the program's own parts:
+1. `call` claims a root for the receiver (root 4) and writes `other` to it.
+2. `stage` claims one temporary per actual — a local for `k` (local 6), a
+   root for `s` (root 5) — and writes each as it is evaluated.
+3. Only then are they pushed: root 4, local 6, root 5; the vtable slot is
+   loaded through root 4 and `call_indirect` runs.
 
-- the `.functype` of every runtime entry point, the stderr import, and the
-  stack-pointer global;
-- `lo_entry`, the exported entry, which initializes the runtime and calls
-  `lo.start`; `lo.start`, built through `Frame` like any user function,
-  whose one root holds the `Main` object across its constructor before
-  `main` is called; `lo.idiv`, `lo.imod`, and `lo.stderr.int`, the
-  integer formatter for `err` (the runtime prints only to stdout);
-- the three preamble instances and a scratch object.
+Nothing waits on the operand stack while a later operand calls into the
+runtime; if the collector moves an object, the roots are rewritten and the
+pushes read the new address.
 
-`lo_entry` has no frame on purpose: the runtime must be initialized before
-any frame is pushed, and giving it a frame put `lo_runtime_init` after
-`lo_push_frame`.
+`Frame.define` then wraps the body in the function:
 
-`Literals` walks the typed tree once and emits one `.rodata` object per
-distinct string the program can name: its non-empty string literals, the
-method names `lo_abort_null_receiver` prints, and the words `err` prints.
-The symbol of a literal is a function of its bytes (`.L.str.` and the bytes
-in hexadecimal), so an emitter names a literal without a table and
-`Literals` cannot disagree with it. The empty string is the runtime's
-`LO_EMPTY_STRING`, never allocated.
+```
+global.get __stack_pointer; i32.const 32; i32.sub; local.tee 4; global.set __stack_pointer
+store num_roots and every root as above
+local.get 4; call lo_push_frame
+block
+  ...body...             a return writes local 5 and `br`s here
+  unreachable
+end_block
+call lo_pop_frame; restore __stack_pointer
+local.get 5
+```
 
-### 8.7 Assembling and linking
+Every root is initialized before `lo_push_frame`, since the collector reads
+all of them. Every `return` writes the result local and branches to the
+block, so the epilogue exists once. (A `br` never carries a value: LLVM 14,
+the grading image's assembler, rejects it.)
+
+### 9.6 Skeleton and literals
+
+`Skeleton` is a constant `Assembly.t`, the part of every object that does
+not depend on the program, in the order an object is built: declarations,
+functions, data. `Emit.program` prefixes it to the classes' parts and
+appends the `Literals` data.
+
+| Section | Symbol | Contents | Why it is there |
+| --- | --- | --- | --- |
+| Declarations | `lo_*` | `.functype` of every runtime entry point | The object calls into the runtime |
+| | `host_write_stderr` | Import from the host | `err` bypasses the runtime, which prints only to stdout |
+| | `__stack_pointer` | The linker's global | The shadow stack is carved from the linker's stack |
+| Functions | `lo_entry` | `call lo_runtime_init; call lo.start` | The exported entry. No frame: the runtime must be initialized before any frame is pushed |
+| | `lo.start` | `new Main()`, `main()`, return | Built through `Frame` like a user function; its one root holds `Main` across its constructor |
+| | `lo.idiv`, `lo.imod` | LO's `/` and `%` | wasm traps on a zero divisor and `INT_MIN / -1`; LO defines results (§8.4) |
+| | `lo.stderr.int` | Formats an integer to the host's stderr | The runtime has no integer printer for stderr |
+| Data | `lo.preamble.in`, `.out`, `.err` | A header naming `Input` or `Output`, and for `Output` the stream field | The preamble's objects are static, never allocated |
+| | `lo.scratch` | 12 zero bytes | Scratch space for `lo.stderr.int` |
+| | `.L.str.<hex>` (from `Literals`) | One `.rodata` object per distinct string: the non-empty string literals, the method names `lo_abort_null_receiver` prints, and `true`, `false`, `\n` for `err` | The symbol is a function of the bytes, so an emitter names a literal without a table and `Literals` cannot disagree with it |
+
+The empty string is the runtime's `LO_EMPTY_STRING`, never allocated.
+
+### 9.7 Assembling and linking
 
 `liveoakc asm` prints the assembly; `liveoakc compile -o FILE` writes it to a
 temporary file and runs `clang --target=wasm32-unknown-unknown -c`. The link
@@ -833,19 +908,55 @@ runner's constants, not the compiler, since the runtime's location is the
 harness's to know.
 
 Two properties of the toolchain shape what the backend tests. LLVM 14 in the
-grading image is why branches never carry values (§8.4). `wasm-ld`'s default
+grading image is why branches never carry values (§9.5). `wasm-ld`'s default
 64 KiB stack is placed after static data, so a program recursing a few
 thousand frames deep overflows the shadow stack into the runtime's own
 data and aborts as if out of memory, rather than trapping; raising the stack
 (`-z stack-size`) is a link-line decision and is left to the harness.
 
-### 8.8 Verification
+## 10. What we would design differently
 
-`test/asm.t` checks representative assembly, and the conformance runner
-(`test/conformance`) compiles, links and runs every course program in
-`compile` mode alongside `interpret` mode, so the two back ends are checked
-against each other on exit code and output. Because the compiled frame and
-the interpreter's frame index variables identically and both dispatch
-through `Layout`, a divergence between them points at a runtime-ABI detail
-(a default value, an offset, a zero-fill assumption) rather than at the
-semantics, which is where the two are most likely to differ.
+**Errors as values, with `let%bind`.** Every diagnostic is an exception:
+`Diag.errorf` raises `Diag.Error` at some seventy sites, and `Diag.protect`
+catches it once at the top of the pipeline. Nothing in a pass's type says
+it can fail, and nothing stops a caller from forgetting that it might. The
+alternative is to make each pass and checker function return
+`('a, Diag.t) result` and compose with `let%bind` (`ppx_let`), so that
+checking an expression reads as
+
+```ocaml
+let%bind l = check_expr ctx l in
+let%bind r = check_expr ctx r in
+let%bind op, ty = resolve_binary ~loc op l.ty r.ty in
+return { desc = Binary (op, l, r); ty; loc }
+```
+
+with the failure in the type, the early exit explicit, and `protect`
+gone. The error itself would then be worth typing too — a constructor per
+code with a payload, `Unknown_variable of { name; loc }` rather than a
+formatted string — so tests match on data, and the backend's invariant
+violations (`invalid_arg` in `Emit`, `"internal error"` under
+`E_TYPE_CHECK_OTHER`) stop sharing a channel with the user's mistakes.
+
+**Fewer imperative idioms.** The code is pure where it was designed to be
+and imperative where it was convenient: `Lexer.t` is a mutable cursor;
+`wellformed` and `resolve` detect duplicates and delegation cycles with
+`Hashtbl`s; the interpreter's frames are arrays written in place and its
+input lookahead is a global `ref`; the first `Frame` had mutable fields and
+a counter. Each of these is a fold over a `Map` or `Set`, or state threaded
+through an environment as `Emit` now does with `claimed` (§9.5), and the
+threaded version is the one the compiler checks — two emitters run in the
+wrong order cannot silently share a temporary. We would start from that
+shape everywhere the state is small, which in this compiler is everywhere.
+
+**Readability first.** The backend reached its current form by three
+rewrites: a modeled instruction set became text (§9.3); a `codegen/`
+directory of one module per construct, each with an interface, became one
+`Emit` structured as the typed tree is (§9.1); a counting prepass was
+removed (§9.2). Each rewrite made the code shorter and closer to the thing
+it describes — assembly that reads as assembly, emitters in the order the
+nonterminals come. The rules we would apply from the start, to the front
+end as well: one emitter or checker per nonterminal in the tree's order; an
+interface per module that says what it is for, not how; write
+`Typed_ast.Expr.t` in full rather than behind an alias; no file past a few
+hundred lines; and no abstraction until a second use of it exists.
