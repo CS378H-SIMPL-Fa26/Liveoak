@@ -94,7 +94,7 @@ Examples of what this buys:
 
 The cost is a second tree definition of comparable size and a conversion pass
 that rebuilds every node. For LO the whole typed tree is about 200 lines of
-interface, and the conversion pass *is* the type checker, which would have to
+interface, and the conversion pass _is_ the type checker, which would have to
 visit every node anyway. Validating passes that add nothing (`wellformed`,
 `inherit`, `entrypoint`) return their input unchanged rather than copying it
 into a new type; only a pass that establishes new per-node facts earns a new
@@ -128,10 +128,10 @@ This looks like it gives the same guarantees in one definition. In practice:
   the compiler about which constructors are "impossible" at which index.
 - The type errors are the real problem. A mistake in a match arm reports
   something like `This pattern matches values of type parsed expr but a
-  pattern was expected which matches values of type $0 expr; the type
-  constructor $0 would escape its scope`. This is a nightmare for a team. 
-  This illustrates a further point, which is that GADTs are complex to 
-  understand and use correctly for programmers who are relatively new to 
+pattern was expected which matches values of type $0 expr; the type
+constructor $0 would escape its scope`. This is a nightmare for a team.
+  This illustrates a further point, which is that GADTs are complex to
+  understand and use correctly for programmers who are relatively new to
   OCaml. We sacrifice verbosity for a more intuitive design.
 - Per-node annotations (a type on every typed expression) do not fit an
   index well; they end up duplicated on every constructor or bolted on as a
@@ -198,7 +198,7 @@ nonterminal, producing the surface `Ast`.
 ### 4.1 Surface AST choices
 
 - Method-call receivers are expressions (`MethodCall of expr * string *
-  expr list`), so `null.m()` and `(new C()).m()` parse; the type checker
+expr list`), so `null.m()` and `(new C()).m()` parse; the type checker
   owns `E_NULL_LITERAL_RECEIVER`. `super` is a receiver form, never a
   value, so `SuperCall` is its own constructor.
 - Constructors are `constructor_decl Nonempty.t option` on the class:
@@ -350,7 +350,271 @@ accept the above if not use it.
 
 ## 7. Interpreter
 
-Todo
+`Interpreter.run : Layout.t -> (int32, Runtime_error.t) result` executes a
+checked program directly as a tree walk. Although `Layout.pass` produces
+`Typed_ast.t * Layout.t`, the interpreter receives only the layout because it
+already contains every typed method and constructor body, together with the
+field, ancestry, and dispatch information needed to execute them.
+
+The interpreter performs no parsing, name resolution, or type checking.
+`eval_expr`, `exec_stmt`, and `exec_block` implement LO's dynamic semantics by
+recursively walking the checked tree. The OCaml call stack, one frame per LO
+method invocation, and the class information in `Layout` are sufficient to
+execute the program.
+
+A run asks `Layout.entry` for `Main`'s zero-argument constructor and `main`,
+allocates the `Main` object, runs its constructor, and invokes `main`. The
+`int32` returned by `main` becomes the successful result; a specified runtime
+abort becomes `Error Runtime_error.t`.
+
+### 7.1 Values, objects, and frames
+
+`Value.t` is the interpreter's runtime representation:
+
+```ocaml
+type object_ = { class_name : string; fields : t array }
+
+and t =
+  | Int of int32
+  | Bool of bool
+  | String of string
+  | Object of object_
+  | Null
+  | Input
+  | Output of output
+```
+
+Primitive values use their direct OCaml representations. An object records its
+runtime class and a mutable array of fields. Fields are stored in
+`Layout.fields` order, so a resolved `Field.index` is also its position in the
+array:
+
+```ocaml
+| Field f -> fr.this.fields.(f.index)
+```
+
+Inherited fields precede a class's own fields and therefore keep the same
+index in every subclass. New objects initialize fields to the default for their
+checked type: zero, false, the empty string, or null.
+
+Each method or constructor invocation has one frame:
+
+```ocaml
+type frame = { this : Value.object_; slots : Value.t array }
+```
+
+The slot array contains formals followed by hoisted locals, using the indices
+assigned during resolution. Calls initialize locals to their type defaults and
+copy actual arguments into formal slots. A name-to-value environment would be
+easier for an interpreter operating directly on source syntax, but it would
+repeat name resolution on every access and differ from the numbered frame
+organization used by the backend. Since LO has flat per-body scopes and no
+closures, the array frame needs neither nested environments nor links to the
+caller's environment.
+
+Objects could instead be represented by integer references into an explicit
+interpreter heap. That would make allocation, identity, and mutation explicit,
+but would duplicate facilities already provided by OCaml. The chosen
+representation uses OCaml records and arrays, OCaml physical equality for
+object identity, and the OCaml collector for storage management. The
+interpreter models LO's dynamic behavior, while the separately compiled
+runtime models the ABI-level heap and collector.
+
+### 7.2 Tree walking and control flow
+
+The interpreter separates expressions from statements:
+
+```ocaml
+eval_expr : Layout.t -> frame -> Typed_ast.Expr.t -> Value.t
+exec_stmt : Layout.t -> frame -> Typed_ast.Stmt.t -> flow
+exec_block : Layout.t -> frame -> Typed_ast.Stmt.block -> flow
+
+type flow = Normal | Return of Value.t | Break
+```
+
+`eval_expr` recursively computes values. Ordinary operations evaluate their
+children left-to-right before applying the parent operation; `And`, `Or`, and
+conditional expressions visit only the required branch. Actual arguments are
+also evaluated explicitly from left to right.
+
+Statements modify the current frame or object and return control-flow
+information rather than values. `exec_block` executes statements in source
+order while they return `Normal`; `Break` and `Return` stop the block and
+propagate outward. A loop consumes `Break`, while a method invocation consumes
+`Return value` and makes it the result of the call.
+
+These recursive functions are the core of the tree-walking design: they inspect
+the next typed-tree constructor and immediately perform its dynamic semantics.
+Nested expressions, blocks, constructors, and method calls are represented by
+ordinary recursive OCaml calls. Per-invocation frames hold program variables,
+and `Layout` supplies the class hierarchy and effective method tables needed
+when evaluation reaches an object operation.
+
+### 7.3 Calls, constructors, and virtual dispatch
+
+A call evaluates its receiver first, then its actual arguments, then checks for
+a null receiver and selects the method body. Each call carries a statically
+resolved `Method_ref.t` and is marked `Virtual` or `Direct`.
+
+Every interpreted object retains its runtime class in `class_name`. Thus a
+variable of static type `Animal` may contain:
+
+```ocaml
+Object { class_name = "Dog"; fields = ... }
+```
+
+For a virtual call such as `a.speak()`, the static target establishes the
+method name and signature, but the receiver's runtime class selects the
+implementation:
+
+```ocaml
+Layout.method_body rt
+  (Layout.dispatch rt
+     ~runtime_class:obj.class_name
+     ~name:call.target.name)
+```
+
+Layout constructs each class's vtable from its parent's table. An override
+replaces the inherited method in the same position, while a new method is
+appended. Therefore `Dog`'s effective vtable contains `Dog.speak` where
+`Animal`'s contains `Animal.speak`. `Layout.dispatch` searches `Dog`'s table
+for `speak`, and the interpreter executes the resulting `Dog.speak` body with
+the original `Dog` object as `this`.
+
+The interpreter's `Layout.dispatch` performs an O(n) search by method name.
+It could instead walk the parent chain at every call, starting at the runtime
+class and stopping at the nearest declaration. That avoids constructing an
+effective table but repeats inheritance lookup during execution. It could also
+retrieve the method's stable vtable slot and index the runtime class's table
+directly, as the WebAssembly backend does. The current design favors a simple
+name lookup while still sharing the authoritative vtable construction with the
+backend, so both consumers agree about inheritance and overrides.
+
+A `super.m(...)` call is marked `Direct` and uses its resolved parent target
+without consulting the runtime class, preventing it from dispatching back to
+the current override.
+
+Object construction evaluates actuals, allocates one default-initialized
+object, and runs its constructor. A `this(...)` or `super(...)` delegation
+invokes another constructor with the same object as `this`, so the whole
+constructor chain initializes one object.
+
+### 7.4 Primitive operations, intrinsics, and errors
+
+Integers are represented as `int32`, giving the required wrap-around behavior.
+Division and remainder use LO's specified rules for division by zero and the
+minimum-integer overflow case, so these operations do not generate OCaml
+arithmetic exceptions.
+
+Casts, `instanceof`, allocation, strings, and I/O are implemented directly in
+OCaml rather than by calling `lo_cast_check`, `lo_alloc`, or the other compiled
+runtime entry points. Those functions operate on the compiled runtime's
+pointers and class descriptors, whereas the interpreter operates on `Value.t`
+and `Layout.t`. Executing through the compiled runtime ABI would reduce some
+duplicated implementations, but it would couple the interpreter to the ABI's
+memory representation, allocation protocol, and collector. Keeping the two
+representations separate makes the interpreter an independent executable model
+against which compiled behavior can be compared.
+
+LO programs access I/O through the pre-bound names `in`, `out`, and `err`.
+Statically, `in` has class `Input`, while `out` and `err` have class `Output`,
+so calls such as `in.read_int()` and `out.print_int(x)` go through the same
+name resolution and type checking as ordinary method calls. There is no LO
+source body for these methods, however: reading and printing must eventually
+be implemented by the host. The typed tree therefore distinguishes source
+methods from built-in methods:
+
+```ocaml
+type body = Source of Stmt.block | Intrinsic of intrinsic
+
+type intrinsic =
+  | Read_int | Read_bool | Read_string | Eof
+  | Print_int | Print_bool | Print_string | Println
+```
+
+For example, the typed declaration of `Input.read_int` has body
+`Intrinsic Read_int`. A call to `in.read_int()` is still resolved normally to
+that method. Once `call_method` retrieves the body, it distinguishes the two
+cases:
+
+```ocaml
+match meth.body with
+| Intrinsic operation -> call_intrinsic receiver operation actuals
+| Source body ->
+    (* Create the method frame, then execute its statement block. *)
+    ... exec_block rt fr body
+```
+
+`call_intrinsic` then performs the selected operation with OCaml's standard
+input and output channels. `Output Stdout` and `Output Stderr` let the same
+`Output` methods distinguish `out` from `err`.
+
+An alternative would be to give built-in methods no body marker and recognize
+them inside every call with a string test such as:
+
+```ocaml
+owner = "Input" && name = "read_int"
+```
+
+The intrinsic variant records that decision once when constructing the typed
+tree. The interpreter can then pattern-match on `Read_int` rather than
+repeatedly treating particular class and method names as special cases.
+
+Input uses a module-level `char option ref` as one byte of lookahead. `eof()`
+can peek at that byte without consuming it, while token and line reads consume
+it when appropriate. `Interpreter.run` resets this lookahead before each run,
+and output writes directly to `Out_channel.stdout` or `Out_channel.stderr`.
+
+An alternative would be to pass an explicit I/O record to the interpreter,
+for example `run ~io layout`, where `io` supplies an input function and two
+output functions. Each run could then have its own input, output, and
+lookahead state. This would make tests easier to isolate and would allow two
+interpreter runs to coexist without sharing input state. The current direct
+use of process channels is smaller and matches the command-line driver, but
+ties execution to the process's global standard streams.
+
+Expected LO failures use:
+
+```ocaml
+type Runtime_error.t = { message : string; exit_code : int }
+exception Runtime_abort of Runtime_error.t
+```
+
+These runtime aborts and interpreter invariant failures represent different
+kinds of failure.
+
+`Runtime_abort` represents a failure caused by the executing LO program or its
+input. The program passed static checking, but a dynamic operation failed: it
+called a method through null, attempted an invalid downcast, repeated a string
+a negative number of times, read a malformed token, or ran out of memory.
+These are specified LO behaviors, so each has a stable diagnostic and exit
+code. Nested evaluation raises `Runtime_abort` to stop the current tree walk,
+and `Interpreter.run` converts it into `Error Runtime_error.t` for the
+command-line driver to report.
+
+An interpreter invariant failure instead means the interpreter received a
+checked tree that violates an assumption established by an earlier compiler
+pass, or that the interpreter mishandled a valid tree. Examples include an
+`Int` operation receiving a non-`Int` value, a method receiving the wrong
+number of arguments, a non-void method falling through without returning, or
+a `Break` escaping a method. A correct AST generator, checker, and interpreter
+should make these cases unreachable. They are reported with `invariantf` as
+compiler/interpreter implementation errors rather than as errors in the
+executing LO program.
+
+### 7.5 Verification
+
+`test/interpret.t` exercises objects, mutation, constructor delegation,
+recursion, control flow, left-to-right actual evaluation, short-circuiting,
+reference identity, virtual overrides, direct super calls, casts,
+`instanceof`, input semantics, and specified runtime aborts.
+
+The conformance runner executes the larger valid-program corpus through both
+`interpret` and `compile` modes and compares observable output and exit
+behavior. Since the interpreter and backend share `Typed_ast` and `Layout` but
+implement values, allocation, primitive operations, and runtime services
+independently, agreement between them tests both the language semantics and the
+backend/runtime boundary.
 
 ## 8. WebAssembly back end
 
@@ -401,8 +665,8 @@ unbalanced. Above bodies the model is the three things an object contains:
 - `Func.t` — symbol, signature (a count of `i32` parameters and results,
   since every LO value is an `i32`), extra locals, body;
 - `Data.t` — a symbol, its section, and a list of `Int32 | Address | Byte |
-  Bytes | Ascii` from which `.size` is derived. `Address sym` is a `.int32
-  sym` relocation: the linker fills in a data symbol's address or, for a
+Bytes | Ascii` from which `.size` is derived. `Address sym` is a `.int32
+sym` relocation: the linker fills in a data symbol's address or, for a
   function, its index in the function table.
 
 `Assembly.to_string` prints declarations, then functions, then data. It does
@@ -410,7 +674,7 @@ no optimization and no checking; what the emitter writes is what clang sees.
 
 **Alternatives considered.**
 
-*Modeling the instruction set.* The first version had a `Wasm.Instr.t`
+_Modeling the instruction set._ The first version had a `Wasm.Instr.t`
 variant, one constructor per mnemonic (`Local_get of int | Load of int |
 Call of string | If of ... | ...`), and a printer. It was a second, noisier
 spelling of the assembly — readers translated `Load 28` back to `i32.load
@@ -420,7 +684,7 @@ instructions, the tree had no consumer but the printer. What stays typed is
 what the emitters compose — declarations, functions, data — where a symbol,
 a signature or a size can go wrong silently.
 
-*WAT.* WAT has no relocations: a descriptor cannot hold the address of its
+_WAT._ WAT has no relocations: a descriptor cannot hold the address of its
 vtable, nor a vtable a function's table index, without the compiler laying
 out memory itself — memory the separately linked runtime also owns. The
 LLVM dialect gives `.int32 sym` and lets `wasm-ld` place both.
@@ -457,14 +721,14 @@ name a class's descriptor or a method's implementation without a table.
 ### 8.4 Frames and the collector
 
 The runtime's collector moves objects. It finds live pointers through a
-*shadow stack*: each function registers a frame — `{parent; num_roots;
+_shadow stack_: each function registers a frame — `{parent; num_roots;
 roots[]}` in linear memory, carved off the linker's `__stack_pointer` stack
 and 16-byte aligned — with `lo_push_frame`, and releases it with
 `lo_pop_frame`. The collector reads and rewrites the roots; it cannot see
 wasm locals or the operand stack. That fact drives the whole design of
 `Frame`.
 
-**Places.** A variable lives in a *place*: a root slot if its type is a
+**Places.** A variable lives in a _place_: a root slot if its type is a
 pointer (`String` or a class), a wasm local otherwise. Both are numbered
 `this + slot` from the typed tree's per-body slot (§5.3), so the
 interpreter's frame and the compiled frame agree on the index of every
@@ -476,7 +740,7 @@ local — and `Emit` never spells an offset itself.
 **Temporaries.** A pointer may never sit on the operand stack across a call,
 since every runtime entry point is a safepoint and any method may reach
 one; after a collection the value on the stack is stale. So an operand list
-(a call's actuals, a binary operator's operands) is *staged*: each operand is
+(a call's actuals, a binary operator's operands) is _staged_: each operand is
 evaluated into a fresh temporary — a root for a pointer, a wasm local for a
 scalar, which must leave the stack too to preserve the order — and only
 after all are computed are they pushed together (`Emit.stage`). The same
@@ -484,7 +748,7 @@ holds for the object under construction in `new`, the receiver of a call
 while its actuals are evaluated, and the value of a pointer field store
 while `this` is reloaded.
 
-Temporaries are *claimed* during emission. `Frame.temporary frame claimed ty`
+Temporaries are _claimed_ during emission. `Frame.temporary frame claimed ty`
 returns the next place of that kind and the count after it; `Emit` threads
 the count in its `env` record alongside the layout and the frame, so every
 emitter has type `env -> ... -> Body.t * env`. After the body is emitted the
@@ -502,7 +766,7 @@ a value: LLVM 14, the grading image's assembler, rejects it.)
 
 **Alternatives considered.**
 
-*Pointers in wasm locals, spilled to roots around calls.* The reference
+_Pointers in wasm locals, spilled to roots around calls._ The reference
 design in many GC'd-to-wasm compilers, and cheaper at run time: no memory
 traffic to read a variable. Rejected because every call site would need
 spill and reload code for every live pointer, which is the analysis the
@@ -510,12 +774,12 @@ backend otherwise avoids entirely, and the interpreter's slot numbering
 would no longer describe the compiled frame. LO programs are small; the
 extra loads are not where their time goes.
 
-*Every value in a root, scalars included.* One mechanism instead of two.
+_Every value in a root, scalars included._ One mechanism instead of two.
 Rejected because roots must hold null or an object — the collector
 dereferences them — so an integer in a root would have to be boxed or
 tagged, and the ABI has neither.
 
-*Temporaries as a mutable counter in the frame.* The obvious imperative
+_Temporaries as a mutable counter in the frame._ The obvious imperative
 design: `Frame.temporary frame ty` bumps a `mutable` field and returns the
 place. It works, but makes the emitters' evaluation order load-bearing in a
 way nothing in their types shows: two emitters called in the wrong order
@@ -525,7 +789,7 @@ sequenced, and `Frame` has no state at all — `Frame.t` is the function's
 facts (symbol, signature, formals, locals) and every index is a pure
 function of them.
 
-*A prepass that counts temporaries.* Since claims are deterministic, the
+_A prepass that counts temporaries._ Since claims are deterministic, the
 count could be computed by a walk of the typed tree before emission, and
 then `Frame` would be complete before `Emit` starts. This is what the code
 did for a while. It was removed because the walk restated the emitters'
