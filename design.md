@@ -311,10 +311,13 @@ What the typed tree carries, and why:
   expressions (`Expr.MethodCall`); `E_NONVOID_CALL_AS_STATEMENT` and
   `E_VOID_CALL_IN_EXPRESSION` are raised while sorting them, and neither
   back end ever sees a discarded value.
-- **`null` is typed by context.** A bare `null` takes the class type the
-  surrounding assignment, actual, return or conditional branch expects,
-  which is how the interpreter and code generator know the static type of
-  every slot without a separate "null type".
+- **`null` has its own type.** A bare `null` is `TNull`, a type the parser
+  never produces and no declaration can name. It sits below every class
+  type: `compatible` accepts it wherever a class is expected, `=` compares
+  it with any reference (another `null` included), a conditional joins it
+  with a class to that class, and a cast or `instanceof` takes it as an
+  operand. It is never a receiver. Declared slots are never `TNull`, so both
+  back ends still know the static type of every variable and field.
 - **Monomorphic operators.** Surface `Add` becomes `Iadd` or `Sconcat`,
   surface `Mul` becomes `Imul` or `Srepeat`, `Eq` becomes `Ieq`, `Seq` or
   `Req`, and so on; `resolve_binary` is the single table that maps

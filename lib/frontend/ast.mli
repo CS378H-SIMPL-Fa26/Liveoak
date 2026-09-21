@@ -1,6 +1,15 @@
 open Liveoak_support
 
-type ty = TInt | TBool | TString | TClass of string | TVoid
+type ty =
+  | TInt
+  | TBool
+  | TString
+  | TClass of string
+  | TNull
+      (** The type of [null]: below every class type. Never written in source;
+          only the typechecker produces it. *)
+  | TVoid
+
 type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
 
 type unop =

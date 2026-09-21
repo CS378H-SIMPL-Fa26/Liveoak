@@ -5,6 +5,7 @@ let string_of_ty : Ast.ty -> string = function
   | TBool -> "bool"
   | TString -> "String"
   | TClass name -> name
+  | TNull -> "null"
   | TVoid -> "void"
 
 let string_of_binop : Ast.binop -> string = function

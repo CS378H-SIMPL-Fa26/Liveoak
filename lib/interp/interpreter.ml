@@ -24,7 +24,7 @@ let default_value : Ast.ty -> Value.t = function
   | TInt -> Value.default_int
   | TBool -> Value.default_bool
   | TString -> Value.default_string
-  | TClass _ -> Value.Null
+  | TClass _ | TNull -> Value.Null
   | TVoid -> invariantf "void type has no default value"
 
 let get_binding fr : Typed_ast.Binding.t -> Value.t = function

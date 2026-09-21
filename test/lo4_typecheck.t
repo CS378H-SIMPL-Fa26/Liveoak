@@ -215,7 +215,7 @@ The statement and expression rules apply to super calls too.
   [1]
 
 A cast moves between related class types: upward it is the identity, downward
-it checks the runtime class. A null operand takes the target type.
+it checks the runtime class. A null operand is an upcast to any class.
 
   $ liveoakc check examples/lo4/test_5_cast_null_passes.lo
   $ liveoakc check examples/lo4/test_1_cast_failure.lo
@@ -224,7 +224,7 @@ it checks the runtime class. A null operand takes the target type.
             (assign 0 a
               (typed A (upcast (typed B (new (constructor-ref B 0 (params)))))))
             (assign 1 b (typed B (downcast (typed A (var 0 a)))))
-            (assign 0 a (typed A (upcast (typed A (null)))))
+            (assign 0 a (typed A (upcast (typed null (null)))))
             (return (typed int (int 0))))))))
 
 A cast result can be a receiver.
@@ -260,7 +260,7 @@ instanceof accepts any pair of class types, null included, and yields bool.
   $ printf 'class A () {}\nclass B () {}\nclass Main () { int main() { A a; a = new A(); return (((a instanceof B) | (null instanceof A)) ? 1 : 0); } }\n' | liveoakc check -dump-after typecheck - 2>&1 | grep -B1 -A2 'instanceof'
                     (binary |
                       (typed bool (instanceof (typed A (var 0 a)) B))
-                      (typed bool (instanceof (typed A (null)) A))))
+                      (typed bool (instanceof (typed null (null)) A))))
                   (typed int (int 1))
                   (typed int (int 0))))))))))
 
