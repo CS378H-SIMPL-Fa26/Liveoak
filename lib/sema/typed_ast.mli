@@ -73,7 +73,9 @@ module Expr : sig
     | Slt
     | Sgt
     | Seq  (** String, String -> bool *)
-    | Req  (** same-class reference equality -> bool *)
+    | Req
+        (** reference equality -> bool; the operands are related classes, or
+            either is null *)
     | And
     | Or  (** bool, bool -> bool *)
 
@@ -82,8 +84,9 @@ module Expr : sig
     | Srev  (** String -> String *)
     | Not  (** bool -> bool *)
 
-  (** Expressions always produce a value. Class names have been resolved, and
-      null expressions receive their class type from context. *)
+  (** Expressions always produce a value. Class names have been resolved. An
+      expression that can only be null has type [TNull], which no variable,
+      field, parameter or return type ever has. *)
 
   type t = {
     desc : kind;
@@ -95,7 +98,7 @@ module Expr : sig
     | Lit of Ast.lit
     | Var of Binding.t
     | This  (** [ty] is the enclosing class. *)
-    | Null  (** [ty] is the class type supplied by the surrounding context. *)
+    | Null  (** [ty] is [TNull]. *)
     | New of Constructor_ref.t * t list
         (** Evaluate actuals left-to-right, allocate, then run the constructor.
         *)

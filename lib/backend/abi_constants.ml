@@ -18,7 +18,7 @@ let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let stream_offset = field_offset 0
 
 let is_pointer : Ast.ty -> bool = function
-  | TString | TClass _ -> true
+  | TString | TClass _ | TNull -> true
   | TInt | TBool | TVoid -> false
 
 (* Header plus the effective fields; Output carries one hidden field, its

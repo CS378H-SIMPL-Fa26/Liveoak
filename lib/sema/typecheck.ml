@@ -25,11 +25,12 @@ let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
     (string_of_ty actual) (string_of_ty expected)
 
-(* Assignment compatibility: identical types, or a class below the expected
-   one. *)
+(* Assignment compatibility: identical types, a class below the expected
+   one, or null for any class. *)
 let compatible ctx ~(expected : Ast.ty) ~(actual : Ast.ty) : bool =
   match (expected, actual) with
   | TClass super, TClass sub -> Symtab.subtype ctx.symbols ~sub ~super
+  | TClass _, TNull -> true
   | _ -> actual = expected
 
 let expect ctx ?code ~loc ~context expected actual =
@@ -58,6 +59,7 @@ let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
   | Gt, TString, TString -> (Sgt, TBool)
   | Eq, TString, TString -> (Seq, TBool)
   | Eq, TClass a, TClass b when related ctx a b -> (Req, TBool)
+  | Eq, TClass _, TNull | Eq, TNull, TClass _ | Eq, TNull, TNull -> (Req, TBool)
   | And, TBool, TBool -> (And, TBool)
   | Or, TBool, TBool -> (Or, TBool)
   | _ ->
@@ -134,37 +136,17 @@ let constructor_ref ctx ~loc owner arity : Constructor_ref.t =
 
 let expr ~loc ty desc : Expr.t = { desc; ty; loc }
 
-(* A null-only expression has no inherent class type. Keep its checked
-   structure private until an enclosing context supplies the class name. *)
-type inferred = Known of Expr.t | Needs_class of (string -> Expr.t)
-
-let inferred_name = function
-  | Known e -> string_of_ty e.ty
-  | Needs_class _ -> "null"
-
-let materialize ctx ~code ~loc ~context expected = function
-  | Known e ->
-      expect ctx ~code ~loc ~context expected e.ty;
-      e
-  | Needs_class build -> (
-      match expected with
-      | Ast.TClass name -> build name
-      | _ ->
-          Diag.errorf ~code ~loc "%s is null; expected %s" context
-            (string_of_ty expected))
-
-let rec infer_expr ctx (source : Ast.expr) : inferred =
+let rec infer_expr ctx (source : Ast.expr) : Expr.t =
   let loc = source.eloc in
-  let known ty desc = Known (expr ~loc ty desc) in
   match source.desc with
-  | Lit (LInt _ as l) -> known TInt (Lit l)
-  | Lit (LBool _ as l) -> known TBool (Lit l)
-  | Lit (LString _ as l) -> known TString (Lit l)
+  | Lit (LInt _ as l) -> expr ~loc TInt (Lit l)
+  | Lit (LBool _ as l) -> expr ~loc TBool (Lit l)
+  | Lit (LString _ as l) -> expr ~loc TString (Lit l)
   | Var name ->
       let b = lookup_binding ctx ~loc name in
-      known (binding_ty b) (Var b)
-  | This -> known (TClass ctx.owner) This
-  | Null -> Needs_class (fun name -> expr ~loc (TClass name) Null)
+      expr ~loc (binding_ty b) (Var b)
+  | This -> expr ~loc (TClass ctx.owner) This
+  | Null -> expr ~loc TNull Null
   | New (owner, args) ->
       let target = constructor_ref ctx ~loc owner (List.length args) in
       let actuals =
@@ -172,45 +154,23 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
           ~context:("constructor '" ^ owner ^ "'")
           target.params args
       in
-      known (TClass owner) (New (target, actuals))
+      expr ~loc (TClass owner) (New (target, actuals))
   | MethodCall (receiver, name, args) ->
       let call = check_call ctx ~loc ~as_statement:false receiver name args in
-      known call.target.ret (MethodCall call)
+      expr ~loc call.target.ret (MethodCall call)
   | SuperCall (name, args) ->
       let call = check_super_call ctx ~loc ~as_statement:false name args in
-      known call.target.ret (MethodCall call)
-  | Unary (op, operand) -> (
-      match infer_expr ctx operand with
-      | Known e ->
-          let op, ty = resolve_unary ~loc op e.ty in
-          known ty (Unary (op, e))
-      | Needs_class _ ->
-          Diag.errorf ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
-            "operator '%s' cannot be applied to null"
-            (Ast_printer.string_of_unop op))
-  | Binary (op, left, right) -> (
+      expr ~loc call.target.ret (MethodCall call)
+  | Unary (op, operand) ->
+      let operand = infer_expr ctx operand in
+      let op, ty = resolve_unary ~loc op operand.ty in
+      expr ~loc ty (Unary (op, operand))
+  | Binary (op, left, right) ->
       let left = infer_expr ctx left in
       let right = infer_expr ctx right in
-      let operands =
-        match (op, left, right) with
-        | _, Known l, Known r -> Some (l, r)
-        | Eq, Known ({ ty = TClass name; _ } as l), Needs_class build ->
-            Some (l, build name)
-        | Eq, Needs_class build, Known ({ ty = TClass name; _ } as r) ->
-            Some (build name, r)
-        | _ -> None
-      in
-      match operands with
-      | Some (l, r) ->
-          let op, ty = resolve_binary ctx ~loc op l.ty r.ty in
-          known ty (Binary (op, l, r))
-      | None ->
-          Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
-            "operator '%s' cannot be applied to %s and %s without a compatible \
-             class context"
-            (Ast_printer.string_of_binop op)
-            (inferred_name left) (inferred_name right))
-  | Cond (condition, yes, no) -> (
+      let op, ty = resolve_binary ctx ~loc op left.ty right.ty in
+      expr ~loc ty (Binary (op, left, right))
+  | Cond (condition, yes, no) ->
       let condition =
         check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
           ~context:"conditional condition" TBool condition
@@ -220,29 +180,19 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
       let mismatch () =
         Diag.errorf ~code:Error_code.E_CONDITIONAL_TYPE_MISMATCH ~loc
           "conditional branches have incompatible types: %s and %s"
-          (inferred_name yes) (inferred_name no)
+          (string_of_ty yes.ty) (string_of_ty no.ty)
       in
-      match (yes, no) with
-      | Known y, Known n ->
-          let ty =
-            match (y.ty, n.ty) with
-            | a, b when a = b -> a
-            | TClass a, TClass b -> (
-                match Symtab.join ctx.symbols a b with
-                | Some c -> TClass c
-                | None -> mismatch ())
-            | _ -> mismatch ()
-          in
-          known ty (Cond (condition, y, n))
-      | Known ({ ty = TClass name; _ } as y), Needs_class build ->
-          known y.ty (Cond (condition, y, build name))
-      | Needs_class build, Known ({ ty = TClass name; _ } as n) ->
-          known n.ty (Cond (condition, build name, n))
-      | Needs_class y, Needs_class n ->
-          Needs_class
-            (fun name ->
-              expr ~loc (TClass name) (Cond (condition, y name, n name)))
-      | _ -> mismatch ())
+      let ty =
+        match (yes.ty, no.ty) with
+        | a, b when a = b -> a
+        | TClass a, TClass b -> (
+            match Symtab.join ctx.symbols a b with
+            | Some c -> TClass c
+            | None -> mismatch ())
+        | (TClass _ as c), TNull | TNull, (TClass _ as c) -> c
+        | _ -> mismatch ()
+      in
+      expr ~loc ty (Cond (condition, yes, no))
   | Cast (target, operand) -> (
       let target =
         match target with
@@ -251,33 +201,34 @@ let rec infer_expr ctx (source : Ast.expr) : inferred =
             Diag.errorf ~code:Error_code.E_CAST_TARGET_NOT_CLASS ~loc
               "cast target %s is not a class type" (string_of_ty ty)
       in
-      match infer_expr ctx operand with
-      | Needs_class build -> known (TClass target) (Cast (Upcast, build target))
-      | Known ({ ty = TClass source; _ } as e) ->
+      let operand = infer_expr ctx operand in
+      match operand.ty with
+      | TNull -> expr ~loc (TClass target) (Cast (Upcast, operand))
+      | TClass source ->
           if Symtab.subtype ctx.symbols ~sub:source ~super:target then
-            known (TClass target) (Cast (Upcast, e))
+            expr ~loc (TClass target) (Cast (Upcast, operand))
           else if Symtab.subtype ctx.symbols ~sub:target ~super:source then
-            known (TClass target) (Cast (Downcast, e))
+            expr ~loc (TClass target) (Cast (Downcast, operand))
           else
             Diag.errorf ~code:Error_code.E_CAST_UNRELATED_TYPES ~loc
               "cannot cast %s to %s: neither class extends the other" source
               target
-      | Known e ->
+      | ty ->
           Diag.errorf ~code:Error_code.E_CAST_SOURCE_NOT_CLASS ~loc
-            "cast operand has type %s; expected a class type"
-            (string_of_ty e.ty))
+            "cast operand has type %s; expected a class type" (string_of_ty ty))
   | InstanceOf (operand, name) -> (
-      match infer_expr ctx operand with
-      | Needs_class build -> known TBool (InstanceOf (build name, name))
-      | Known ({ ty = TClass _; _ } as e) -> known TBool (InstanceOf (e, name))
-      | Known e ->
+      let operand = infer_expr ctx operand in
+      match operand.ty with
+      | TClass _ | TNull -> expr ~loc TBool (InstanceOf (operand, name))
+      | ty ->
           Diag.errorf ~code:Error_code.E_INSTANCEOF_SOURCE_NOT_CLASS ~loc
             "instanceof operand has type %s; expected a class type"
-            (string_of_ty e.ty))
+            (string_of_ty ty))
 
 and check_expr ctx ~code ~context expected source =
-  materialize ctx ~code ~loc:source.Ast.eloc ~context expected
-    (infer_expr ctx source)
+  let e = infer_expr ctx source in
+  expect ctx ~code ~loc:e.loc ~context expected e.ty;
+  e
 
 and check_actuals ctx ~loc ~context params args =
   let expected = List.length params and received = List.length args in
@@ -297,16 +248,13 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
       Diag.errorf ~code:Error_code.E_NULL_LITERAL_RECEIVER ~loc:receiver.eloc
         "a null literal cannot be a method receiver"
   | _ -> ());
-  let receiver =
-    match infer_expr ctx receiver with
-    | Known ({ ty = TClass _; _ } as e) -> e
-    | inferred ->
-        Diag.errorf ~code:Error_code.E_RECEIVER_NOT_CLASS_TYPE
-          ~loc:receiver.eloc "method receiver must have a class type, found %s"
-          (inferred_name inferred)
-  in
+  let receiver = infer_expr ctx receiver in
   let owner =
-    match receiver.ty with TClass name -> name | _ -> assert false
+    match receiver.ty with
+    | TClass name -> name
+    | ty ->
+        Diag.errorf ~code:Error_code.E_RECEIVER_NOT_CLASS_TYPE ~loc:receiver.loc
+          "method receiver must have a class type, found %s" (string_of_ty ty)
   in
   let sg =
     match Symtab.lookup_method ctx.symbols ~owner ~name with

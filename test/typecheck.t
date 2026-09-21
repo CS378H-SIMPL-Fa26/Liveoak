@@ -296,29 +296,31 @@ Both branches of a conditional expression must have the same type.
   <stdin>:2: error[E_CONDITIONAL_TYPE_MISMATCH]: conditional branches have incompatible types: int and bool
   [1]
 
-LO-3: null takes its class type from the surrounding context.
+LO-3: null has its own type, below every class type: it fits any class-typed
+slot, compares with any reference (itself included), and joins with a class
+in a conditional.
 
   $ printf 'class A () { int get() { return 1; } }\nclass Main () {\nint main() { A a; a = null; a = (true ? null : new A()); a = (false ? null : null); return this.f(null); }\nint f(A x) { return ((x = null) ? 0 : ((null = x) ? 0 : 1)); }\nA g() { return null; }\n}\n' | liveoakc check -
 
-A null with no class context is rejected under the code of its context.
+  $ printf 'class Main () {\nint main() { return ((null = null) ? 1 : 0); }\n}\n' | liveoakc check -
+
+The null type is compatible with class types only; elsewhere it is rejected
+under the code of its context.
 
   $ printf 'class Main () {\nint main() { int x; x = null; return 0; }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_ASSIGN_TYPE_MISMATCH]: assignment value is null; expected int
+  <stdin>:2: error[E_ASSIGN_TYPE_MISMATCH]: assignment value has type null; expected int
   [1]
   $ printf 'class Main () {\nint main() { return null; }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_RETURN_TYPE_MISMATCH]: return expression is null; expected int
+  <stdin>:2: error[E_RETURN_TYPE_MISMATCH]: return expression has type null; expected int
   [1]
   $ printf 'class Main () {\nint main() { String s; return ((s = null) ? 1 : 0); }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to String and null without a compatible class context
-  [1]
-  $ printf 'class Main () {\nint main() { return ((null = null) ? 1 : 0); }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to null and null without a compatible class context
+  <stdin>:2: error[E_BINOP_TYPE_MISMATCH]: operator '=' cannot be applied to String and null
   [1]
   $ printf 'class Main () {\nint main() { return (true ? 1 : null); }\n}\n' | liveoakc check -
   <stdin>:2: error[E_CONDITIONAL_TYPE_MISMATCH]: conditional branches have incompatible types: int and null
   [1]
   $ printf 'class Main () {\nint main() { while (null) { break; } return 0; }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_TYPE_MISMATCH]: while condition is null; expected bool
+  <stdin>:2: error[E_TYPE_MISMATCH]: while condition has type null; expected bool
   [1]
 
 Class types are distinct: equality, conditionals, and returns need the
@@ -578,14 +580,14 @@ Explicit constructors carry their delegation and typed field stores.
           (formals)
           (locals)
           (body
-            (assign field Main 0 greeter (typed Greeter (null))))))
+            (assign field Main 0 greeter (typed null (null))))))
       (methods
         (method int main (formals)
           (locals (0 local Greeter))
           (block
             (assign 0 local
               (typed Greeter (new (constructor-ref Greeter 0 (params)))))
-            (assign field Main 0 greeter (typed Greeter (null)))
+            (assign field Main 0 greeter (typed null (null)))
             (invoke-stmt
               (typed Greeter (var 0 local))
               (method-ref Greeter print void (params String))

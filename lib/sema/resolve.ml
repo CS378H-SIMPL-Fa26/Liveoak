@@ -18,7 +18,7 @@ let class_scope st ~loc name =
 
 let check_class_ty st ~loc = function
   | Ast.TClass name -> ignore (class_scope st ~loc name : Symtab.Class_scope.t)
-  | TInt | TBool | TString | TVoid -> ()
+  | TInt | TBool | TString | TNull | TVoid -> ()
 
 let explicit_constructors (c : Ast.class_decl) =
   Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
