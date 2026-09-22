@@ -246,7 +246,15 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   let by_stream ~stderr ~stdout =
     [ "local.get 0"; load Abi_constants.stream_offset ] @ Body.if_ stderr stdout
   in
-  let write_stderr bytes = literal bytes @ [ "call host_write_stderr" ] in
+  (* a word from the skeleton's data, by its symbol *)
+  let write_stderr symbol =
+    let bytes = List.assoc symbol Skeleton.stderr_words in
+    [
+      "i32.const " ^ symbol;
+      "i32.const " ^ Int.to_string (String.length bytes);
+      "call host_write_stderr";
+    ]
+  in
   function
   | Read_int -> return_ env [ "call lo_read_int" ]
   | Read_bool -> return_ env [ "call lo_read_bool" ]
@@ -260,7 +268,8 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
       by_stream
         ~stderr:
           ("local.get 1"
-          :: Body.if_ (write_stderr "true") (write_stderr "false"))
+          :: Body.if_ (write_stderr "lo.str.true") (write_stderr "lo.str.false")
+          )
         ~stdout:[ "local.get 1"; "call lo_print_bool" ]
   | Print_string ->
       by_stream
@@ -275,7 +284,9 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
           ]
         ~stdout:[ "local.get 1"; "call lo_print_string" ]
   | Println ->
-      by_stream ~stderr:(write_stderr "\n") ~stdout:[ "call lo_println" ]
+      by_stream
+        ~stderr:(write_stderr "lo.str.newline")
+        ~stdout:[ "call lo_println" ]
 
 let method_ layout (m : Typed_ast.Method.t) =
   let env =
@@ -373,10 +384,18 @@ let program (Typed_ast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
+  (* one pooled object per string the program names *)
+  let literal bytes =
+    {
+      Data.symbol = Abi_constants.literal_symbol bytes;
+      section = Rodata;
+      contents = [ Bytes bytes ];
+    }
+  in
   {
     declarations = Skeleton.assembly.declarations @ List.map declare functions;
     functions;
     data =
       Skeleton.assembly.data @ List.concat data
-      @ Literals.data (Program classes);
+      @ List.map literal (Layout.literals layout);
   }

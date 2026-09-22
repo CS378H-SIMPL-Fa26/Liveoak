@@ -8,8 +8,7 @@
     assembly lines, methods and constructors to functions, a class to its
     functions and data, the program to the object. The other modules of this
     library are the helpers these draw on: [Frame], [Layout] (from lib/ir),
-    [Literals], [Abi_constants], and [Skeleton], what every object is built on.
-*)
+    [Abi_constants], and [Skeleton], what every object is built on. *)
 
 open Liveoak_sema
 open Wasm
