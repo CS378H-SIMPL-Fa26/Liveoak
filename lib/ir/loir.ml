@@ -1,4 +1,4 @@
-type ty = TInt | TBool | TPtr | TVoid
+type ty = TInt | TBool | TPtr | TAddr | TVoid
 type temp = string
 type var = string
 type label = string
@@ -6,12 +6,6 @@ type symbol = string
 type class_name = string
 type field_name = string
 type method_name = string
-
-(* The backend resolves symbolic offsets according to its target layout. *)
-type offset =
-  | Descriptor
-  | Field of class_name * field_name
-  | Slot of class_name * method_name
 
 type operand =
   | Temp of temp
@@ -29,9 +23,9 @@ type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
   | Unary of { dest : temp; op : unop; operand : operand }
   | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : offset }
-  | Store of { base : operand; offset : offset; value : operand }
-  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
+  | Load of { dest : temp; base : operand; offset : int }
+  | Store of { base : operand; offset : int; value : operand }
+  | Gc_write_barrier of { base : operand; offset : int; value : operand }
   | Call of { dest : temp option; callee : symbol; args : operand list }
   | Call_indirect of {
       dest : temp option;
@@ -58,7 +52,7 @@ module Method_ref = struct
 end
 
 module Field = struct
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = { owner : class_name; name : field_name; ty : ty; offset : int }
 end
 
 type class_ = {
@@ -86,6 +80,9 @@ type t = {
 
 module T = Liveoak_sema.Typed_ast
 
+(* x86-64 objects have a 16-byte header and 8-byte field slots. *)
+let field_offset index = 16 + (8 * index)
+
 let lower_ty : Liveoak_frontend.Ast.ty -> ty = function
   | TInt -> TInt
   | TBool -> TBool
@@ -99,7 +96,12 @@ let lower_class layout (c : T.Class.t) =
     fields =
       List.map
         (fun (f : T.Field.t) ->
-          { Field.owner = f.owner; name = f.name; ty = lower_ty f.ty })
+          {
+            Field.owner = f.owner;
+            name = f.name;
+            ty = lower_ty f.ty;
+            offset = field_offset f.index;
+          })
         (Layout.fields layout c.name);
     vtable =
       List.map
