@@ -19,6 +19,7 @@ let string_of_operand = function
   | Var v -> v
   | Global g -> "@" ^ g
   | Str s -> "@" ^ Liveoak_frontend.String_lit.to_source s
+  | Offset offset -> string_of_offset offset
   | Int n -> Int32.to_string n
   | Bool b -> Bool.to_string b
   | Null -> "null"
@@ -72,7 +73,9 @@ let string_of_terminator = function
       Printf.sprintf "cbr %s, %s, %s" (string_of_operand cond) if_true if_false
   | Ret None -> "ret"
   | Ret (Some value) -> "ret " ^ string_of_operand value
-  | Unreachable -> "unreachable"
+  | Abort { callee; args } ->
+      if args = [] then "abort " ^ callee
+      else "abort " ^ callee ^ ", " ^ commas args
 
 let pp_block ppf { label; hint; instrs; terminator } =
   (match hint with
