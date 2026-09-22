@@ -211,6 +211,13 @@ let singleton symbol cls fields =
       Address (Abi_constants.class_symbol cls) :: Int32 0 :: Int32 0 :: fields;
   }
 
+(* The words err prints that no program literal supplies: print_bool's and
+   println's, written to the host's stderr as bytes. *)
+let stderr_words : (string * string) list =
+  [
+    ("lo.str.true", "true"); ("lo.str.false", "false"); ("lo.str.newline", "\n");
+  ]
+
 let data : Data.t list =
   [
     singleton (Abi_constants.global_symbol In) "Input" [];
@@ -222,6 +229,10 @@ let data : Data.t list =
       contents = [ Bytes (String.make 12 '\000') ];
     };
   ]
+  @ List.map
+      (fun (symbol, bytes) ->
+        { Data.symbol; section = Rodata; contents = [ Bytes bytes ] })
+      stderr_words
 
 (* -------------------------------------------------------------------- *)
 (* 4. The object                                                        *)

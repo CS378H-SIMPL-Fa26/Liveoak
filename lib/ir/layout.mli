@@ -52,3 +52,8 @@ val constructor_body : t -> T.Constructor_ref.t -> T.Constructor.t
 val entry : t -> T.Constructor_ref.t * T.Method_ref.t
 (** How a run starts: Main's zero-argument constructor, then its [main]. The
     entry-point pass proved both exist. *)
+
+val literals : t -> string list
+(** Every distinct string the program's code names, sorted: its non-empty string
+    literals and the name of every method it calls (which the null-receiver
+    abort prints). A back end pools these once. *)
