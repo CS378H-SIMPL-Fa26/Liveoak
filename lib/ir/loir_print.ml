@@ -6,12 +6,9 @@ let string_of_ty = function
   | TPtr -> "ptr"
   | TVoid -> "void"
 
-let string_of_dest = function Temp_dest t -> t | Var_dest v -> v
-
 let string_of_offset = function
   | Descriptor -> "descriptor"
   | Field (c, f) -> Printf.sprintf "field(%s.%s)" c f
-  | Vtable -> "vtable"
   | Slot (c, m) -> Printf.sprintf "vtable_slot(%s.%s)" c m
 
 let string_of_operand = function
@@ -19,7 +16,6 @@ let string_of_operand = function
   | Var v -> v
   | Global g -> "@" ^ g
   | Str s -> "@" ^ Liveoak_frontend.String_lit.to_source s
-  | Offset offset -> string_of_offset offset
   | Int n -> Int32.to_string n
   | Bool b -> Bool.to_string b
   | Null -> "null"
@@ -49,12 +45,15 @@ let string_of_instr = function
   | Unary { dest; op; operand } ->
       Printf.sprintf "%s = %s%s" dest (string_of_unop op)
         (string_of_operand operand)
-  | Copy { dest; src } ->
-      Printf.sprintf "%s = %s" (string_of_dest dest) (string_of_operand src)
+  | Copy { dest; src } -> Printf.sprintf "%s = %s" dest (string_of_operand src)
   | Load { dest; base; offset } ->
       Printf.sprintf "%s = load %s" dest (address base offset)
   | Store { base; offset; value } ->
       Printf.sprintf "store %s, %s" (address base offset)
+        (string_of_operand value)
+  | Gc_write_barrier { base; offset; value } ->
+      Printf.sprintf "call lo_gc_write_barrier, %s, %s, %s"
+        (string_of_operand base) (string_of_offset offset)
         (string_of_operand value)
   | Call { dest; callee; args } ->
       let rhs =
