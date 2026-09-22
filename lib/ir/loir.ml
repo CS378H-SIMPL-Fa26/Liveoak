@@ -70,15 +70,19 @@ type block = {
   terminator : terminator;
 }
 
-type method_ref = { owner : class_name; name : method_name }
-type field = { owner : class_name; name : field_name; ty : ty }
-type vtable_entry = { name : method_name; implementation : method_ref }
+module Method_ref = struct
+  type t = { owner : class_name; name : method_name }
+end
+
+module Field = struct
+  type t = { owner : class_name; name : field_name; ty : ty }
+end
 
 type class_ = {
   name : class_name;
   parent : class_name option;
-  fields : field list;
-  vtable : vtable_entry list;
+  fields : Field.t list;
+  vtable : Method_ref.t list;
 }
 
 type func = {
@@ -112,12 +116,12 @@ let lower_class layout (c : T.Class.t) =
     fields =
       List.map
         (fun (f : T.Field.t) ->
-          { owner = f.owner; name = f.name; ty = lower_ty f.ty })
+          { Field.owner = f.owner; name = f.name; ty = lower_ty f.ty })
         (Layout.fields layout c.name);
     vtable =
       List.map
         (fun (m : T.Method_ref.t) ->
-          { name = m.name; implementation = { owner = m.owner; name = m.name } })
+          { Method_ref.owner = m.owner; name = m.name })
         (Layout.vtable layout c.name);
   }
 
@@ -125,5 +129,6 @@ let lower (T.Program classes) layout : t =
   {
     classes = List.map (lower_class layout) classes;
     literals = Layout.literals layout;
-    functions = []; (*TODO: implement the recursive descent w/ the 3-address-design*)
+    functions = [];
+    (*TODO: implement the recursive descent w/ the 3-address-design*)
   }
