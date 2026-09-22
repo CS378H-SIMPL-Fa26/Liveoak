@@ -1,6 +1,7 @@
-(** Target-independent three-address IR. *)
+(** x86-64 three-address IR. *)
 
-type ty = TInt | TBool | TPtr | TVoid
+type ty = TInt | TBool | TPtr | TAddr | TVoid
+(** [TPtr] is a GC-traced object reference; [TAddr] is an untraced address. *)
 type temp = string
 type var = string
 type label = string
@@ -8,12 +9,6 @@ type symbol = string
 type class_name = string
 type field_name = string
 type method_name = string
-
-(** Resolved by the backend against the class metadata. *)
-type offset =
-  | Descriptor
-  | Field of class_name * field_name
-  | Slot of class_name * method_name
 
 type operand =
   | Temp of temp
@@ -29,13 +24,14 @@ type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 
 type unop = Ineg | Not
 
+(** Memory offsets are byte offsets in the x86-64 layout. *)
 type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
   | Unary of { dest : temp; op : unop; operand : operand }
   | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : offset }
-  | Store of { base : operand; offset : offset; value : operand }
-  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
+  | Load of { dest : temp; base : operand; offset : int }
+  | Store of { base : operand; offset : int; value : operand }
+  | Gc_write_barrier of { base : operand; offset : int; value : operand }
       (** Performs the pointer store as well as the barrier. *)
   | Call of { dest : temp option; callee : symbol; args : operand list }
   | Call_indirect of {
@@ -63,7 +59,7 @@ module Method_ref : sig
 end
 
 module Field : sig
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = { owner : class_name; name : field_name; ty : ty; offset : int }
 end
 
 type class_ = {

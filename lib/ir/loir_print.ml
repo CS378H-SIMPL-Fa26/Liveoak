@@ -4,12 +4,8 @@ let string_of_ty = function
   | TInt -> "int"
   | TBool -> "bool"
   | TPtr -> "ptr"
+  | TAddr -> "addr"
   | TVoid -> "void"
-
-let string_of_offset = function
-  | Descriptor -> "descriptor"
-  | Field (c, f) -> Printf.sprintf "field(%s.%s)" c f
-  | Slot (c, m) -> Printf.sprintf "vtable_slot(%s.%s)" c m
 
 let string_of_operand = function
   | Temp t -> t
@@ -34,7 +30,7 @@ let string_of_unop = function Ineg -> "-" | Not -> "!"
 let commas operands = String.concat ", " (List.map string_of_operand operands)
 
 let address base offset =
-  Printf.sprintf "[%s + %s]" (string_of_operand base) (string_of_offset offset)
+  Printf.sprintf "[%s + %d]" (string_of_operand base) offset
 
 let assign dest rhs = match dest with None -> rhs | Some d -> d ^ " = " ^ rhs
 
@@ -52,8 +48,8 @@ let string_of_instr = function
       Printf.sprintf "store %s, %s" (address base offset)
         (string_of_operand value)
   | Gc_write_barrier { base; offset; value } ->
-      Printf.sprintf "call lo_gc_write_barrier, %s, %s, %s"
-        (string_of_operand base) (string_of_offset offset)
+      Printf.sprintf "call lo_gc_write_barrier, %s, %d, %s"
+        (string_of_operand base) offset
         (string_of_operand value)
   | Call { dest; callee; args } ->
       let rhs =
@@ -100,8 +96,8 @@ let pp_func ppf { name; params; locals; temps; ret; blocks } =
   List.iter (pp_block ppf) blocks;
   Format.fprintf ppf "}@."
 
-let pp_field ({ owner; name; ty } : Field.t) =
-  Printf.sprintf "%s %s.%s" (string_of_ty ty) owner name
+let pp_field ({ owner; name; ty; offset } : Field.t) =
+  Printf.sprintf "%s %s.%s @ %d" (string_of_ty ty) owner name offset
 
 let pp_method_ref ({ owner; name } : Method_ref.t) =
   Printf.sprintf "%s -> %s.%s" name owner name
