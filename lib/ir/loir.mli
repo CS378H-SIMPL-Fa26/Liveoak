@@ -1,4 +1,4 @@
-(** Three-address IR with explicit basic blocks and terminators.
+(** Non-SSA three-address IR with explicit basic blocks and terminators.
 
     Classes record inherited fields and vtable entries. Load and store offsets
     are symbolic; the backend determines their byte offsets. *)
@@ -9,7 +9,8 @@ type ty = TInt | TBool | TPtr | TVoid
 (** {1 Names} *)
 
 type temp = string
-(** A generated temporary, such as [t0]. *)
+(** A generated temporary, such as [t0]. A temporary may be assigned in
+    different predecessor blocks before control flow joins. *)
 
 type var = string
 (** a formal, a local, or [this] *)
@@ -91,7 +92,6 @@ type instr =
     }  (** [t = call_indirect a, a1, ...]: [a] from a vtable slot *)
   | Nullcheck of { ptr : operand; method_name : method_name }
       (** [nullcheck a, "m"]: continues if [a] is not null, else aborts *)
-  | Phi of { dest : temp; incoming : (operand * label) list }
 
 type terminator =
   | Br of label  (** [br .L] *)
@@ -110,12 +110,20 @@ type block = {
 
 (** {1 The module} *)
 
+type method_ref = { owner : class_name; name : method_name }
+(** A method implementation before the backend chooses its symbol spelling. *)
+
+type field = { owner : class_name; name : field_name; ty : ty }
+(** An effective field and the class that originally declared it. *)
+
+type vtable_entry = { name : method_name; implementation : method_ref }
+(** A method slot and the implementation selected for this class. *)
+
 type class_ = {
   name : class_name;
   parent : class_name option;
-  fields : (field_name * ty) list;  (** Inherited fields, then own fields. *)
-  vtable : (method_name * symbol) list;
-      (** Method names and implementing function symbols, in slot order. *)
+  fields : field list;  (** Inherited fields, then own fields. *)
+  vtable : vtable_entry list;  (** Effective entries in slot order. *)
 }
 (** Object metadata, including inherited fields and effective dispatch targets.
 *)
@@ -132,13 +140,15 @@ type func = {
   blocks : block list;  (** the first is the entry *)
 }
 
-type t = { classes : class_ list; functions : func list }
+type t = {
+  classes : class_ list;
+  literals : string list;
+      (** Deduplicated raw UTF-8 bytes needed by [Str] operands and runtime
+          diagnostics. The backend emits them as target-specific constants. *)
+  functions : func list;
+}
 
-(** {1 Printing} *)
-
-val string_of_operand : operand -> string
-val string_of_instr : instr -> string
-val string_of_terminator : terminator -> string
-val pp_func : Format.formatter -> func -> unit
-val pp : Format.formatter -> t -> unit
-val to_string : t -> string
+val lower : Liveoak_sema.Typed_ast.t -> Layout.t -> t
+(** Create LOIR class metadata and the literal pool from a checked program and
+    its layout. Function lowering is not implemented yet, so [functions] is
+    empty. *)
