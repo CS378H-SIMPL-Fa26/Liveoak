@@ -29,7 +29,7 @@ type dest =
   | Var_dest of var
 
 (* Symbolic offsets. The backend resolves these to byte offsets according
-   to the native object/vtable layout. *)
+   to the target object/vtable layout. *)
 type offset =
   | Descriptor
   | Field of class_name * field_name
@@ -150,9 +150,7 @@ type func = {
   params : (var * ty) list;
   locals : (var * ty) list;
 
-  (* Every generated temporary and its value type. This lets later passes
-     distinguish integer/boolean values from GC-visible pointers without
-     reconstructing types from defining instructions. *)
+  (* Temporary types identify GC-visible pointers for later passes. *)
   temps : (temp * ty) list;
 
   ret : ty;

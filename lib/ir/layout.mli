@@ -1,14 +1,9 @@
-(** What an instance of each class looks like and how a method is found from
-    one, computed once from the checked program for every consumer that runs it:
-    the interpreter and the code generators.
+(** Class layout and dispatch tables shared by the interpreter and backend.
 
-    Nothing here decides anything about the language. The typechecker numbered
-    every field after the ones its class inherits, resolved every call to its
-    declaring class, and the inherit pass proved the hierarchy a forest with
-    invariant overrides and no shadowed fields, so the layout is a straight-line
-    walk over those facts. Word sizes, header sizes and byte offsets are not
-    layout facts: they differ per target and belong to each backend's ABI
-    constants. *)
+    Uses the checked hierarchy and field indices to collect inherited fields,
+    assign vtable slots, and index method and constructor bodies. Field indices
+    and vtable slots are logical; byte offsets are defined by the backend ABI.
+*)
 
 module T := Liveoak_sema.Typed_ast
 
@@ -54,6 +49,5 @@ val entry : t -> T.Constructor_ref.t * T.Method_ref.t
     entry-point pass proved both exist. *)
 
 val literals : t -> string list
-(** Every distinct string the program's code names, sorted: its non-empty string
-    literals and the name of every method it calls (which the null-receiver
-    abort prints). A back end pools these once. *)
+(** Sorted, deduplicated nonempty string literals and called method names.
+    Method names are included for null-receiver error messages. *)
