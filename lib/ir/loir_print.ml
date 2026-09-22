@@ -49,8 +49,7 @@ let string_of_instr = function
         (string_of_operand value)
   | Gc_write_barrier { base; offset; value } ->
       Printf.sprintf "call lo_gc_write_barrier, %s, %d, %s"
-        (string_of_operand base) offset
-        (string_of_operand value)
+        (string_of_operand base) offset (string_of_operand value)
   | Call { dest; callee; args } ->
       let rhs =
         if args = [] then "call " ^ callee

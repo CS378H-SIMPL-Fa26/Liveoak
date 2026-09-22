@@ -66,7 +66,6 @@ type func = {
   name : symbol;
   params : (var * ty) list;
   locals : (var * ty) list;
-  (* Temporary types identify GC-visible pointers for later passes. *)
   temps : (temp * ty) list;
   ret : ty;
   blocks : block list;
@@ -77,43 +76,3 @@ type t = {
   literals : string list;
   functions : func list;
 }
-
-module T = Liveoak_sema.Typed_ast
-
-(* x86-64 objects have a 16-byte header and 8-byte field slots. *)
-let field_offset index = 16 + (8 * index)
-
-let lower_ty : Liveoak_frontend.Ast.ty -> ty = function
-  | TInt -> TInt
-  | TBool -> TBool
-  | TString | TClass _ | TNull -> TPtr
-  | TVoid -> TVoid
-
-let lower_class layout (c : T.Class.t) =
-  {
-    name = c.name;
-    parent = c.parent;
-    fields =
-      List.map
-        (fun (f : T.Field.t) ->
-          {
-            Field.owner = f.owner;
-            name = f.name;
-            ty = lower_ty f.ty;
-            offset = field_offset f.index;
-          })
-        (Layout.fields layout c.name);
-    vtable =
-      List.map
-        (fun (m : T.Method_ref.t) ->
-          { Method_ref.owner = m.owner; name = m.name })
-        (Layout.vtable layout c.name);
-  }
-
-let lower (T.Program classes) layout : t =
-  {
-    classes = List.map (lower_class layout) classes;
-    literals = Layout.literals layout;
-    functions = [];
-    (*TODO: implement the recursive descent w/ the 3-address-design*)
-  }

@@ -1,3 +1,4 @@
 (library
  (name liveoak_ir)
+ (private_modules loir_builder)
  (libraries liveoak_support liveoak_frontend liveoak_sema))
