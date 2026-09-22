@@ -50,9 +50,10 @@ type offset =
 
 (** {1 Instructions} *)
 
-(** Type-specific operators. Short-circuit boolean operations use control flow.
-    Integer division and remainder follow LO semantics, including division by
-    zero and signed overflow. *)
+(** Primitive operators implemented directly by the backend. Short-circuit
+    boolean operations use control flow, while string operations lower to
+    runtime calls. Integer division and remainder follow LO semantics, including
+    division by zero and signed overflow. *)
 type binop =
   | Iadd
   | Isub
@@ -62,17 +63,9 @@ type binop =
   | Ilt
   | Igt
   | Ieq  (** int, int -> bool *)
-  | Sconcat  (** String, String -> String *)
-  | Srepeat  (** String, int -> String *)
-  | Slt
-  | Sgt
-  | Seq  (** String, String -> bool *)
   | Req  (** ptr, ptr -> bool *)
 
-type unop =
-  | Ineg  (** int -> int *)
-  | Srev  (** String -> String *)
-  | Not  (** bool -> bool *)
+type unop = Ineg  (** int -> int *) | Not  (** bool -> bool *)
 
 type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }

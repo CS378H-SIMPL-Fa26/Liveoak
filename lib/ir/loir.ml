@@ -25,23 +25,8 @@ type offset =
   | Vtable
   | Slot of class_name * method_name
 
-type binop =
-  | Iadd
-  | Isub
-  | Imul
-  | Idiv
-  | Imod
-  | Ilt
-  | Igt
-  | Ieq
-  | Sconcat
-  | Srepeat
-  | Slt
-  | Sgt
-  | Seq
-  | Req
-
-type unop = Ineg | Srev | Not
+type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
+type unop = Ineg | Not
 
 type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
