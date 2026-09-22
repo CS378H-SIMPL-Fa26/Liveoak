@@ -19,7 +19,8 @@ type label = string
 (** a block, local to its function: [.L3] *)
 
 type symbol = string
-(** a function or a symbolic constant, global: [Cat.purr] *)
+(** The symbolic name of a lowered function, runtime entry point, or global
+    constant. The backend determines its final target spelling. *)
 
 type class_name = string
 type field_name = string
@@ -110,20 +111,21 @@ type block = {
 
 (** {1 The module} *)
 
-type method_ref = { owner : class_name; name : method_name }
-(** A method implementation before the backend chooses its symbol spelling. *)
+module Method_ref : sig
+  type t = { owner : class_name; name : method_name }
+  (** A method implementation before the backend chooses its symbol spelling. *)
+end
 
-type field = { owner : class_name; name : field_name; ty : ty }
-(** An effective field and the class that originally declared it. *)
-
-type vtable_entry = { name : method_name; implementation : method_ref }
-(** A method slot and the implementation selected for this class. *)
+module Field : sig
+  type t = { owner : class_name; name : field_name; ty : ty }
+  (** A field and the class that originally declared it. *)
+end
 
 type class_ = {
   name : class_name;
   parent : class_name option;
-  fields : field list;  (** Inherited fields, then own fields. *)
-  vtable : vtable_entry list;  (** Effective entries in slot order. *)
+  fields : Field.t list;  (** Inherited fields, then own fields. *)
+  vtable : Method_ref.t list;  (** Implementations in slot order. *)
 }
 (** Object metadata, including inherited fields and effective dispatch targets.
 *)

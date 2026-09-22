@@ -98,13 +98,11 @@ let pp_func ppf { name; params; locals; temps; ret; blocks } =
   List.iter (pp_block ppf) blocks;
   Format.fprintf ppf "}@."
 
-let pp_field ({ owner; name; ty } : field) =
+let pp_field ({ owner; name; ty } : Field.t) =
   Printf.sprintf "%s %s.%s" (string_of_ty ty) owner name
 
-let pp_method_ref ({ owner; name } : method_ref) = owner ^ "." ^ name
-
-let pp_vtable_entry ({ name; implementation } : vtable_entry) =
-  Printf.sprintf "%s -> %s" name (pp_method_ref implementation)
+let pp_method_ref ({ owner; name } : Method_ref.t) =
+  Printf.sprintf "%s -> %s.%s" name owner name
 
 let pp_class ppf { name; parent; fields; vtable } =
   Format.fprintf ppf "class %s%s {@." name
@@ -114,7 +112,7 @@ let pp_class ppf { name; parent; fields; vtable } =
       (String.concat ", " (List.map pp_field fields));
   if vtable <> [] then
     Format.fprintf ppf "  vtable %s@."
-      (String.concat ", " (List.map pp_vtable_entry vtable));
+      (String.concat ", " (List.map pp_method_ref vtable));
   Format.fprintf ppf "}@."
 
 let pp ppf { classes; literals; functions } =
