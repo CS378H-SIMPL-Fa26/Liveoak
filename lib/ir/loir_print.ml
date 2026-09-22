@@ -24,16 +24,16 @@ let string_of_operand = function
   | Null -> "null"
 
 let string_of_binop = function
-  | Iadd | Sconcat -> "+"
+  | Iadd -> "+"
   | Isub -> "-"
-  | Imul | Srepeat -> "*"
+  | Imul -> "*"
   | Idiv -> "/"
   | Imod -> "%"
-  | Ilt | Slt -> "<"
-  | Igt | Sgt -> ">"
-  | Ieq | Seq | Req -> "=="
+  | Ilt -> "<"
+  | Igt -> ">"
+  | Ieq | Req -> "=="
 
-let string_of_unop = function Ineg -> "-" | Srev -> "~" | Not -> "!"
+let string_of_unop = function Ineg -> "-" | Not -> "!"
 let commas operands = String.concat ", " (List.map string_of_operand operands)
 
 let address base offset =
