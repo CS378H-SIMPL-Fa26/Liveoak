@@ -1,7 +1,14 @@
 (** x86-64 three-address IR. *)
 
-type ty = TInt | TBool | TPtr | TAddr | TVoid
-(** [TPtr] is a GC-traced object reference; [TAddr] is an untraced address. *)
+type ty =
+  | TInt
+  | TBool
+  | TPtr
+  | TAddr
+  | TVoid
+      (** [TPtr] is a GC-traced object reference; [TAddr] is an untraced
+          address. *)
+
 type temp = string
 type var = string
 type label = string
@@ -84,6 +91,3 @@ type t = {
   literals : string list;  (** Sorted, deduplicated literal bytes. *)
   functions : func list;
 }
-
-val lower : Liveoak_sema.Typed_ast.t -> Layout.t -> t
-(** Builds class metadata and literals. Function lowering is not implemented. *)
