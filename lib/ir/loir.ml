@@ -7,17 +7,6 @@ type class_name = string
 type field_name = string
 type method_name = string
 
-type operand =
-  | Temp of temp
-  | Var of var
-  | Global of symbol
-  | Str of string
-  | Int of int32
-  | Bool of bool
-  | Null
-
-type dest = Temp_dest of temp | Var_dest of var
-
 (* The backend resolves symbolic offsets according to its target layout. *)
 type offset =
   | Descriptor
@@ -25,6 +14,17 @@ type offset =
   | Vtable
   | Slot of class_name * method_name
 
+type operand =
+  | Temp of temp
+  | Var of var
+  | Global of symbol
+  | Str of string
+  | Offset of offset
+  | Int of int32
+  | Bool of bool
+  | Null
+
+type dest = Temp_dest of temp | Var_dest of var
 type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 type unop = Ineg | Not
 
@@ -46,7 +46,7 @@ type terminator =
   | Br of label
   | Cbr of { cond : operand; if_true : label; if_false : label }
   | Ret of operand option
-  | Unreachable
+  | Abort of { callee : symbol; args : operand list }
 
 type block = {
   label : label;

@@ -28,18 +28,6 @@ type method_name = string
 
 (** {1 Operands} *)
 
-type operand =
-  | Temp of temp
-  | Var of var
-  | Global of symbol  (** [@sym]: a symbolic constant the back end defines *)
-  | Str of string  (** [@"..."]: a pooled string literal *)
-  | Int of int32
-  | Bool of bool
-  | Null
-
-(** A copy can assign either a temporary or a source variable. *)
-type dest = Temp_dest of temp | Var_dest of var
-
 (** Symbolic offsets for object, descriptor, and vtable access. *)
 type offset =
   | Descriptor
@@ -47,6 +35,19 @@ type offset =
   | Vtable  (** [vtable] *)
   | Slot of class_name * method_name
       (** [vtable_slot(C.m)], at [C]'s static type *)
+
+type operand =
+  | Temp of temp
+  | Var of var
+  | Global of symbol  (** [@sym]: a symbolic constant the back end defines *)
+  | Str of string  (** [@"..."]: a pooled string literal *)
+  | Offset of offset  (** A compile-time constant resolved by the backend. *)
+  | Int of int32
+  | Bool of bool
+  | Null
+
+(** A copy can assign either a temporary or a source variable. *)
+type dest = Temp_dest of temp | Var_dest of var
 
 (** {1 Instructions} *)
 
@@ -92,7 +93,8 @@ type terminator =
   | Cbr of { cond : operand; if_true : label; if_false : label }
       (** [cbr t, .L1, .L2] *)
   | Ret of operand option  (** [ret a] *)
-  | Unreachable  (** Execution must not reach this terminator. *)
+  | Abort of { callee : symbol; args : operand list }
+      (** [abort f, a1, ...]: call a non-returning runtime function. *)
 
 type block = {
   label : label;
