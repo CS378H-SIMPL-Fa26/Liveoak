@@ -11,7 +11,6 @@ type method_name = string
 type offset =
   | Descriptor
   | Field of class_name * field_name
-  | Vtable
   | Slot of class_name * method_name
 
 type operand =
@@ -19,21 +18,20 @@ type operand =
   | Var of var
   | Global of symbol
   | Str of string
-  | Offset of offset
   | Int of int32
   | Bool of bool
   | Null
 
-type dest = Temp_dest of temp | Var_dest of var
 type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 type unop = Ineg | Not
 
 type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
   | Unary of { dest : temp; op : unop; operand : operand }
-  | Copy of { dest : dest; src : operand }
+  | Copy of { dest : var; src : operand }
   | Load of { dest : temp; base : operand; offset : offset }
   | Store of { base : operand; offset : offset; value : operand }
+  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
   | Call of { dest : temp option; callee : symbol; args : operand list }
   | Call_indirect of {
       dest : temp option;
