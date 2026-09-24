@@ -2,11 +2,6 @@ open Loir
 open Loir_builder
 module T = Liveoak_sema.Typed_ast
 
-(* x86-64 objects have a 16-byte header and 8-byte field slots. *)
-let field_offset index = 16 + (8 * index)
-let descriptor_vtable_offset = 48
-let vtable_slot_offset index = 8 * index
-
 let lower_ty : Liveoak_frontend.Ast.ty -> ty = function
   | TInt -> TInt
   | TBool -> TBool
@@ -20,12 +15,7 @@ let lower_class layout (c : T.Class.t) =
     fields =
       List.map
         (fun (f : T.Field.t) ->
-          {
-            Field.owner = f.owner;
-            name = f.name;
-            ty = lower_ty f.ty;
-            offset = field_offset f.index;
-          })
+          { Field.owner = f.owner; name = f.name; ty = lower_ty f.ty })
         (Layout.fields layout c.name);
     vtable =
       List.map
@@ -111,7 +101,7 @@ let initialize_string_fields builder owner object_ =
           (Store
              {
                base = object_;
-               offset = field_offset field.index;
+               offset = Field field.index;
                value = Global Symbols.empty_string;
              }))
     (Layout.fields builder.layout owner)
@@ -146,8 +136,7 @@ and lower_binding builder : T.Binding.t -> operand = function
   | Local v -> Var (var_name v)
   | Field f ->
       let dest = fresh_temp builder (lower_ty f.ty) in
-      emit builder
-        (Load { dest; base = Var "this"; offset = field_offset f.index });
+      emit builder (Load { dest; base = Var "this"; offset = Field f.index });
       Temp dest
   | Global global -> Global (Symbols.global global)
 
@@ -246,22 +235,18 @@ and lower_instance_call builder receiver target actuals dispatch =
   | Virtual ->
       emit builder (Nullcheck { ptr = receiver; method_name = target.name });
       let descriptor = fresh_temp builder TAddr in
-      emit builder (Load { dest = descriptor; base = receiver; offset = 0 });
+      emit builder
+        (Load { dest = descriptor; base = receiver; offset = Descriptor });
       let vtable = fresh_temp builder TAddr in
       emit builder
-        (Load
-           {
-             dest = vtable;
-             base = Temp descriptor;
-             offset = descriptor_vtable_offset;
-           });
+        (Load { dest = vtable; base = Temp descriptor; offset = Vtable });
       let callee = fresh_temp builder TAddr in
       emit builder
         (Load
            {
              dest = callee;
              base = Temp vtable;
-             offset = vtable_slot_offset (Layout.slot builder.layout target);
+             offset = Slot (Layout.slot builder.layout target);
            });
       emit builder (Call_indirect { dest; callee = Temp callee; args }));
   Option.map (fun temp -> Temp temp) dest
@@ -342,10 +327,10 @@ let rec lower_stmt builder loop_exit (stmt : T.Stmt.t) =
       if is_pointer_ty field.ty then
         emit builder
           (Gc_write_barrier
-             { base = Var "this"; offset = field_offset field.index; value })
+             { base = Var "this"; offset = Field field.index; value })
       else
         emit builder
-          (Store { base = Var "this"; offset = field_offset field.index; value })
+          (Store { base = Var "this"; offset = Field field.index; value })
   | CallStmt call -> ignore (lower_call builder call)
   | If (condition, yes, no) -> lower_if builder loop_exit condition yes no
   | While (condition, body) -> lower_while builder condition body

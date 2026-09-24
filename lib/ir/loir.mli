@@ -1,4 +1,4 @@
-(** x86-64 three-address IR. *)
+(** Target-independent three-address IR. *)
 
 type ty =
   | TInt
@@ -17,6 +17,11 @@ type class_name = string
 type field_name = string
 type method_name = string
 
+(** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
+    [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
+    vtable base. The backend resolves each to a byte offset. *)
+type offset = Descriptor | Vtable | Field of int | Slot of int
+
 type operand =
   | Temp of temp
   | Var of var
@@ -31,15 +36,14 @@ type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 
 type unop = Ineg | Not
 
-(** Memory offsets are byte offsets in the x86-64 layout. *)
 type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
   | Unary of { dest : temp; op : unop; operand : operand }
   | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : int }
-  | Store of { base : operand; offset : int; value : operand }
-  | Gc_write_barrier of { base : operand; offset : int; value : operand }
-      (** Performs the pointer store as well as the barrier. *)
+  | Load of { dest : temp; base : operand; offset : offset }
+  | Store of { base : operand; offset : offset; value : operand }
+  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
+      (** [offset] is a [Field]. The call performs the pointer store too. *)
   | Call of { dest : temp option; callee : symbol; args : operand list }
   | Call_indirect of {
       dest : temp option;
@@ -66,7 +70,7 @@ module Method_ref : sig
 end
 
 module Field : sig
-  type t = { owner : class_name; name : field_name; ty : ty; offset : int }
+  type t = { owner : class_name; name : field_name; ty : ty }
 end
 
 type class_ = {
