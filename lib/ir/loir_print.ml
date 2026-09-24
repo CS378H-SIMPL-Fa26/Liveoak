@@ -1,4 +1,8 @@
 open Loir
+open Offset
+open Operand
+open Instr
+open Terminator
 
 let string_of_ty = function
   | TInt -> "int"
@@ -78,7 +82,7 @@ let string_of_terminator = function
       if args = [] then "abort " ^ callee
       else "abort " ^ callee ^ ", " ^ commas args
 
-let pp_block ppf { label; hint; instrs; terminator } =
+let pp_block ppf ({ label; hint; instrs; terminator } : Block.t) =
   (match hint with
   | None | Some "" -> Format.fprintf ppf "%s:@." label
   | Some hint -> Format.fprintf ppf "%s:     ; %s@." label hint);
@@ -89,7 +93,7 @@ let pp_block ppf { label; hint; instrs; terminator } =
 
 let typed (name, ty) = string_of_ty ty ^ " " ^ name
 
-let pp_func ppf { name; params; locals; temps; ret; blocks } =
+let pp_func ppf ({ name; params; locals; temps; ret; blocks } : Func.t) =
   Format.fprintf ppf "func %s(%s) -> %s {@." name
     (String.concat ", " (List.map typed params))
     (string_of_ty ret);
@@ -108,7 +112,7 @@ let pp_field ({ owner; name; ty } : Field.t) =
 let pp_method_ref ({ owner; name } : Method_ref.t) =
   Printf.sprintf "%s -> %s.%s" name owner name
 
-let pp_class ppf { name; parent; fields; vtable } =
+let pp_class ppf ({ name; parent; fields; vtable } : Class.t) =
   Format.fprintf ppf "class %s%s {@." name
     (match parent with None -> "" | Some p -> " extends " ^ p);
   if fields <> [] then
@@ -119,7 +123,7 @@ let pp_class ppf { name; parent; fields; vtable } =
       (String.concat ", " (List.map pp_method_ref vtable));
   Format.fprintf ppf "}@."
 
-let pp ppf { classes; literals; functions } =
+let pp ppf ({ classes; literals; functions } : Loir.t) =
   List.iteri
     (fun i class_ ->
       if i > 0 then Format.fprintf ppf "@.";

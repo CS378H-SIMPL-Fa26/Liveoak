@@ -1,9 +1,11 @@
 open Loir
+open Operand
+open Instr
 
 type open_block = {
   label : label;
   hint : string option;
-  mutable instrs_rev : instr list;
+  mutable instrs_rev : Instr.t list;
 }
 
 type builder = {
@@ -13,7 +15,7 @@ type builder = {
   mutable next_label : int;
   mutable temps_rev : (temp * ty) list;
   mutable locals_rev : (var * ty) list;
-  mutable blocks_rev : block list;
+  mutable blocks_rev : Block.t list;
   mutable current : open_block option;
 }
 
@@ -57,14 +59,15 @@ let terminate builder terminator =
   match builder.current with
   | None -> invariant "terminated a closed block"
   | Some block ->
-      builder.blocks_rev <-
+      let finished : Block.t =
         {
           label = block.label;
           hint = block.hint;
           instrs = List.rev block.instrs_rev;
           terminator;
         }
-        :: builder.blocks_rev;
+      in
+      builder.blocks_rev <- finished :: builder.blocks_rev;
       builder.current <- None
 
 let fresh_temp builder ty =
