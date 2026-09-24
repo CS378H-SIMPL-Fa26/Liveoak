@@ -6,47 +6,62 @@ type symbol = string
 type class_name = string
 type field_name = string
 type method_name = string
-type offset = Descriptor | Vtable | Field of int | Slot of int
 
-type operand =
-  | Temp of temp
-  | Var of var
-  | Global of symbol
-  | Str of string
-  | Int of int32
-  | Bool of bool
-  | Null
+module Offset = struct
+  type t = Descriptor | Vtable | Field of int | Slot of int
+end
+
+module Operand = struct
+  type t =
+    | Temp of temp
+    | Var of var
+    | Global of symbol
+    | Str of string
+    | Int of int32
+    | Bool of bool
+    | Null
+end
 
 type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 type unop = Ineg | Not
 
-type instr =
-  | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
-  | Unary of { dest : temp; op : unop; operand : operand }
-  | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : offset }
-  | Store of { base : operand; offset : offset; value : operand }
-  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
-  | Call of { dest : temp option; callee : symbol; args : operand list }
-  | Call_indirect of {
-      dest : temp option;
-      callee : operand;
-      args : operand list;
-    }
-  | Nullcheck of { ptr : operand; method_name : method_name }
+module Instr = struct
+  type t =
+    | Binary of { dest : temp; op : binop; lhs : Operand.t; rhs : Operand.t }
+    | Unary of { dest : temp; op : unop; operand : Operand.t }
+    | Copy of { dest : var; src : Operand.t }
+    | Load of { dest : temp; base : Operand.t; offset : Offset.t }
+    | Store of { base : Operand.t; offset : Offset.t; value : Operand.t }
+    | Gc_write_barrier of {
+        base : Operand.t;
+        offset : Offset.t;
+        value : Operand.t;
+      }
+    | Call of { dest : temp option; callee : symbol; args : Operand.t list }
+    | Call_indirect of {
+        dest : temp option;
+        callee : Operand.t;
+        args : Operand.t list;
+      }
+    | Nullcheck of { ptr : Operand.t; method_name : method_name }
+end
 
-type terminator =
-  | Br of label
-  | Cbr of { cond : operand; if_true : label; if_false : label }
-  | Ret of operand option
-  | Abort of { callee : symbol; args : operand list }
+module Terminator = struct
+  type t =
+    | Br of label
+    | Cbr of { cond : Operand.t; if_true : label; if_false : label }
+    | Ret of Operand.t option
+    | Abort of { callee : symbol; args : Operand.t list }
+end
 
-type block = {
-  label : label;
-  hint : string option;
-  instrs : instr list;
-  terminator : terminator;
-}
+module Block = struct
+  type t = {
+    label : label;
+    hint : string option;
+    instrs : Instr.t list;
+    terminator : Terminator.t;
+  }
+end
 
 module Method_ref = struct
   type t = { owner : class_name; name : method_name }
@@ -56,24 +71,28 @@ module Field = struct
   type t = { owner : class_name; name : field_name; ty : ty }
 end
 
-type class_ = {
-  name : class_name;
-  parent : class_name option;
-  fields : Field.t list;
-  vtable : Method_ref.t list;
-}
+module Class = struct
+  type t = {
+    name : class_name;
+    parent : class_name option;
+    fields : Field.t list;
+    vtable : Method_ref.t list;
+  }
+end
 
-type func = {
-  name : symbol;
-  params : (var * ty) list;
-  locals : (var * ty) list;
-  temps : (temp * ty) list;
-  ret : ty;
-  blocks : block list;
-}
+module Func = struct
+  type t = {
+    name : symbol;
+    params : (var * ty) list;
+    locals : (var * ty) list;
+    temps : (temp * ty) list;
+    ret : ty;
+    blocks : Block.t list;
+  }
+end
 
 type t = {
-  classes : class_ list;
+  classes : Class.t list;
   literals : string list;
-  functions : func list;
+  functions : Func.t list;
 }

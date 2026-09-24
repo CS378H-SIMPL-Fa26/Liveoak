@@ -1,4 +1,7 @@
 open Loir
+open Operand
+open Instr
+open Terminator
 open Loir_builder
 module T = Liveoak_sema.Typed_ast
 
@@ -8,7 +11,7 @@ let lower_ty : Liveoak_frontend.Ast.ty -> ty = function
   | TString | TClass _ | TNull -> TPtr
   | TVoid -> TVoid
 
-let lower_class layout (c : T.Class.t) =
+let lower_class layout (c : T.Class.t) : Class.t =
   {
     name = c.name;
     parent = c.parent;
@@ -101,7 +104,7 @@ let initialize_string_fields builder owner object_ =
           (Store
              {
                base = object_;
-               offset = Field field.index;
+               offset = Offset.Field field.index;
                value = Global Symbols.empty_string;
              }))
     (Layout.fields builder.layout owner)
@@ -111,7 +114,7 @@ let rec lower_expr builder (e : T.Expr.t) =
   match e.desc with
   | Lit literal -> lower_literal literal
   | Var binding -> lower_binding builder binding
-  | This -> Var "this"
+  | This -> Operand.Var "this"
   | Null -> Null
   | New (target, actuals) -> lower_new builder target actuals
   | MethodCall call -> (
@@ -126,19 +129,20 @@ let rec lower_expr builder (e : T.Expr.t) =
       value_call builder TBool Symbols.instanceof
         [ lower_expr builder operand; Global (Symbols.class_descriptor target) ]
 
-and lower_literal : Liveoak_frontend.Ast.lit -> operand = function
+and lower_literal : Liveoak_frontend.Ast.lit -> Operand.t = function
   | LInt n -> Int n
   | LBool b -> Bool b
   | LString "" -> Global Symbols.empty_string
   | LString bytes -> Str bytes
 
-and lower_binding builder : T.Binding.t -> operand = function
-  | Local v -> Var (var_name v)
-  | Field f ->
+and lower_binding builder : T.Binding.t -> Operand.t = function
+  | T.Binding.Local v -> Var (var_name v)
+  | T.Binding.Field f ->
       let dest = fresh_temp builder (lower_ty f.ty) in
-      emit builder (Load { dest; base = Var "this"; offset = Field f.index });
+      emit builder
+        (Load { dest; base = Var "this"; offset = Offset.Field f.index });
       Temp dest
-  | Global global -> Global (Symbols.global global)
+  | T.Binding.Global global -> Global (Symbols.global global)
 
 and lower_new builder target actuals =
   let actuals = List.map (lower_expr builder) actuals in
@@ -202,7 +206,8 @@ and lower_cast builder ty kind operand =
 and lower_call builder
     ({ receiver; target; actuals; dispatch } as call : T.Expr.call) =
   match receiver.desc with
-  | Var (Global global) -> lower_preamble_call builder global call
+  | T.Expr.Var (T.Binding.Global global) ->
+      lower_preamble_call builder global call
   | _ ->
       let receiver = lower_expr builder receiver in
       let actuals = List.map (lower_expr builder) actuals in
@@ -236,17 +241,17 @@ and lower_instance_call builder receiver target actuals dispatch =
       emit builder (Nullcheck { ptr = receiver; method_name = target.name });
       let descriptor = fresh_temp builder TAddr in
       emit builder
-        (Load { dest = descriptor; base = receiver; offset = Descriptor });
+        (Load { dest = descriptor; base = receiver; offset = Offset.Descriptor });
       let vtable = fresh_temp builder TAddr in
       emit builder
-        (Load { dest = vtable; base = Temp descriptor; offset = Vtable });
+        (Load { dest = vtable; base = Temp descriptor; offset = Offset.Vtable });
       let callee = fresh_temp builder TAddr in
       emit builder
         (Load
            {
              dest = callee;
              base = Temp vtable;
-             offset = Slot (Layout.slot builder.layout target);
+             offset = Offset.Slot (Layout.slot builder.layout target);
            });
       emit builder (Call_indirect { dest; callee = Temp callee; args }));
   Option.map (fun temp -> Temp temp) dest
@@ -270,12 +275,12 @@ and lower_condition builder (expression : T.Expr.t) if_true if_false =
   match expression.desc with
   | Lit (LBool value) ->
       terminate builder (Br (if value then if_true else if_false))
-  | Binary (And, lhs, rhs) ->
+  | T.Expr.Binary (And, lhs, rhs) ->
       let rhs_block = fresh_block builder "and rhs" in
       lower_condition builder lhs rhs_block.label if_false;
       start_block builder rhs_block;
       lower_condition builder rhs if_true if_false
-  | Binary (Or, lhs, rhs) ->
+  | T.Expr.Binary (Or, lhs, rhs) ->
       let rhs_block = fresh_block builder "or rhs" in
       lower_condition builder lhs if_true rhs_block.label;
       start_block builder rhs_block;
@@ -303,7 +308,7 @@ let is_pointer_ty : Liveoak_frontend.Ast.ty -> bool = function
   | TString | TClass _ | TNull -> true
   | TInt | TBool | TVoid -> false
 
-let default_value : Liveoak_frontend.Ast.ty -> operand = function
+let default_value : Liveoak_frontend.Ast.ty -> Operand.t = function
   | TInt -> Int 0l
   | TBool -> Bool false
   | TString -> Global Symbols.empty_string
@@ -327,10 +332,10 @@ let rec lower_stmt builder loop_exit (stmt : T.Stmt.t) =
       if is_pointer_ty field.ty then
         emit builder
           (Gc_write_barrier
-             { base = Var "this"; offset = Field field.index; value })
+             { base = Var "this"; offset = Offset.Field field.index; value })
       else
         emit builder
-          (Store { base = Var "this"; offset = Field field.index; value })
+          (Store { base = Var "this"; offset = Offset.Field field.index; value })
   | CallStmt call -> ignore (lower_call builder call)
   | If (condition, yes, no) -> lower_if builder loop_exit condition yes no
   | While (condition, body) -> lower_while builder condition body
@@ -380,7 +385,7 @@ and lower_while builder condition body =
 
 let vars vars = List.map (fun (v : T.Var.t) -> (var_name v, lower_ty v.ty)) vars
 
-let finish_func builder ~name ~params ~locals ~ret =
+let finish_func builder ~name ~params ~locals ~ret : Func.t =
   if Option.is_some builder.current then invariant "finalized an open block";
   {
     name;
@@ -438,7 +443,7 @@ let lower_start layout =
   terminate builder (Ret (Some result));
   finish_func builder ~name:Symbols.start ~params:[] ~locals:[] ~ret:TInt
 
-let lower (T.Program classes) layout : t =
+let lower (T.Program classes) layout : Loir.t =
   {
     classes = List.map (lower_class layout) classes;
     literals = Layout.literals layout;

@@ -20,50 +20,63 @@ type method_name = string
 (** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
     [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
     vtable base. The backend resolves each to a byte offset. *)
-type offset = Descriptor | Vtable | Field of int | Slot of int
+module Offset : sig
+  type t = Descriptor | Vtable | Field of int | Slot of int
+end
 
-type operand =
-  | Temp of temp
-  | Var of var
-  | Global of symbol
-  | Str of string
-  | Int of int32
-  | Bool of bool
-  | Null
+module Operand : sig
+  type t =
+    | Temp of temp
+    | Var of var
+    | Global of symbol
+    | Str of string
+    | Int of int32
+    | Bool of bool
+    | Null
+end
 
 (** String operations are lowered to runtime calls. *)
 type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
 
 type unop = Ineg | Not
 
-type instr =
-  | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
-  | Unary of { dest : temp; op : unop; operand : operand }
-  | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : offset }
-  | Store of { base : operand; offset : offset; value : operand }
-  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
-      (** [offset] is a [Field]. The call performs the pointer store too. *)
-  | Call of { dest : temp option; callee : symbol; args : operand list }
-  | Call_indirect of {
-      dest : temp option;
-      callee : operand;
-      args : operand list;
-    }
-  | Nullcheck of { ptr : operand; method_name : method_name }
+module Instr : sig
+  type t =
+    | Binary of { dest : temp; op : binop; lhs : Operand.t; rhs : Operand.t }
+    | Unary of { dest : temp; op : unop; operand : Operand.t }
+    | Copy of { dest : var; src : Operand.t }
+    | Load of { dest : temp; base : Operand.t; offset : Offset.t }
+    | Store of { base : Operand.t; offset : Offset.t; value : Operand.t }
+    | Gc_write_barrier of {
+        base : Operand.t;
+        offset : Offset.t;
+        value : Operand.t;
+      }  (** [offset] is a [Field]. The call performs the pointer store too. *)
+    | Call of { dest : temp option; callee : symbol; args : Operand.t list }
+    | Call_indirect of {
+        dest : temp option;
+        callee : Operand.t;
+        args : Operand.t list;
+      }
+    | Nullcheck of { ptr : Operand.t; method_name : method_name }
+end
 
-type terminator =
-  | Br of label
-  | Cbr of { cond : operand; if_true : label; if_false : label }
-  | Ret of operand option
-  | Abort of { callee : symbol; args : operand list }
+module Terminator : sig
+  type t =
+    | Br of label
+    | Cbr of { cond : Operand.t; if_true : label; if_false : label }
+    | Ret of Operand.t option
+    | Abort of { callee : symbol; args : Operand.t list }
+end
 
-type block = {
-  label : label;
-  hint : string option;
-  instrs : instr list;
-  terminator : terminator;
-}
+module Block : sig
+  type t = {
+    label : label;
+    hint : string option;
+    instrs : Instr.t list;
+    terminator : Terminator.t;
+  }
+end
 
 module Method_ref : sig
   type t = { owner : class_name; name : method_name }
@@ -73,25 +86,29 @@ module Field : sig
   type t = { owner : class_name; name : field_name; ty : ty }
 end
 
-type class_ = {
-  name : class_name;
-  parent : class_name option;
-  fields : Field.t list;  (** Effective fields in offset order. *)
-  vtable : Method_ref.t list;  (** Effective implementations in slot order. *)
-}
+module Class : sig
+  type t = {
+    name : class_name;
+    parent : class_name option;
+    fields : Field.t list;  (** Effective fields in offset order. *)
+    vtable : Method_ref.t list;  (** Effective implementations in slot order. *)
+  }
+end
 
-type func = {
-  name : symbol;
-  params : (var * ty) list;
-  locals : (var * ty) list;
-  temps : (temp * ty) list;
-      (** Types of generated temporaries, used to identify GC roots. *)
-  ret : ty;
-  blocks : block list;  (** The first block is the entry. *)
-}
+module Func : sig
+  type t = {
+    name : symbol;
+    params : (var * ty) list;
+    locals : (var * ty) list;
+    temps : (temp * ty) list;
+        (** Types of generated temporaries, used to identify GC roots. *)
+    ret : ty;
+    blocks : Block.t list;  (** The first block is the entry. *)
+  }
+end
 
 type t = {
-  classes : class_ list;
+  classes : Class.t list;
   literals : string list;  (** Sorted, deduplicated literal bytes. *)
-  functions : func list;
+  functions : Func.t list;
 }
