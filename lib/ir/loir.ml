@@ -6,6 +6,7 @@ type symbol = string
 type class_name = string
 type field_name = string
 type method_name = string
+type offset = Descriptor | Vtable | Field of int | Slot of int
 
 type operand =
   | Temp of temp
@@ -23,9 +24,9 @@ type instr =
   | Binary of { dest : temp; op : binop; lhs : operand; rhs : operand }
   | Unary of { dest : temp; op : unop; operand : operand }
   | Copy of { dest : var; src : operand }
-  | Load of { dest : temp; base : operand; offset : int }
-  | Store of { base : operand; offset : int; value : operand }
-  | Gc_write_barrier of { base : operand; offset : int; value : operand }
+  | Load of { dest : temp; base : operand; offset : offset }
+  | Store of { base : operand; offset : offset; value : operand }
+  | Gc_write_barrier of { base : operand; offset : offset; value : operand }
   | Call of { dest : temp option; callee : symbol; args : operand list }
   | Call_indirect of {
       dest : temp option;
@@ -52,7 +53,7 @@ module Method_ref = struct
 end
 
 module Field = struct
-  type t = { owner : class_name; name : field_name; ty : ty; offset : int }
+  type t = { owner : class_name; name : field_name; ty : ty }
 end
 
 type class_ = {
