@@ -95,7 +95,7 @@ module Expr : sig
   }
 
   and kind =
-    | Lit of Ast.lit
+    | Lit of Ast.Expr.lit
     | Var of Binding.t
     | This  (** [ty] is the enclosing class. *)
     | Null  (** [ty] is [Ty.Null]. *)

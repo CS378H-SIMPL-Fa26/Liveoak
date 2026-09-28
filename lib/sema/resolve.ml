@@ -20,27 +20,27 @@ let check_class_ty st ~loc = function
   | Ty.Class name -> ignore (class_scope st ~loc name : Symtab.Class_scope.t)
   | Ty.Int | Ty.Bool | Ty.String | Ty.Null | Ty.Void -> ()
 
-let explicit_constructors (c : Ast.class_decl) =
+let explicit_constructors (c : Ast.Class.t) =
   Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
 
 (* Stage 1: register every class and member signature before looking up types. *)
 (* Objects are laid out parent-first, so a class's own fields are indexed
    after every field it inherits. The inheritance check has already excluded
    cycles and unknown parents. *)
-let rec effective_field_count (table : Ast.class_decl SMap.t) (name : string) :
-    int =
+let rec effective_field_count (table : Ast.Class.t SMap.t) (name : string) : int
+    =
   let c = SMap.find name table in
   let own =
     List.fold_left
-      (fun n (d : Ast.var_decl) -> n + List.length (Nonempty.to_list d.names))
+      (fun n (d : Ast.Var_decl.t) -> n + List.length (Nonempty.to_list d.names))
       0 c.fields
   in
   own + Option.fold ~none:0 ~some:(effective_field_count table) c.parent
 
-let collect_class table st (c : Ast.class_decl) =
-  if c.class_name = "Input" || c.class_name = "Output" then
-    Diag.errorf ~code:Error_code.E_RESERVED_CLASS_NAME ~loc:c.class_loc
-      "class name '%s' is reserved by the preamble" c.class_name;
+let collect_class table st (c : Ast.Class.t) =
+  if c.name = "Input" || c.name = "Output" then
+    Diag.errorf ~code:Error_code.E_RESERVED_CLASS_NAME ~loc:c.loc
+      "class name '%s' is reserved by the preamble" c.name;
   let scope, base =
     match c.parent with
     | None -> (Symtab.Class_scope.empty, 0)
@@ -50,11 +50,11 @@ let collect_class table st (c : Ast.class_decl) =
   in
   let scope, _ =
     List.fold_left
-      (fun (scope, index) (d : Ast.var_decl) ->
+      (fun (scope, index) (d : Ast.Var_decl.t) ->
         Nonempty.to_list d.names
         |> List.fold_left
              (fun (scope, index) (name, loc) ->
-               let field = Symtab.Field.create ~index ~ty:d.vty ~loc in
+               let field = Symtab.Field.create ~index ~ty:d.ty ~loc in
                ( Symtab.Class_scope.add_field scope ~field_name:name field,
                  index + 1 ))
              (scope, index))
@@ -62,13 +62,13 @@ let collect_class table st (c : Ast.class_decl) =
   in
   let scope =
     List.fold_left
-      (fun scope (m : Ast.method_decl) ->
+      (fun scope (m : Ast.Method.t) ->
         let signature =
-          Symtab.Method_sig.create ~owner:c.class_name
-            ~formals:(List.map (fun (f : Ast.formal) -> f.fty) m.formals)
-            ~ret:m.ret ~loc:m.mloc
+          Symtab.Method_sig.create ~owner:c.name
+            ~formals:(List.map (fun (f : Ast.Formal.t) -> f.ty) m.formals)
+            ~ret:m.ret ~loc:m.loc
         in
-        Symtab.Class_scope.add_method scope ~name:m.mname ~signature
+        Symtab.Class_scope.add_method scope ~name:m.name ~signature
           ~scope:Symtab.Method_scope.empty)
       scope c.methods
   in
@@ -80,17 +80,16 @@ let collect_class table st (c : Ast.class_decl) =
             (fun (_, (f : Symtab.Field.t)) -> f.ty)
             (Symtab.Class_scope.get_fields scope)
         in
-        Symtab.Class_scope.add_constructor scope ~formals ~loc:c.class_loc
+        Symtab.Class_scope.add_constructor scope ~formals ~loc:c.loc
     | Some ctors ->
         List.fold_left
-          (fun scope (ctor : Ast.constructor_decl) ->
+          (fun scope (ctor : Ast.Constructor.t) ->
             Symtab.Class_scope.add_constructor scope
-              ~formals:
-                (List.map (fun (f : Ast.formal) -> f.fty) ctor.ctor_formals)
-              ~loc:ctor.ctor_loc)
+              ~formals:(List.map (fun (f : Ast.Formal.t) -> f.ty) ctor.formals)
+              ~loc:ctor.loc)
           scope (Nonempty.to_list ctors)
   in
-  Symtab.add_class st ~name:c.class_name ~loc:c.class_loc scope
+  Symtab.add_class st ~name:c.name ~loc:c.loc scope
 
 let scope_of_body st formals decls =
   let bind kind (scope, slot) (name, ty, loc) =
@@ -100,13 +99,13 @@ let scope_of_body st formals decls =
     (Symtab.Method_scope.add_binding scope ~var_name:name binding, slot + 1)
   in
   let formals =
-    List.map (fun (f : Ast.formal) -> (f.fname, f.fty, f.floc)) formals
+    List.map (fun (f : Ast.Formal.t) -> (f.name, f.ty, f.loc)) formals
   in
   let locals =
     List.concat_map
-      (fun (d : Ast.var_decl) ->
+      (fun (d : Ast.Var_decl.t) ->
         List.map
-          (fun (name, loc) -> (name, d.vty, loc))
+          (fun (name, loc) -> (name, d.ty, loc))
           (Nonempty.to_list d.names))
       decls
   in
@@ -119,8 +118,8 @@ let scope_of_body st formals decls =
   fst (List.fold_left (bind Symtab.Binding.Local) state locals)
 
 (* Stage 2: validate declared types and build each method/constructor frame. *)
-let collect_scopes st (c : Ast.class_decl) =
-  let scope = class_scope st ~loc:c.class_loc c.class_name in
+let collect_scopes st (c : Ast.Class.t) =
+  let scope = class_scope st ~loc:c.loc c.name in
   List.iter
     (fun (name, (f : Symtab.Field.t)) ->
       reject_reserved_var ~loc:f.loc name;
@@ -128,31 +127,30 @@ let collect_scopes st (c : Ast.class_decl) =
     (Symtab.Class_scope.get_fields scope);
   let scope =
     List.fold_left
-      (fun scope (ctor : Ast.constructor_decl) ->
+      (fun scope (ctor : Ast.Constructor.t) ->
         let body_scope =
-          scope_of_body st ctor.ctor_formals
-            (ctor.ctor_decls @ Wellformed.hoisted_stmt_decls ctor.ctor_stmts)
+          scope_of_body st ctor.formals
+            (ctor.decls @ Wellformed.hoisted_stmt_decls ctor.stmts)
         in
         Symtab.Class_scope.set_constructor_scope scope
-          ~arity:(List.length ctor.ctor_formals)
-          body_scope)
+          ~arity:(List.length ctor.formals) body_scope)
       scope (explicit_constructors c)
   in
   let scope =
     List.fold_left
-      (fun scope (m : Ast.method_decl) ->
-        check_class_ty st ~loc:m.mloc m.ret;
+      (fun scope (m : Ast.Method.t) ->
+        check_class_ty st ~loc:m.loc m.ret;
         let body_scope =
           scope_of_body st m.formals (Wellformed.hoisted_decls m.body)
         in
         let signature =
-          Option.get (Symtab.Class_scope.get_method_sig scope ~name:m.mname)
+          Option.get (Symtab.Class_scope.get_method_sig scope ~name:m.name)
         in
-        Symtab.Class_scope.add_method scope ~name:m.mname ~signature
+        Symtab.Class_scope.add_method scope ~name:m.name ~signature
           ~scope:body_scope)
       scope c.methods
   in
-  Symtab.add_class st ~name:c.class_name ~loc:c.class_loc scope
+  Symtab.add_class st ~name:c.name ~loc:c.loc scope
 
 (* Stage 3: resolve body names and constructor targets. Method lookup waits
    for the receiver type in the typechecking pass. *)
@@ -172,21 +170,21 @@ let resolve_assign_target st ~owner ~scope ~loc name =
         "pre-bound name '%s' cannot be assigned" name
   | Some (Frame _ | Field _) -> ()
 
-let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
+let rec resolve_expr st ~owner ~scope (e : Ast.Expr.t) =
   let expr = resolve_expr st ~owner ~scope in
   match e.desc with
   | Lit _ | Null -> ()
   | This -> () (* Every LO-3 body has an enclosing class instance. *)
-  | Var name -> resolve_var st ~owner ~scope ~loc:e.eloc name
+  | Var name -> resolve_var st ~owner ~scope ~loc:e.loc name
   | New (name, args) ->
-      let target = class_scope st ~loc:e.eloc name in
+      let target = class_scope st ~loc:e.loc name in
       if name = "Input" || name = "Output" then
-        Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.eloc
+        Diag.errorf ~code:Error_code.E_NAME_RESOLUTION_OTHER ~loc:e.loc
           "preamble class '%s' cannot be instantiated" name;
       let arity = List.length args in
       if Option.is_none (Symtab.Class_scope.get_constructor_sig target ~arity)
       then
-        Diag.errorf ~code:Error_code.E_ARITY_MISMATCH ~loc:e.eloc
+        Diag.errorf ~code:Error_code.E_ARITY_MISMATCH ~loc:e.loc
           "class '%s' has no constructor of arity %d" name arity;
       List.iter expr args
   | MethodCall (receiver, _, args) ->
@@ -202,20 +200,20 @@ let rec resolve_expr st ~owner ~scope (e : Ast.expr) =
       expr yes;
       expr no
   | Cast (ty, operand) ->
-      check_class_ty st ~loc:e.eloc ty;
+      check_class_ty st ~loc:e.loc ty;
       expr operand
   | InstanceOf (operand, name) ->
-      ignore (class_scope st ~loc:e.eloc name : Symtab.Class_scope.t);
+      ignore (class_scope st ~loc:e.loc name : Symtab.Class_scope.t);
       expr operand
 
-let rec resolve_stmt st ~owner ~scope (s : Ast.stmt) =
+let rec resolve_stmt st ~owner ~scope (s : Ast.Stmt.t) =
   let expr = resolve_expr st ~owner ~scope in
-  let block (b : Ast.block) =
+  let block (b : Ast.Stmt.block) =
     Nonempty.iter (resolve_stmt st ~owner ~scope) b.stmts
   in
   match s.desc with
   | Assign (name, value) ->
-      resolve_assign_target st ~owner ~scope ~loc:s.sloc name;
+      resolve_assign_target st ~owner ~scope ~loc:s.loc name;
       expr value
   | CallStmt (receiver, _, args) ->
       expr receiver;
@@ -259,18 +257,18 @@ let check_delegation_cycles owner scope =
     (fun (arity, _, _) -> visit [] arity)
     (Symtab.Class_scope.get_constructors scope)
 
-let resolve_class st (c : Ast.class_decl) =
-  let owner = c.class_name in
-  let cs = class_scope st ~loc:c.class_loc owner in
+let resolve_class st (c : Ast.Class.t) =
+  let owner = c.name in
+  let cs = class_scope st ~loc:c.loc owner in
   let cs =
     List.fold_left
-      (fun cs (ctor : Ast.constructor_decl) ->
-        let arity = List.length ctor.ctor_formals in
+      (fun cs (ctor : Ast.Constructor.t) ->
+        let arity = List.length ctor.formals in
         let scope =
           Option.get (Symtab.Class_scope.get_constructor_scope cs ~arity)
         in
         let cs =
-          match ctor.ctor_delegate with
+          match ctor.delegate with
           | None -> cs
           | Some (This args) ->
               let target = List.length args in
@@ -279,7 +277,7 @@ let resolve_class st (c : Ast.class_decl) =
                   (Symtab.Class_scope.get_constructor_sig cs ~arity:target)
               then
                 Diag.errorf ~code:Error_code.E_DELEGATION_ARITY_MISMATCH
-                  ~loc:ctor.ctor_loc
+                  ~loc:ctor.loc
                   "class '%s' has no delegation target of arity %d" owner target;
               List.iter (resolve_expr st ~owner ~scope) args;
               Symtab.Class_scope.set_delegation cs ~arity (Sibling target)
@@ -290,34 +288,34 @@ let resolve_class st (c : Ast.class_decl) =
               if
                 Option.is_none
                   (Symtab.Class_scope.get_constructor_sig
-                     (class_scope st ~loc:ctor.ctor_loc parent)
+                     (class_scope st ~loc:ctor.loc parent)
                      ~arity:target)
               then
                 Diag.errorf ~code:Error_code.E_DELEGATION_ARITY_MISMATCH
-                  ~loc:ctor.ctor_loc
+                  ~loc:ctor.loc
                   "parent class '%s' of '%s' has no constructor of arity %d"
                   parent owner target;
               List.iter (resolve_expr st ~owner ~scope) args;
               Symtab.Class_scope.set_delegation cs ~arity (Parent target)
         in
-        List.iter (resolve_stmt st ~owner ~scope) ctor.ctor_stmts;
+        List.iter (resolve_stmt st ~owner ~scope) ctor.stmts;
         cs)
       cs (explicit_constructors c)
   in
   check_delegation_cycles owner cs;
   List.iter
-    (fun (m : Ast.method_decl) ->
+    (fun (m : Ast.Method.t) ->
       let scope =
-        Option.get (Symtab.Class_scope.get_method_scope cs ~name:m.mname)
+        Option.get (Symtab.Class_scope.get_method_scope cs ~name:m.name)
       in
       Nonempty.iter (resolve_stmt st ~owner ~scope) m.body.stmts)
     c.methods;
-  Symtab.add_class st ~name:owner ~loc:c.class_loc cs
+  Symtab.add_class st ~name:owner ~loc:c.loc cs
 
 let resolve_classes classes =
   let table =
     List.fold_left
-      (fun table (c : Ast.class_decl) -> SMap.add c.class_name c table)
+      (fun table (c : Ast.Class.t) -> SMap.add c.name c table)
       SMap.empty classes
   in
   let st = List.fold_left (collect_class table) Symtab.empty classes in

@@ -56,7 +56,7 @@ module Expr = struct
   type t = { desc : kind; ty : Ty.t; loc : Loc.t }
 
   and kind =
-    | Lit of Ast.lit
+    | Lit of Ast.Expr.lit
     | Var of Binding.t
     | This
     | Null

@@ -5,12 +5,12 @@ open Liveoak_frontend
    enclosing body, so every declaration competes for the one namespace. The
    walk is pre-order, which is source order, so the earlier of two duplicates
    is the one reported as already declared. *)
-let rec hoisted_decls (b : Ast.block) : Ast.var_decl list =
-  b.bdecls @ hoisted_stmt_decls (Nonempty.to_list b.stmts)
+let rec hoisted_decls (b : Ast.Stmt.block) : Ast.Var_decl.t list =
+  b.decls @ hoisted_stmt_decls (Nonempty.to_list b.stmts)
 
 and hoisted_stmt_decls stmts =
   List.concat_map
-    (fun (s : Ast.stmt) ->
+    (fun (s : Ast.Stmt.t) ->
       match s.desc with
       | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
       | While (_, body) -> hoisted_decls body
@@ -19,19 +19,20 @@ and hoisted_stmt_decls stmts =
 
 (* No name may be declared twice in the same scope. Formals share the body's
    one namespace; a local colliding with a formal gets its specific code. *)
-let check_scope (formals : Ast.formal list) (decls : Ast.var_decl list) : unit =
+let check_scope (formals : Ast.Formal.t list) (decls : Ast.Var_decl.t list) :
+    unit =
   let seen = Hashtbl.create 16 in
   List.iter
-    (fun (f : Ast.formal) ->
-      match Hashtbl.find_opt seen f.fname with
+    (fun (f : Ast.Formal.t) ->
+      match Hashtbl.find_opt seen f.name with
       | Some (first_loc, _) ->
-          Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:f.floc
-            "formal parameter '%s' is already declared (line %a)" f.fname Loc.pp
+          Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:f.loc
+            "formal parameter '%s' is already declared (line %a)" f.name Loc.pp
             first_loc
-      | None -> Hashtbl.add seen f.fname (f.floc, `Formal))
+      | None -> Hashtbl.add seen f.name (f.loc, `Formal))
     formals;
   List.iter
-    (fun (d : Ast.var_decl) ->
+    (fun (d : Ast.Var_decl.t) ->
       Nonempty.iter
         (fun (name, loc) ->
           match Hashtbl.find_opt seen name with
@@ -47,16 +48,16 @@ let check_scope (formals : Ast.formal list) (decls : Ast.var_decl list) : unit =
         d.names)
     decls
 
-let rec check_breaks ~(in_loop : bool) (b : Ast.block) : unit =
+let rec check_breaks ~(in_loop : bool) (b : Ast.Stmt.block) : unit =
   check_stmt_breaks ~in_loop (Nonempty.to_list b.stmts)
 
 and check_stmt_breaks ~in_loop stmts =
   List.iter
-    (fun (s : Ast.stmt) ->
+    (fun (s : Ast.Stmt.t) ->
       match s.desc with
-      | Ast.Break ->
+      | Ast.Stmt.Break ->
           if not in_loop then
-            Diag.errorf ~code:Error_code.E_BREAK_OUTSIDE_LOOP ~loc:s.sloc
+            Diag.errorf ~code:Error_code.E_BREAK_OUTSIDE_LOOP ~loc:s.loc
               "'break' has no enclosing 'while' loop"
       | If (_, then_, else_) ->
           check_breaks ~in_loop then_;
@@ -65,9 +66,9 @@ and check_stmt_breaks ~in_loop stmts =
       | Assign _ | CallStmt _ | SuperCallStmt _ | Return _ | Skip -> ())
     stmts
 
-let rec returns (b : Ast.block) : bool =
+let rec returns (b : Ast.Stmt.block) : bool =
   List.exists
-    (fun (s : Ast.stmt) ->
+    (fun (s : Ast.Stmt.t) ->
       match s.desc with
       | Return _ -> true
       | If (_, then_, else_) -> returns then_ && returns else_
@@ -75,45 +76,45 @@ let rec returns (b : Ast.block) : bool =
           false)
     (Nonempty.to_list b.stmts)
 
-let check_returns (m : Ast.method_decl) : unit =
+let check_returns (m : Ast.Method.t) : unit =
   if not (returns m.body) then
-    Diag.errorf ~code:Error_code.E_RETURN_MISSING ~loc:m.mloc
-      "method '%s' can reach the end of its body without returning" m.mname
+    Diag.errorf ~code:Error_code.E_RETURN_MISSING ~loc:m.loc
+      "method '%s' can reach the end of its body without returning" m.name
 
-let check_method_names (methods : Ast.method_decl list) : unit =
+let check_method_names (methods : Ast.Method.t list) : unit =
   let seen = Hashtbl.create 16 in
   List.iter
-    (fun (m : Ast.method_decl) ->
-      match Hashtbl.find_opt seen m.mname with
+    (fun (m : Ast.Method.t) ->
+      match Hashtbl.find_opt seen m.name with
       | Some first_loc ->
-          Diag.errorf ~code:Error_code.E_DUPLICATE_METHOD ~loc:m.mloc
-            "method '%s' is already declared (line %a)" m.mname Loc.pp first_loc
-      | None -> Hashtbl.add seen m.mname m.mloc)
+          Diag.errorf ~code:Error_code.E_DUPLICATE_METHOD ~loc:m.loc
+            "method '%s' is already declared (line %a)" m.name Loc.pp first_loc
+      | None -> Hashtbl.add seen m.name m.loc)
     methods
 
 (* LO-3 checks use only declaration and statement structure. Names and
    expression types are deliberately left to later passes. *)
 let check_body_decls formals decls =
   List.iter
-    (fun (f : Ast.formal) ->
-      if Ty.equal f.fty Void then
-        Diag.errorf ~code:Error_code.E_FORMAL_TYPED_VOID ~loc:f.floc
-          "formal parameter '%s' cannot have type void" f.fname)
+    (fun (f : Ast.Formal.t) ->
+      if Ty.equal f.ty Void then
+        Diag.errorf ~code:Error_code.E_FORMAL_TYPED_VOID ~loc:f.loc
+          "formal parameter '%s' cannot have type void" f.name)
     formals;
   List.iter
-    (fun (d : Ast.var_decl) ->
-      if Ty.equal d.vty Void then
-        Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:d.dloc
+    (fun (d : Ast.Var_decl.t) ->
+      if Ty.equal d.ty Void then
+        Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:d.loc
           "local variables cannot have type void")
     decls;
   check_scope formals decls
 
 let rec forbid_returns ~code ~context stmts =
   List.iter
-    (fun (s : Ast.stmt) ->
+    (fun (s : Ast.Stmt.t) ->
       match s.desc with
       | Return _ ->
-          Diag.errorf ~code ~loc:s.sloc "return is not allowed in %s" context
+          Diag.errorf ~code ~loc:s.loc "return is not allowed in %s" context
       | If (_, yes, no) ->
           forbid_returns ~code ~context (Nonempty.to_list yes.stmts);
           forbid_returns ~code ~context (Nonempty.to_list no.stmts)
@@ -122,29 +123,28 @@ let rec forbid_returns ~code ~context stmts =
       | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Skip -> ())
     stmts
 
-let check_constructor (c : Ast.constructor_decl) =
+let check_constructor (c : Ast.Constructor.t) =
   (* check 1: well-formed formals *)
-  check_body_decls c.ctor_formals
-    (c.ctor_decls @ hoisted_stmt_decls c.ctor_stmts);
+  check_body_decls c.formals (c.decls @ hoisted_stmt_decls c.stmts);
   (* check 2: nonempty block *)
-  if Option.is_none c.ctor_delegate && c.ctor_stmts = [] then
-    (* note that a delegate constructor is not included in ctor_stmts *)
-    Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:c.ctor_loc
-      "constructor '%s' must contain a delegation or statement" c.ctor_name;
+  if Option.is_none c.delegate && c.stmts = [] then
+    (* note that a delegate constructor is not included in stmts *)
+    Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:c.loc
+      "constructor '%s' must contain a delegation or statement" c.name;
   (* check 3: well-formed breaks *)
-  check_stmt_breaks ~in_loop:false c.ctor_stmts;
+  check_stmt_breaks ~in_loop:false c.stmts;
   (* check 4: no returns *)
   forbid_returns ~code:Error_code.E_RETURN_IN_CONSTRUCTOR
-    ~context:"a constructor" c.ctor_stmts
+    ~context:"a constructor" c.stmts
 
-let check_class (c : Ast.class_decl) =
+let check_class (c : Ast.Class.t) =
   (* check 1: field names are unique, non-void *)
   let fields = Hashtbl.create 16 in
   List.iter
-    (fun (d : Ast.var_decl) ->
-      match Ty.equal d.vty Void with
+    (fun (d : Ast.Var_decl.t) ->
+      match Ty.equal d.ty Void with
       | true ->
-          Diag.errorf ~code:Error_code.E_FIELD_TYPED_VOID ~loc:d.dloc
+          Diag.errorf ~code:Error_code.E_FIELD_TYPED_VOID ~loc:d.loc
             "fields cannot have type void"
       | false ->
           Nonempty.iter
@@ -162,15 +162,15 @@ let check_class (c : Ast.class_decl) =
   (* check 2: constructor arities are unique *)
   let arities = Hashtbl.create 8 in
   List.iter
-    (fun (ctor : Ast.constructor_decl) ->
-      let arity = List.length ctor.ctor_formals in
+    (fun (ctor : Ast.Constructor.t) ->
+      let arity = List.length ctor.formals in
       match Hashtbl.find_opt arities arity with
       | Some first ->
           Diag.errorf ~code:Error_code.E_DUPLICATE_CONSTRUCTOR_ARITY
-            ~loc:ctor.ctor_loc
-            "constructor '%s' of arity %d is already declared (line %a)"
-            c.class_name arity Loc.pp first
-      | None -> Hashtbl.add arities arity ctor.ctor_loc)
+            ~loc:ctor.loc
+            "constructor '%s' of arity %d is already declared (line %a)" c.name
+            arity Loc.pp first
+      | None -> Hashtbl.add arities arity ctor.loc)
     constructors;
   (* check 3: well-formed methods *)
   check_method_names c.methods;
@@ -178,7 +178,7 @@ let check_class (c : Ast.class_decl) =
   List.iter check_constructor constructors;
   (* check 5: well-formed method bodies *)
   List.iter
-    (fun (m : Ast.method_decl) ->
+    (fun (m : Ast.Method.t) ->
       check_body_decls m.formals (hoisted_decls m.body);
       check_breaks ~in_loop:false m.body;
       if Ty.equal m.ret Void then
@@ -191,12 +191,12 @@ let check_class (c : Ast.class_decl) =
 let check_classes classes =
   let seen = Hashtbl.create 16 in
   List.iter
-    (fun (c : Ast.class_decl) ->
-      match Hashtbl.find_opt seen c.class_name with
+    (fun (c : Ast.Class.t) ->
+      match Hashtbl.find_opt seen c.name with
       | Some first ->
-          Diag.errorf ~code:Error_code.E_DUPLICATE_CLASS_NAME ~loc:c.class_loc
-            "class '%s' is already declared (line %a)" c.class_name Loc.pp first
-      | None -> Hashtbl.add seen c.class_name c.class_loc)
+          Diag.errorf ~code:Error_code.E_DUPLICATE_CLASS_NAME ~loc:c.loc
+            "class '%s' is already declared (line %a)" c.name Loc.pp first
+      | None -> Hashtbl.add seen c.name c.loc)
     classes;
   List.iter check_class classes
 

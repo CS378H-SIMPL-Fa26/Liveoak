@@ -1,6 +1,5 @@
 open Liveoak_support
 open Liveoak_frontend
-open Ast
 open Typed_ast
 
 let internal ~loc message =
@@ -40,7 +39,7 @@ let related ctx a b =
   || Symtab.subtype ctx.symbols ~sub:b ~super:a
 
 (* Operand types select the monomorphic operator and its result type. *)
-let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ty.t)
+let resolve_binary ctx ~(loc : Loc.t) (op : Ast.Expr.binop) (left : Ty.t)
     (right : Ty.t) : Expr.binop * Ty.t =
   match (op, left, right) with
   | Add, Ty.Int, Ty.Int -> (Iadd, Ty.Int)
@@ -67,7 +66,7 @@ let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ty.t)
         (Ast_printer.string_of_binop op)
         (Ty.to_string left) (Ty.to_string right)
 
-let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ty.t) :
+let resolve_unary ~(loc : Loc.t) (op : Ast.Expr.unop) (operand : Ty.t) :
     Expr.unop * Ty.t =
   match (op, operand) with
   | Neg, Ty.Int -> (Ineg, Ty.Int)
@@ -133,8 +132,8 @@ let constructor_ref ctx ~loc owner arity : Constructor_ref.t =
 
 let expr ~loc ty desc : Expr.t = { desc; ty; loc }
 
-let rec infer_expr ctx (source : Ast.expr) : Expr.t =
-  let loc = source.eloc in
+let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
+  let loc = source.loc in
   match source.desc with
   | Lit (LInt _ as l) -> expr ~loc Ty.Int (Lit l)
   | Lit (LBool _ as l) -> expr ~loc Ty.Bool (Lit l)
@@ -240,9 +239,9 @@ and check_actuals ctx ~loc ~context params args =
     (List.combine params args)
 
 and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
-  (match receiver.Ast.desc with
+  (match receiver.Ast.Expr.desc with
   | Null ->
-      Diag.errorf ~code:Error_code.E_NULL_LITERAL_RECEIVER ~loc:receiver.eloc
+      Diag.errorf ~code:Error_code.E_NULL_LITERAL_RECEIVER ~loc:receiver.loc
         "a null literal cannot be a method receiver"
   | _ -> ());
   let receiver = infer_expr ctx receiver in
@@ -301,8 +300,8 @@ let check_assignment ctx (target : Target.t) value : Stmt.kind =
   in
   Assign (target, value)
 
-let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
-  let loc = s.sloc in
+let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
+  let loc = s.loc in
   let desc : Stmt.kind =
     match s.desc with
     | Assign (name, value) ->
@@ -340,7 +339,7 @@ let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
   in
   { desc; loc }
 
-and check_block ctx (b : Ast.block) = Nonempty.map (check_stmt ctx) b.stmts
+and check_block ctx (b : Ast.Stmt.block) = Nonempty.map (check_stmt ctx) b.stmts
 
 let frame_vars scope =
   let formals, locals =
@@ -351,66 +350,66 @@ let frame_vars scope =
   let vars = List.map (fun (name, b) -> var_of_binding name b) in
   (vars formals, vars locals)
 
-let check_method symbols owner class_scope (m : Ast.method_decl) : Method.t =
+let check_method symbols owner class_scope (m : Ast.Method.t) : Method.t =
   let sg =
-    Symtab.Class_scope.get_method_sig class_scope ~name:m.mname
-    |> require ~loc:m.mloc "missing method signature"
+    Symtab.Class_scope.get_method_sig class_scope ~name:m.name
+    |> require ~loc:m.loc "missing method signature"
   in
   let scope =
-    Symtab.Class_scope.get_method_scope class_scope ~name:m.mname
-    |> require ~loc:m.mloc "missing method scope"
+    Symtab.Class_scope.get_method_scope class_scope ~name:m.name
+    |> require ~loc:m.loc "missing method scope"
   in
   let ctx = { symbols; owner; scope; return_ty = Some sg.ret } in
   let formals, locals = frame_vars scope in
   {
-    target = method_ref m.mname sg;
+    target = method_ref m.name sg;
     formals;
     locals;
     body = Source (check_block ctx m.body);
-    loc = m.mloc;
+    loc = m.loc;
   }
 
-let check_constructor symbols owner class_scope (c : Ast.constructor_decl) :
+let check_constructor symbols owner class_scope (c : Ast.Constructor.t) :
     Constructor.t =
-  let arity = List.length c.ctor_formals in
+  let arity = List.length c.formals in
   let scope =
     Symtab.Class_scope.get_constructor_scope class_scope ~arity
-    |> require ~loc:c.ctor_loc "missing constructor scope"
+    |> require ~loc:c.loc "missing constructor scope"
   in
   let ctx = { symbols; owner; scope; return_ty = None } in
-  let target = constructor_ref ctx ~loc:c.ctor_loc owner arity in
+  let target = constructor_ref ctx ~loc:c.loc owner arity in
   let formals, locals = frame_vars scope in
   let delegate =
     Option.map
-      (fun (Ast.This args | Super args) ->
+      (fun (Ast.Constructor.This args | Super args) ->
         let target =
           match
             Symtab.Class_scope.get_delegation class_scope ~arity
-            |> require ~loc:c.ctor_loc "missing resolved delegation target"
+            |> require ~loc:c.loc "missing resolved delegation target"
           with
-          | Sibling arity -> constructor_ref ctx ~loc:c.ctor_loc owner arity
+          | Sibling arity -> constructor_ref ctx ~loc:c.loc owner arity
           | Parent arity ->
               let parent =
                 Symtab.Class_scope.get_parent class_scope
-                |> require ~loc:c.ctor_loc "super delegation without a parent"
+                |> require ~loc:c.loc "super delegation without a parent"
               in
-              constructor_ref ctx ~loc:c.ctor_loc parent arity
+              constructor_ref ctx ~loc:c.loc parent arity
         in
         let actuals =
-          check_actuals ctx ~loc:c.ctor_loc
+          check_actuals ctx ~loc:c.loc
             ~context:("delegation in '" ^ owner ^ "'")
             target.params args
         in
-        { Constructor.target; actuals; loc = c.ctor_loc })
-      c.ctor_delegate
+        { Constructor.target; actuals; loc = c.loc })
+      c.delegate
   in
   {
     target;
     formals;
     locals;
     delegate;
-    body = List.map (check_stmt ctx) c.ctor_stmts;
-    loc = c.ctor_loc;
+    body = List.map (check_stmt ctx) c.stmts;
+    loc = c.loc;
   }
 
 let synthesize_constructor symbols owner loc (fields : Field.t list) :
@@ -434,7 +433,7 @@ let synthesize_constructor symbols owner loc (fields : Field.t list) :
   let body =
     List.map
       (fun (field : Field.t) ->
-        let value : Ast.expr = { desc = Var field.name; eloc = field.loc } in
+        let value : Ast.Expr.t = { desc = Var field.name; loc = field.loc } in
         {
           Stmt.desc = check_assignment ctx (Field field) value;
           loc = field.loc;
@@ -489,9 +488,7 @@ let run (Ast.ClassProgram classes, symbols) : Typed_ast.t =
           check_preamble owner loc scope
         else
           let source =
-            List.find_opt
-              (fun (c : Ast.class_decl) -> c.class_name = owner)
-              classes
+            List.find_opt (fun (c : Ast.Class.t) -> c.name = owner) classes
             |> require ~loc "symbol table class has no source declaration"
           in
           let fields =
