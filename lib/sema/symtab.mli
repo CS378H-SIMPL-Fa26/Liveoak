@@ -94,14 +94,6 @@ module Class_scope : sig
   (** Methods in declaration order. Updating a scope retains this order. *)
 end
 
-module Global : sig
-  type t = In | Out | Err
-
-  val name : t -> string
-  val ty : t -> Ty.t
-  val find : string -> t option
-end
-
 module Resolved_binding : sig
   (** Field bindings carry their enclosing class name. *)
 

@@ -89,11 +89,6 @@ let var_of_binding name (b : Symtab.Binding.t) : Var.t =
 let field_of_binding owner name (f : Symtab.Field.t) : Field.t =
   { owner; name; index = f.index; ty = f.ty; loc = f.loc }
 
-let global_of_symtab : Symtab.Global.t -> Binding.global = function
-  | In -> In
-  | Out -> Out
-  | Err -> Err
-
 let lookup_binding ctx ~loc name : Binding.t =
   match
     Symtab.lookup_instance ctx.symbols ~owner:ctx.owner ~scope:ctx.scope ~name
@@ -101,7 +96,7 @@ let lookup_binding ctx ~loc name : Binding.t =
   with
   | Frame b -> Local (var_of_binding name b)
   | Field (owner, f) -> Field (field_of_binding owner name f)
-  | Global g -> Global (global_of_symtab g)
+  | Global g -> Global g
 
 (* Resolution already rejects stores to the pre-bound names. *)
 let target_of_binding ~loc name : Binding.t -> Target.t = function
@@ -116,8 +111,7 @@ let target_ty : Target.t -> Ty.t = function Local v -> v.ty | Field f -> f.ty
 let binding_ty : Binding.t -> Ty.t = function
   | Local v -> v.ty
   | Field f -> f.ty
-  | Global In -> Ty.Class "Input"
-  | Global (Out | Err) -> Ty.Class "Output"
+  | Global g -> Global.ty g
 
 let method_ref name (sg : Symtab.Method_sig.t) : Method_ref.t =
   { owner = sg.owner; name; params = sg.formals; ret = sg.ret }

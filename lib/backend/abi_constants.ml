@@ -55,10 +55,7 @@ let vtable_symbol name = "lo.vtable." ^ name
 let pointers_symbol name = "lo.ptrs." ^ name
 let name_symbol name = "lo.name." ^ name
 
-let global_symbol : Typed_ast.Binding.global -> string = function
-  | In -> "lo.preamble.in"
-  | Out -> "lo.preamble.out"
-  | Err -> "lo.preamble.err"
+let global_symbol g = "lo.preamble." ^ Global.name g
 
 (* A literal's symbol is a function of its bytes, so code can name one
    without a table; the hex is exact, distinct bytes giving distinct

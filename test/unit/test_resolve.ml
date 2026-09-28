@@ -55,7 +55,7 @@ class Empty () {}
       match lookup name with
       | Global g -> assert (g = expected)
       | _ -> assert false)
-    Symtab.Global.[ ("in", In); ("out", Out); ("err", Err) ];
+    Global.[ ("in", In); ("out", Out); ("err", Err) ];
   assert (
     Symtab.lookup_instance st ~owner:"A" ~scope:method_scope ~name:"missing"
     = None);

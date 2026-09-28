@@ -234,7 +234,7 @@ need and none they must recompute. Nonterminal by nonterminal, condensed
 | Expr | `Expr.t = { desc; loc }`, `desc = Lit \| Var of string \| This \| Null \| New of string * t list \| MethodCall of t * string * t list \| SuperCall of string * t list \| Unary \| Binary of binop * … \| Cond \| Cast of Ty.t * t \| InstanceOf of t * string` | `{ desc; ty : Ty.t; loc }`, `desc = Lit \| Var of Binding.t \| This \| Null \| New of Constructor_ref.t * t list \| MethodCall of call \| Unary \| Binary of binop * … \| Cond \| Cast of (Upcast \| Downcast) * t \| InstanceOf of t * string` |
 | Call | spelled out in `MethodCall`/`SuperCall` | `call = { receiver : t; target : Method_ref.t; actuals : t list; dispatch : Virtual \| Direct }` |
 | Operators | `binop = Add \| Sub \| Mul \| Div \| Mod \| And \| Or \| Lt \| Gt \| Eq`, `unop = Neg \| Not` | `binop = Iadd \| Isub \| Imul \| Idiv \| Imod \| Ilt \| Igt \| Ieq \| Sconcat \| Srepeat \| Slt \| Sgt \| Seq \| Req \| And \| Or`, `unop = Ineg \| Srev \| Not` |
-| Reference | a `string` wherever a name appears | `Binding.t = Local of Var.t \| Field of Field.t \| Global of In \| Out \| Err`; `Target.t = Local \| Field`; `Method_ref.t = { owner; name; params; ret }`; `Constructor_ref.t = { owner; params }` |
+| Reference | a `string` wherever a name appears | `Binding.t = Local of Var.t \| Field of Field.t \| Global of Global.t`, with `Global.t = In \| Out \| Err`; `Target.t = Local \| Field`; `Method_ref.t = { owner; name; params; ret }`; `Constructor_ref.t = { owner; params }` |
 
 The shape follows one question, asked of every node: what would a back
 end have to look up here? Whatever the answer was became a field — a

@@ -16,8 +16,7 @@ module Field = struct
 end
 
 module Binding = struct
-  type global = In | Out | Err
-  type t = Local of Var.t | Field of Field.t | Global of global
+  type t = Local of Var.t | Field of Field.t | Global of Global.t
 end
 
 module Target = struct
@@ -177,8 +176,7 @@ let sexp_of_var (v : Var.t) =
 let binding_words : Binding.t -> string list = function
   | Local v -> [ string_of_int v.slot; v.name ]
   | Field f -> [ "field"; f.owner; string_of_int f.index; f.name ]
-  | Global g ->
-      [ "global"; (match g with In -> "in" | Out -> "out" | Err -> "err") ]
+  | Global g -> [ "global"; Global.name g ]
 
 let target_words : Target.t -> string list = function
   | Local v -> binding_words (Local v)

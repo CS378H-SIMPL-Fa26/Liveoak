@@ -149,19 +149,6 @@ module Class_scope = struct
       (List.rev t.constructor_order)
 end
 
-module Global = struct
-  type t = In | Out | Err
-
-  let name = function In -> "in" | Out -> "out" | Err -> "err"
-  let ty = function In -> Ty.Class "Input" | Out | Err -> Ty.Class "Output"
-
-  let find = function
-    | "in" -> Some In
-    | "out" -> Some Out
-    | "err" -> Some Err
-    | _ -> None
-end
-
 module Resolved_binding = struct
   type t = Frame of Binding.t | Field of string * Field.t | Global of Global.t
 end

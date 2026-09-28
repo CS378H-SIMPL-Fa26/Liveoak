@@ -5,7 +5,7 @@ module SMap = Map.Make (String)
 (* Declarations and storage are resolved here; receiver-dependent method
    lookup is deferred until expression types are known. *)
 let reject_reserved_var ~loc name =
-  if Option.is_some (Symtab.Global.find name) then
+  if Option.is_some (Global.find name) then
     Diag.errorf ~code:Error_code.E_RESERVED_VARIABLE_NAME ~loc
       "variable name '%s' is reserved by the preamble" name
 

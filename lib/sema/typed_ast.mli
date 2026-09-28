@@ -25,15 +25,10 @@ module Field : sig
 end
 
 module Binding : sig
-  (** The preamble bindings: [In] has type Input; [Out] and [Err] have type
-      Output. *)
-
-  type global = In | Out | Err
-
   (** A resolved variable read or assignment target. [Local] includes formals;
       [Field] always accesses the current [this], never an external receiver. *)
 
-  type t = Local of Var.t | Field of Field.t | Global of global
+  type t = Local of Var.t | Field of Field.t | Global of Global.t
 end
 
 module Target : sig
