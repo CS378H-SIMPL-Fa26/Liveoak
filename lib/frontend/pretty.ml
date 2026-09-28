@@ -21,8 +21,7 @@ let rec pp_expr (ppf : Format.formatter) (e : Ast.expr) : unit =
         pp_expr r
   | Cond (c, a, b) ->
       Format.fprintf ppf "(%a ? %a : %a)" pp_expr c pp_expr a pp_expr b
-  | Cast (ty, e) ->
-      Format.fprintf ppf "((%s) %a)" (Ast_printer.string_of_ty ty) pp_expr e
+  | Cast (ty, e) -> Format.fprintf ppf "((%s) %a)" (Ty.to_string ty) pp_expr e
   | InstanceOf (e, name) ->
       Format.fprintf ppf "(%a instanceof %s)" pp_expr e name
 
@@ -38,8 +37,7 @@ and pp_receiver (ppf : Format.formatter) (e : Ast.expr) : unit =
   | _ -> Format.fprintf ppf "(%a)" pp_expr e
 
 let pp_var_decl (ppf : Format.formatter) (d : Ast.var_decl) : unit =
-  Format.fprintf ppf "%s %s"
-    (Ast_printer.string_of_ty d.vty)
+  Format.fprintf ppf "%s %s" (Ty.to_string d.vty)
     (String.concat ", " (Nonempty.to_list (Nonempty.map fst d.names)));
   Format.pp_print_string ppf ";"
 
@@ -74,17 +72,15 @@ let pp_block (ppf : Format.formatter) (b : Ast.block) : unit =
 
 let pp_method (ppf : Format.formatter) (m : Ast.method_decl) : unit =
   let formal (f : Ast.formal) =
-    Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
+    Printf.sprintf "%s %s" (Ty.to_string f.fty) f.fname
   in
-  Format.fprintf ppf "@[<v 4>%s %s(%s) {%a@]@,}"
-    (Ast_printer.string_of_ty m.ret)
-    m.mname
+  Format.fprintf ppf "@[<v 4>%s %s(%s) {%a@]@,}" (Ty.to_string m.ret) m.mname
     (String.concat ", " (List.map formal m.formals))
     pp_block_items m.body
 
 let pp_constructor ppf (c : Ast.constructor_decl) =
   let formal (f : Ast.formal) =
-    Printf.sprintf "%s %s" (Ast_printer.string_of_ty f.fty) f.fname
+    Printf.sprintf "%s %s" (Ty.to_string f.fty) f.fname
   in
   Format.fprintf ppf "@[<v 4>%s(%s) {" c.ctor_name
     (String.concat ", " (List.map formal c.ctor_formals));

@@ -1,13 +1,5 @@
 open Liveoak_support
 
-let string_of_ty : Ast.ty -> string = function
-  | TInt -> "int"
-  | TBool -> "bool"
-  | TString -> "String"
-  | TClass name -> name
-  | TNull -> "null"
-  | TVoid -> "void"
-
 let string_of_binop : Ast.binop -> string = function
   | Add -> "+"
   | Sub -> "-"
@@ -46,13 +38,13 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
         [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
       Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
-  | Cast (ty, e) -> Sexp.list [ "cast"; string_of_ty ty ] [ sexp_of_expr e ]
+  | Cast (ty, e) -> Sexp.list [ "cast"; Ty.to_string ty ] [ sexp_of_expr e ]
   | InstanceOf (e, name) ->
       Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
 
 let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
   Sexp.list ~box:H
-    [ "decl"; string_of_ty d.vty ]
+    [ "decl"; Ty.to_string d.vty ]
     (List.map (fun (n, _) -> Sexp.Atom n) (Nonempty.to_list d.names))
 
 let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
@@ -78,7 +70,7 @@ and sexp_of_block (b : Ast.block) : Sexp.t =
     @ List.map sexp_of_stmt (Nonempty.to_list b.stmts))
 
 let sexp_of_formal (f : Ast.formal) : Sexp.t =
-  Sexp.list ~box:H [ string_of_ty f.fty; f.fname ] []
+  Sexp.list ~box:H [ Ty.to_string f.fty; f.fname ] []
 
 let sexp_of_method (m : Ast.method_decl) : Sexp.t =
   let header =
@@ -86,7 +78,7 @@ let sexp_of_method (m : Ast.method_decl) : Sexp.t =
       ( H,
         [
           Atom "method";
-          Atom (string_of_ty m.ret);
+          Atom (Ty.to_string m.ret);
           Atom m.mname;
           Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal m.formals);
         ] )

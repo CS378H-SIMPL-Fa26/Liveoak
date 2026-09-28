@@ -1,15 +1,5 @@
 open Liveoak_support
 
-type ty =
-  | TInt
-  | TBool
-  | TString
-  | TClass of string
-  | TNull
-      (** The type of [null]: below every class type. Never written in source;
-          only the typechecker produces it. *)
-  | TVoid
-
 type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
 
 type unop =
@@ -33,11 +23,11 @@ and expr_kind =
   | Unary of unop * expr
   | Binary of binop * expr * expr
   | Cond of expr * expr * expr
-  | Cast of ty * expr  (** [((T) e)] *)
+  | Cast of Ty.t * expr  (** [((T) e)] *)
   | InstanceOf of expr * string  (** [(e instanceof C)] *)
 
 type var_decl = {
-  vty : ty;
+  vty : Ty.t;
   names : (string * Loc.t) Nonempty.t; (* int a, b, c; *)
   dloc : Loc.t;
 }
@@ -56,10 +46,10 @@ and stmt_kind =
 
 and block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
 
-type formal = { fty : ty; fname : string; floc : Loc.t }
+type formal = { fty : Ty.t; fname : string; floc : Loc.t }
 
 type method_decl = {
-  ret : ty;
+  ret : Ty.t;
   mname : string;
   formals : formal list;
   body : block;

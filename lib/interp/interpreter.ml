@@ -20,12 +20,12 @@ let int_value v = expect_value (Value.expect_int v)
 let bool_value v = expect_value (Value.expect_bool v)
 let string_value v = expect_value (Value.expect_string v)
 
-let default_value : Ast.ty -> Value.t = function
-  | TInt -> Value.default_int
-  | TBool -> Value.default_bool
-  | TString -> Value.default_string
-  | TClass _ | TNull -> Value.Null
-  | TVoid -> invariantf "void type has no default value"
+let default_value : Ty.t -> Value.t = function
+  | Ty.Int -> Value.default_int
+  | Ty.Bool -> Value.default_bool
+  | Ty.String -> Value.default_string
+  | Ty.Class _ | Ty.Null -> Value.Null
+  | Ty.Void -> invariantf "void type has no default value"
 
 let get_binding fr : Typed_ast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -220,7 +220,7 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       let value = eval_expr rt fr operand in
       let target =
         match e.ty with
-        | TClass name -> name
+        | Ty.Class name -> name
         | _ -> invariantf "cast expression has a non-class result type"
       in
       match (kind, value) with
@@ -289,7 +289,7 @@ and call_method rt receiver (meth : Typed_ast.Method.t) actuals =
       let fr = make_frame this meth.formals meth.locals actuals in
       match exec_block rt fr body with
       | Return value -> value
-      | Normal when meth.target.ret = TVoid -> Value.Null
+      | Normal when Ty.equal meth.target.ret Void -> Value.Null
       | Normal ->
           invariantf "non-void method '%s' fell through" meth.target.name
       | Break -> invariantf "method '%s' leaked break" meth.target.name)

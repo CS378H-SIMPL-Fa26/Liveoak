@@ -17,8 +17,8 @@ let class_scope st ~loc name =
         "class '%s' is not declared" name
 
 let check_class_ty st ~loc = function
-  | Ast.TClass name -> ignore (class_scope st ~loc name : Symtab.Class_scope.t)
-  | TInt | TBool | TString | TNull | TVoid -> ()
+  | Ty.Class name -> ignore (class_scope st ~loc name : Symtab.Class_scope.t)
+  | Ty.Int | Ty.Bool | Ty.String | Ty.Null | Ty.Void -> ()
 
 let explicit_constructors (c : Ast.class_decl) =
   Option.fold ~none:[] ~some:Nonempty.to_list c.constructors

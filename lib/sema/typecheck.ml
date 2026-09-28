@@ -3,8 +3,6 @@ open Liveoak_frontend
 open Ast
 open Typed_ast
 
-let string_of_ty = Ast_printer.string_of_ty
-
 let internal ~loc message =
   Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc "internal error: %s"
     message
@@ -17,21 +15,21 @@ type context = {
   symbols : Symtab.t;
   owner : string;
   scope : Symtab.Method_scope.t;
-  return_ty : Ast.ty option; (* None for constructors. *)
+  return_ty : Ty.t option; (* None for constructors. *)
 }
 
 let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
     ~actual =
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
-    (string_of_ty actual) (string_of_ty expected)
+    (Ty.to_string actual) (Ty.to_string expected)
 
 (* Assignment compatibility: identical types, a class below the expected
    one, or null for any class. *)
-let compatible ctx ~(expected : Ast.ty) ~(actual : Ast.ty) : bool =
+let compatible ctx ~(expected : Ty.t) ~(actual : Ty.t) : bool =
   match (expected, actual) with
-  | TClass super, TClass sub -> Symtab.subtype ctx.symbols ~sub ~super
-  | TClass _, TNull -> true
-  | _ -> actual = expected
+  | Ty.Class super, Ty.Class sub -> Symtab.subtype ctx.symbols ~sub ~super
+  | Ty.Class _, Ty.Null -> true
+  | _ -> Ty.equal actual expected
 
 let expect ctx ?code ~loc ~context expected actual =
   if not (compatible ctx ~expected ~actual) then
@@ -42,44 +40,45 @@ let related ctx a b =
   || Symtab.subtype ctx.symbols ~sub:b ~super:a
 
 (* Operand types select the monomorphic operator and its result type. *)
-let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ast.ty)
-    (right : Ast.ty) : Expr.binop * Ast.ty =
+let resolve_binary ctx ~(loc : Loc.t) (op : Ast.binop) (left : Ty.t)
+    (right : Ty.t) : Expr.binop * Ty.t =
   match (op, left, right) with
-  | Add, TInt, TInt -> (Iadd, TInt)
-  | Sub, TInt, TInt -> (Isub, TInt)
-  | Mul, TInt, TInt -> (Imul, TInt)
-  | Div, TInt, TInt -> (Idiv, TInt)
-  | Mod, TInt, TInt -> (Imod, TInt)
-  | Lt, TInt, TInt -> (Ilt, TBool)
-  | Gt, TInt, TInt -> (Igt, TBool)
-  | Eq, TInt, TInt -> (Ieq, TBool)
-  | Add, TString, TString -> (Sconcat, TString)
-  | Mul, TString, TInt -> (Srepeat, TString)
-  | Lt, TString, TString -> (Slt, TBool)
-  | Gt, TString, TString -> (Sgt, TBool)
-  | Eq, TString, TString -> (Seq, TBool)
-  | Eq, TClass a, TClass b when related ctx a b -> (Req, TBool)
-  | Eq, TClass _, TNull | Eq, TNull, TClass _ | Eq, TNull, TNull -> (Req, TBool)
-  | And, TBool, TBool -> (And, TBool)
-  | Or, TBool, TBool -> (Or, TBool)
+  | Add, Ty.Int, Ty.Int -> (Iadd, Ty.Int)
+  | Sub, Ty.Int, Ty.Int -> (Isub, Ty.Int)
+  | Mul, Ty.Int, Ty.Int -> (Imul, Ty.Int)
+  | Div, Ty.Int, Ty.Int -> (Idiv, Ty.Int)
+  | Mod, Ty.Int, Ty.Int -> (Imod, Ty.Int)
+  | Lt, Ty.Int, Ty.Int -> (Ilt, Ty.Bool)
+  | Gt, Ty.Int, Ty.Int -> (Igt, Ty.Bool)
+  | Eq, Ty.Int, Ty.Int -> (Ieq, Ty.Bool)
+  | Add, Ty.String, Ty.String -> (Sconcat, Ty.String)
+  | Mul, Ty.String, Ty.Int -> (Srepeat, Ty.String)
+  | Lt, Ty.String, Ty.String -> (Slt, Ty.Bool)
+  | Gt, Ty.String, Ty.String -> (Sgt, Ty.Bool)
+  | Eq, Ty.String, Ty.String -> (Seq, Ty.Bool)
+  | Eq, Ty.Class a, Ty.Class b when related ctx a b -> (Req, Ty.Bool)
+  | Eq, Ty.Class _, Ty.Null | Eq, Ty.Null, Ty.Class _ | Eq, Ty.Null, Ty.Null ->
+      (Req, Ty.Bool)
+  | And, Ty.Bool, Ty.Bool -> (And, Ty.Bool)
+  | Or, Ty.Bool, Ty.Bool -> (Or, Ty.Bool)
   | _ ->
       Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
         "operator '%s' cannot be applied to %s and %s"
         (Ast_printer.string_of_binop op)
-        (string_of_ty left) (string_of_ty right)
+        (Ty.to_string left) (Ty.to_string right)
 
-let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ast.ty) :
-    Expr.unop * Ast.ty =
+let resolve_unary ~(loc : Loc.t) (op : Ast.unop) (operand : Ty.t) :
+    Expr.unop * Ty.t =
   match (op, operand) with
-  | Neg, TInt -> (Ineg, TInt)
-  | Neg, TString -> (Srev, TString)
-  | Not, TBool -> (Not, TBool)
+  | Neg, Ty.Int -> (Ineg, Ty.Int)
+  | Neg, Ty.String -> (Srev, Ty.String)
+  | Not, Ty.Bool -> (Not, Ty.Bool)
   | Neg, actual ->
       Diag.errorf ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
-        "operator '~' cannot be applied to %s" (string_of_ty actual)
+        "operator '~' cannot be applied to %s" (Ty.to_string actual)
   | Not, actual ->
       mismatch ~code:Error_code.E_UNOP_TYPE_MISMATCH ~loc
-        ~context:"operand of '!'" ~expected:TBool ~actual
+        ~context:"operand of '!'" ~expected:Ty.Bool ~actual
 
 let class_scope ctx ~loc owner =
   Symtab.get_class ctx.symbols ~name:owner
@@ -113,15 +112,13 @@ let target_of_binding ~loc name : Binding.t -> Target.t = function
       internal ~loc
         ("assignment to pre-bound name '" ^ name ^ "' reached typechecking")
 
-let target_ty : Target.t -> Ast.ty = function
-  | Local v -> v.ty
-  | Field f -> f.ty
+let target_ty : Target.t -> Ty.t = function Local v -> v.ty | Field f -> f.ty
 
-let binding_ty : Binding.t -> Ast.ty = function
+let binding_ty : Binding.t -> Ty.t = function
   | Local v -> v.ty
   | Field f -> f.ty
-  | Global In -> TClass "Input"
-  | Global (Out | Err) -> TClass "Output"
+  | Global In -> Ty.Class "Input"
+  | Global (Out | Err) -> Ty.Class "Output"
 
 let method_ref name (sg : Symtab.Method_sig.t) : Method_ref.t =
   { owner = sg.owner; name; params = sg.formals; ret = sg.ret }
@@ -139,14 +136,14 @@ let expr ~loc ty desc : Expr.t = { desc; ty; loc }
 let rec infer_expr ctx (source : Ast.expr) : Expr.t =
   let loc = source.eloc in
   match source.desc with
-  | Lit (LInt _ as l) -> expr ~loc TInt (Lit l)
-  | Lit (LBool _ as l) -> expr ~loc TBool (Lit l)
-  | Lit (LString _ as l) -> expr ~loc TString (Lit l)
+  | Lit (LInt _ as l) -> expr ~loc Ty.Int (Lit l)
+  | Lit (LBool _ as l) -> expr ~loc Ty.Bool (Lit l)
+  | Lit (LString _ as l) -> expr ~loc Ty.String (Lit l)
   | Var name ->
       let b = lookup_binding ctx ~loc name in
       expr ~loc (binding_ty b) (Var b)
-  | This -> expr ~loc (TClass ctx.owner) This
-  | Null -> expr ~loc TNull Null
+  | This -> expr ~loc (Ty.Class ctx.owner) This
+  | Null -> expr ~loc Ty.Null Null
   | New (owner, args) ->
       let target = constructor_ref ctx ~loc owner (List.length args) in
       let actuals =
@@ -154,7 +151,7 @@ let rec infer_expr ctx (source : Ast.expr) : Expr.t =
           ~context:("constructor '" ^ owner ^ "'")
           target.params args
       in
-      expr ~loc (TClass owner) (New (target, actuals))
+      expr ~loc (Ty.Class owner) (New (target, actuals))
   | MethodCall (receiver, name, args) ->
       let call = check_call ctx ~loc ~as_statement:false receiver name args in
       expr ~loc call.target.ret (MethodCall call)
@@ -173,57 +170,57 @@ let rec infer_expr ctx (source : Ast.expr) : Expr.t =
   | Cond (condition, yes, no) ->
       let condition =
         check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
-          ~context:"conditional condition" TBool condition
+          ~context:"conditional condition" Ty.Bool condition
       in
       let yes = infer_expr ctx yes in
       let no = infer_expr ctx no in
       let mismatch () =
         Diag.errorf ~code:Error_code.E_CONDITIONAL_TYPE_MISMATCH ~loc
           "conditional branches have incompatible types: %s and %s"
-          (string_of_ty yes.ty) (string_of_ty no.ty)
+          (Ty.to_string yes.ty) (Ty.to_string no.ty)
       in
       let ty =
         match (yes.ty, no.ty) with
         | a, b when a = b -> a
-        | TClass a, TClass b -> (
+        | Ty.Class a, Ty.Class b -> (
             match Symtab.join ctx.symbols a b with
-            | Some c -> TClass c
+            | Some c -> Ty.Class c
             | None -> mismatch ())
-        | (TClass _ as c), TNull | TNull, (TClass _ as c) -> c
+        | (Ty.Class _ as c), Ty.Null | Ty.Null, (Ty.Class _ as c) -> c
         | _ -> mismatch ()
       in
       expr ~loc ty (Cond (condition, yes, no))
   | Cast (target, operand) -> (
       let target =
         match target with
-        | TClass name -> name
+        | Ty.Class name -> name
         | ty ->
             Diag.errorf ~code:Error_code.E_CAST_TARGET_NOT_CLASS ~loc
-              "cast target %s is not a class type" (string_of_ty ty)
+              "cast target %s is not a class type" (Ty.to_string ty)
       in
       let operand = infer_expr ctx operand in
       match operand.ty with
-      | TNull -> expr ~loc (TClass target) (Cast (Upcast, operand))
-      | TClass source ->
+      | Ty.Null -> expr ~loc (Ty.Class target) (Cast (Upcast, operand))
+      | Ty.Class source ->
           if Symtab.subtype ctx.symbols ~sub:source ~super:target then
-            expr ~loc (TClass target) (Cast (Upcast, operand))
+            expr ~loc (Ty.Class target) (Cast (Upcast, operand))
           else if Symtab.subtype ctx.symbols ~sub:target ~super:source then
-            expr ~loc (TClass target) (Cast (Downcast, operand))
+            expr ~loc (Ty.Class target) (Cast (Downcast, operand))
           else
             Diag.errorf ~code:Error_code.E_CAST_UNRELATED_TYPES ~loc
               "cannot cast %s to %s: neither class extends the other" source
               target
       | ty ->
           Diag.errorf ~code:Error_code.E_CAST_SOURCE_NOT_CLASS ~loc
-            "cast operand has type %s; expected a class type" (string_of_ty ty))
+            "cast operand has type %s; expected a class type" (Ty.to_string ty))
   | InstanceOf (operand, name) -> (
       let operand = infer_expr ctx operand in
       match operand.ty with
-      | TClass _ | TNull -> expr ~loc TBool (InstanceOf (operand, name))
+      | Ty.Class _ | Ty.Null -> expr ~loc Ty.Bool (InstanceOf (operand, name))
       | ty ->
           Diag.errorf ~code:Error_code.E_INSTANCEOF_SOURCE_NOT_CLASS ~loc
             "instanceof operand has type %s; expected a class type"
-            (string_of_ty ty))
+            (Ty.to_string ty))
 
 and check_expr ctx ~code ~context expected source =
   let e = infer_expr ctx source in
@@ -251,10 +248,10 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
   let receiver = infer_expr ctx receiver in
   let owner =
     match receiver.ty with
-    | TClass name -> name
+    | Ty.Class name -> name
     | ty ->
         Diag.errorf ~code:Error_code.E_RECEIVER_NOT_CLASS_TYPE ~loc:receiver.loc
-          "method receiver must have a class type, found %s" (string_of_ty ty)
+          "method receiver must have a class type, found %s" (Ty.to_string ty)
   in
   let sg =
     match Symtab.lookup_method ctx.symbols ~owner ~name with
@@ -277,17 +274,17 @@ and check_super_call ctx ~loc ~as_statement name args : Expr.call =
     Symtab.lookup_method ctx.symbols ~owner:parent ~name
     |> require ~loc ("unresolved super call to '" ^ name ^ "'")
   in
-  let receiver = expr ~loc (TClass ctx.owner) This in
+  let receiver = expr ~loc (Ty.Class ctx.owner) This in
   check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Direct receiver sg
     name args
 
 and check_call_target ctx ~loc ~as_statement ~dispatch receiver
     (sg : Symtab.Method_sig.t) name args : Expr.call =
   let owner = sg.owner in
-  if as_statement && sg.ret <> TVoid then
+  if as_statement && not (Ty.equal sg.ret Void) then
     Diag.errorf ~code:Error_code.E_NONVOID_CALL_AS_STATEMENT ~loc
       "non-void method '%s.%s' cannot be used as a statement" owner name;
-  if (not as_statement) && sg.ret = TVoid then
+  if (not as_statement) && Ty.equal sg.ret Void then
     Diag.errorf ~code:Error_code.E_VOID_CALL_IN_EXPRESSION ~loc
       "void method '%s.%s' cannot be used as a value" owner name;
   let actuals =
@@ -320,19 +317,19 @@ let rec check_stmt ctx (s : Ast.stmt) : Stmt.t =
     | If (condition, yes, no) ->
         let condition =
           check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
-            ~context:"if condition" TBool condition
+            ~context:"if condition" Ty.Bool condition
         in
         If (condition, check_block ctx yes, check_block ctx no)
     | While (condition, body) ->
         let condition =
           check_expr ctx ~code:Error_code.E_TYPE_MISMATCH
-            ~context:"while condition" TBool condition
+            ~context:"while condition" Ty.Bool condition
         in
         While (condition, check_block ctx body)
     | Return value ->
         let ty =
           match ctx.return_ty with
-          | Some ty when ty <> TVoid -> ty
+          | Some ty when not (Ty.equal ty Void) -> ty
           | _ -> internal ~loc "forbidden return reached typechecking"
         in
         Return
@@ -428,8 +425,11 @@ let synthesize_constructor symbols owner loc (fields : Field.t list) :
   in
   let ctx = { symbols; owner; scope; return_ty = None } in
   let target = constructor_ref ctx ~loc owner (List.length fields) in
-  if target.params <> List.map (fun (f : Field.t) -> f.ty) fields then
-    internal ~loc "implicit constructor signature disagrees with fields";
+  if
+    not
+      (List.equal Ty.equal target.params
+         (List.map (fun (f : Field.t) -> f.ty) fields))
+  then internal ~loc "implicit constructor signature disagrees with fields";
   let formals, locals = frame_vars scope in
   let body =
     List.map

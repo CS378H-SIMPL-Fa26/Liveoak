@@ -9,7 +9,7 @@ let mk_expr ~(loc : Loc.t) (desc : Ast.expr_kind) : Ast.expr =
 let mk_stmt ~(loc : Loc.t) (desc : Ast.stmt_kind) : Ast.stmt =
   { desc; sloc = loc }
 
-let mk_var_decl ~(ty : Ast.ty) ~(names : (string * Loc.t) Nonempty.t)
+let mk_var_decl ~(ty : Ty.t) ~(names : (string * Loc.t) Nonempty.t)
     ~(loc : Loc.t) : Ast.var_decl =
   { vty = ty; names; dloc = loc }
 
@@ -93,15 +93,15 @@ let ident (lx : Lexer.t) : string * Loc.t =
       | None ->
           syntax_error ~loc "expected an identifier but found %s" (describe t))
 
-let ty_of_token : Token.t -> Ast.ty option = function
-  | KW_INT -> Some TInt
-  | KW_BOOL -> Some TBool
-  | KW_STRING -> Some TString
-  | KW_VOID -> Some TVoid
-  | IDENT name -> Some (TClass name)
+let ty_of_token : Token.t -> Ty.t option = function
+  | KW_INT -> Some Ty.Int
+  | KW_BOOL -> Some Ty.Bool
+  | KW_STRING -> Some Ty.String
+  | KW_VOID -> Some Ty.Void
+  | IDENT name -> Some (Ty.Class name)
   | _ -> None
 
-let parse_ty (lx : Lexer.t) : Ast.ty * Loc.t =
+let parse_ty (lx : Lexer.t) : Ty.t * Loc.t =
   let tok, loc = Lexer.next lx in
   match ty_of_token tok with
   | Some ty -> (ty, loc)
@@ -235,7 +235,7 @@ and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
           skip lx;
           skip lx;
           if starts_expr (fst (Lexer.peek lx)) then
-            cast lx lparen_loc (TClass name)
+            cast lx lparen_loc (Ty.Class name)
           else
             paren_tail lx lparen_loc (call_suffix lx (mk_expr ~loc (Var name)))
       | _ -> paren_tail lx lparen_loc (call_suffix lx (paren_expr lx inner_loc))
@@ -253,7 +253,7 @@ and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.expr =
   | _ -> paren_tail lx lparen_loc (expr lx)
 
 (* After '( ( Type )': the operand and the closing paren. *)
-and cast (lx : Lexer.t) (lparen_loc : Loc.t) (ty : Ast.ty) : Ast.expr =
+and cast (lx : Lexer.t) (lparen_loc : Loc.t) (ty : Ty.t) : Ast.expr =
   let e = expr lx in
   expect lx Token.RPAREN;
   mk_expr ~loc:lparen_loc (Cast (ty, e))

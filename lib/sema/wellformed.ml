@@ -96,13 +96,13 @@ let check_method_names (methods : Ast.method_decl list) : unit =
 let check_body_decls formals decls =
   List.iter
     (fun (f : Ast.formal) ->
-      if f.fty = TVoid then
+      if Ty.equal f.fty Void then
         Diag.errorf ~code:Error_code.E_FORMAL_TYPED_VOID ~loc:f.floc
           "formal parameter '%s' cannot have type void" f.fname)
     formals;
   List.iter
     (fun (d : Ast.var_decl) ->
-      if d.vty = TVoid then
+      if Ty.equal d.vty Void then
         Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc:d.dloc
           "local variables cannot have type void")
     decls;
@@ -142,7 +142,7 @@ let check_class (c : Ast.class_decl) =
   let fields = Hashtbl.create 16 in
   List.iter
     (fun (d : Ast.var_decl) ->
-      match d.vty = TVoid with
+      match Ty.equal d.vty Void with
       | true ->
           Diag.errorf ~code:Error_code.E_FIELD_TYPED_VOID ~loc:d.dloc
             "fields cannot have type void"
@@ -181,7 +181,7 @@ let check_class (c : Ast.class_decl) =
     (fun (m : Ast.method_decl) ->
       check_body_decls m.formals (hoisted_decls m.body);
       check_breaks ~in_loop:false m.body;
-      if m.ret = TVoid then
+      if Ty.equal m.ret Void then
         forbid_returns ~code:Error_code.E_RETURN_IN_VOID_METHOD
           ~context:"a void method"
           (Nonempty.to_list m.body.stmts)

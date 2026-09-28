@@ -7,31 +7,30 @@ open Liveoak_frontend
 module Binding : sig
   type var_kind = Formal | Local
 
-  type t = { kind : var_kind; slot : int; ty : Ast.ty; loc : Loc.t }
+  type t = { kind : var_kind; slot : int; ty : Ty.t; loc : Loc.t }
   (** [slot] indexes one frame per body: formals first, in declaration order,
       then locals in hoisted order. *)
 
-  val create : kind:var_kind -> slot:int -> ty:Ast.ty -> loc:Loc.t -> t
+  val create : kind:var_kind -> slot:int -> ty:Ty.t -> loc:Loc.t -> t
 end
 
 module Method_sig : sig
-  type t = { owner : string; formals : Ast.ty list; ret : Ast.ty; loc : Loc.t }
+  type t = { owner : string; formals : Ty.t list; ret : Ty.t; loc : Loc.t }
 
-  val create :
-    owner:string -> formals:Ast.ty list -> ret:Ast.ty -> loc:Loc.t -> t
+  val create : owner:string -> formals:Ty.t list -> ret:Ty.t -> loc:Loc.t -> t
 end
 
 module Field : sig
-  type t = { index : int; ty : Ast.ty; loc : Loc.t }
+  type t = { index : int; ty : Ty.t; loc : Loc.t }
   (** Logical object-field index, not an invocation-frame slot. *)
 
-  val create : index:int -> ty:Ast.ty -> loc:Loc.t -> t
+  val create : index:int -> ty:Ty.t -> loc:Loc.t -> t
 end
 
 module Constructor_sig : sig
-  type t = { formals : Ast.ty list; loc : Loc.t }
+  type t = { formals : Ty.t list; loc : Loc.t }
 
-  val create : formals:Ast.ty list -> loc:Loc.t -> t
+  val create : formals:Ty.t list -> loc:Loc.t -> t
 end
 
 module Method_scope : sig
@@ -61,7 +60,7 @@ module Class_scope : sig
   val empty : t
   val set_parent : t -> string -> t
   val get_parent : t -> string option
-  val add_constructor : t -> formals:Ast.ty list -> loc:Loc.t -> t
+  val add_constructor : t -> formals:Ty.t list -> loc:Loc.t -> t
 
   val add_method :
     t -> name:string -> signature:Method_sig.t -> scope:Method_scope.t -> t
@@ -99,7 +98,7 @@ module Global : sig
   type t = In | Out | Err
 
   val name : t -> string
-  val ty : t -> Ast.ty
+  val ty : t -> Ty.t
   val find : string -> t option
 end
 

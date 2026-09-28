@@ -1,6 +1,7 @@
 open Liveoak_sema
 open Wasm
 module Layout = Liveoak_ir.Layout
+module Ty = Liveoak_frontend.Ty
 
 type env = { layout : Layout.t; frame : Frame.t; claimed : Frame.claimed }
 
@@ -99,7 +100,7 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
   | Cast (Downcast, operand) ->
       let target =
         match e.ty with
-        | TClass name -> name
+        | Ty.Class name -> name
         | _ -> invalid_arg "Emit.expr: cast result is not a class"
       in
       let operand, env = expr env operand in
@@ -291,7 +292,7 @@ let method_ layout (m : Typed_ast.Method.t) =
 (* Constructor                                                               *)
 
 let delegation env (d : Typed_ast.Constructor.delegation) =
-  let self, env = temporary env (TClass d.target.owner) in
+  let self, env = temporary env (Ty.Class d.target.owner) in
   let (stores, loads), env = stage ~receiver:self env d.actuals in
   ( Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
     @ stores @ loads

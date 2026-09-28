@@ -175,7 +175,7 @@ let stderr_int : Func.t =
 let start : Func.t =
   let frame = Frame.of_entry () in
   let main, claimed =
-    Frame.temporary frame Frame.none_claimed (TClass "Main")
+    Frame.temporary frame Frame.none_claimed (Liveoak_frontend.Ty.Class "Main")
   in
   Frame.define frame claimed
     (Frame.write frame (Frame.result frame)

@@ -56,7 +56,7 @@ type claimed
 
 val none_claimed : claimed
 
-val temporary : t -> claimed -> Liveoak_frontend.Ast.ty -> place * claimed
+val temporary : t -> claimed -> Liveoak_frontend.Ty.t -> place * claimed
 (** The next place for an unnamed value of that type: a root for a pointer, a
     wasm local for a scalar. *)
 

@@ -141,13 +141,16 @@ let find_method (name : string) (classes : Ast.class_decl list) :
 
 let check_overrides (ancestors : Ast.class_decl list) (c : Ast.class_decl) :
     unit =
-  let signature (m : Ast.method_decl) =
-    (List.map (fun (f : Ast.formal) -> f.fty) m.formals, m.ret)
+  let same_signature (a : Ast.method_decl) (b : Ast.method_decl) =
+    List.equal
+      (fun (x : Ast.formal) (y : Ast.formal) -> Ty.equal x.fty y.fty)
+      a.formals b.formals
+    && Ty.equal a.ret b.ret
   in
   List.iter
     (fun (m : Ast.method_decl) ->
       match find_method m.mname ancestors with
-      | Some (a, overridden) when signature overridden <> signature m ->
+      | Some (a, overridden) when not (same_signature overridden m) ->
           Diag.errorf ~code:Error_code.E_OVERRIDE_SIGNATURE_MISMATCH ~loc:m.mloc
             "method '%s.%s' overrides '%s.%s' with a different signature"
             c.class_name m.mname a.class_name m.mname

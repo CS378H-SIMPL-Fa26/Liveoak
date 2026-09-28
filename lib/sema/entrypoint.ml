@@ -16,7 +16,7 @@ let run (Program classes as program : t) : t =
   | None ->
       Diag.errorf ~code:Error_code.E_NO_MAIN_METHOD ~loc:main.loc
         "class 'Main' declares no entry method 'int main()'"
-  | Some m when m.target.ret = Ast.TInt && m.target.params = [] -> ()
+  | Some m when Ty.equal m.target.ret Int && m.target.params = [] -> ()
   | Some m ->
       Diag.errorf ~code:Error_code.E_MAIN_METHOD_SIGNATURE ~loc:m.loc
         "entry point 'Main.main' must be declared 'int main()' with no formals");

@@ -2,7 +2,7 @@ open Liveoak_support
 open Liveoak_frontend
 
 module Var = struct
-  type t = { name : string; slot : int; ty : Ast.ty; loc : Loc.t }
+  type t = { name : string; slot : int; ty : Ty.t; loc : Loc.t }
 end
 
 module Field = struct
@@ -10,7 +10,7 @@ module Field = struct
     owner : string;
     name : string;
     index : int;
-    ty : Ast.ty;
+    ty : Ty.t;
     loc : Loc.t;
   }
 end
@@ -25,11 +25,11 @@ module Target = struct
 end
 
 module Method_ref = struct
-  type t = { owner : string; name : string; params : Ast.ty list; ret : Ast.ty }
+  type t = { owner : string; name : string; params : Ty.t list; ret : Ty.t }
 end
 
 module Constructor_ref = struct
-  type t = { owner : string; params : Ast.ty list }
+  type t = { owner : string; params : Ty.t list }
 end
 
 module Expr = struct
@@ -53,7 +53,7 @@ module Expr = struct
 
   type unop = Ineg | Srev | Not
 
-  type t = { desc : kind; ty : Ast.ty; loc : Loc.t }
+  type t = { desc : kind; ty : Ty.t; loc : Loc.t }
 
   and kind =
     | Lit of Ast.lit
@@ -170,10 +170,8 @@ end
 
 type t = Program of Class.t list
 
-let string_of_ty = Ast_printer.string_of_ty
-
 let sexp_of_var (v : Var.t) =
-  Sexp.list ~box:H [ string_of_int v.slot; v.name; string_of_ty v.ty ] []
+  Sexp.list ~box:H [ string_of_int v.slot; v.name; Ty.to_string v.ty ] []
 
 (* Keep frame slots, object fields, and preamble globals distinct in dumps. *)
 let binding_words : Binding.t -> string list = function
@@ -188,16 +186,16 @@ let target_words : Target.t -> string list = function
 
 let sexp_of_field (f : Field.t) =
   Sexp.list
-    [ "field"; f.owner; string_of_int f.index; f.name; string_of_ty f.ty ]
+    [ "field"; f.owner; string_of_int f.index; f.name; Ty.to_string f.ty ]
     []
 
 let sexp_of_params params =
   Sexp.list [ "params" ]
-    (List.map (fun ty -> Sexp.Atom (string_of_ty ty)) params)
+    (List.map (fun ty -> Sexp.Atom (Ty.to_string ty)) params)
 
 let sexp_of_method_ref (target : Method_ref.t) =
   Sexp.list
-    [ "method-ref"; target.owner; target.name; string_of_ty target.ret ]
+    [ "method-ref"; target.owner; target.name; Ty.to_string target.ret ]
     [ sexp_of_params target.params ]
 
 let sexp_of_constructor_ref (target : Constructor_ref.t) =
@@ -231,7 +229,7 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
     | InstanceOf (e, name) ->
         Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
   in
-  Sexp.list [ "typed"; string_of_ty e.ty ] [ desc ]
+  Sexp.list [ "typed"; Ty.to_string e.ty ] [ desc ]
 
 and sexp_of_call name (call : Expr.call) =
   let name =
@@ -274,7 +272,7 @@ let sexp_of_method (m : Method.t) =
       ( H,
         [
           Atom "method";
-          Atom (string_of_ty m.target.ret);
+          Atom (Ty.to_string m.target.ret);
           Atom m.target.name;
           Sexp.list ~box:H [ "formals" ] (List.map sexp_of_var m.formals);
         ] )
