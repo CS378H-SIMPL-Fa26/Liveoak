@@ -1,4 +1,23 @@
-# WebAssembly backend
+# Backends
+
+The compiler has two code generators:
+
+- `Emit` lowers the checked AST directly to relocatable WebAssembly.
+- `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
+
+The native backend deliberately starts with a spill-everything allocation:
+every LOIR parameter, local, and temporary has an eight-byte stack home.
+Registers are scratch values only, except while satisfying the System V AMD64
+calling convention. Pointer homes are also the inline roots of the function's
+shadow-stack frame, so every live reference remains visible at runtime
+safepoints. Calls use the six argument registers and place overflow arguments
+on the machine stack while preserving 16-byte call-site alignment.
+
+This is the correctness baseline for the later linear-scan allocator: replacing
+a stack home with a register must not change instruction selection, frame ABI,
+or call lowering.
+
+## WebAssembly backend
 
 `Emit.program` lowers the checked AST and class layout to a
 `Wasm.Assembly.t`. `Wasm.Assembly.to_string` produces LLVM WebAssembly
