@@ -1,93 +1,99 @@
 open Liveoak_support
 
-type ty =
-  | TInt
-  | TBool
-  | TString
-  | TClass of string
-  | TNull
-      (** The type of [null]: below every class type. Never written in source;
-          only the typechecker produces it. *)
-  | TVoid
+module Expr : sig
+  type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
 
-type binop = Add | Sub | Mul | Div | Mod | And | Or | Lt | Gt | Eq
+  type unop =
+    | Neg
+    (* ~ *)
+    | Not
 
-type unop =
-  | Neg
-  (* ~ *)
-  | Not
+  type lit = LInt of int32 | LBool of bool | LString of string
 
-type lit = LInt of int32 | LBool of bool | LString of string
+  type t = { desc : kind; loc : Loc.t }
 
-type expr = { desc : expr_kind; eloc : Loc.t }
+  and kind =
+    | Lit of lit
+    | Var of string
+    | This
+    | Null
+    | New of string * t list
+    | MethodCall of t * string * t list  (** receiver, method, actuals *)
+    | SuperCall of string * t list
+        (** [super.m(...)]: [super] is a receiver form, never a value. *)
+    | Unary of unop * t
+    | Binary of binop * t * t
+    | Cond of t * t * t
+    | Cast of Ty.t * t  (** [((T) e)] *)
+    | InstanceOf of t * string  (** [(e instanceof C)] *)
+end
 
-and expr_kind =
-  | Lit of lit
-  | Var of string
-  | This
-  | Null
-  | New of string * expr list
-  | MethodCall of expr * string * expr list  (** receiver, method, actuals *)
-  | SuperCall of string * expr list
-      (** [super.m(...)]: [super] is a receiver form, never a value. *)
-  | Unary of unop * expr
-  | Binary of binop * expr * expr
-  | Cond of expr * expr * expr
-  | Cast of ty * expr  (** [((T) e)] *)
-  | InstanceOf of expr * string  (** [(e instanceof C)] *)
+module Var_decl : sig
+  type t = {
+    ty : Ty.t;
+    names : (string * Loc.t) Nonempty.t; (* int a, b, c; *)
+    loc : Loc.t;
+  }
+end
 
-type var_decl = {
-  vty : ty;
-  names : (string * Loc.t) Nonempty.t; (* int a, b, c; *)
-  dloc : Loc.t;
-}
+module Stmt : sig
+  type t = { desc : kind; loc : Loc.t }
 
-type stmt = { desc : stmt_kind; sloc : Loc.t }
+  and kind =
+    | Assign of string * Expr.t
+    | CallStmt of Expr.t * string * Expr.t list
+        (** receiver, method, actuals *)
+    | SuperCallStmt of string * Expr.t list
+    | If of Expr.t * block * block
+    | While of Expr.t * block
+    | Break
+    | Return of Expr.t
+    | Skip
 
-and stmt_kind =
-  | Assign of string * expr
-  | CallStmt of expr * string * expr list  (** receiver, method, actuals *)
-  | SuperCallStmt of string * expr list
-  | If of expr * block * block
-  | While of expr * block
-  | Break
-  | Return of expr
-  | Skip
+  and block = { decls : Var_decl.t list; stmts : t Nonempty.t }
+end
 
-and block = { bdecls : var_decl list; stmts : stmt Nonempty.t }
+module Formal : sig
+  type t = { ty : Ty.t; name : string; loc : Loc.t }
+end
 
-type formal = { fty : ty; fname : string; floc : Loc.t }
+module Method : sig
+  type t = {
+    ret : Ty.t;
+    name : string;
+    formals : Formal.t list;
+    body : Stmt.block;
+    loc : Loc.t;
+  }
+end
 
-type method_decl = {
-  ret : ty;
-  mname : string;
-  formals : formal list;
-  body : block;
-  mloc : Loc.t;
-}
+module Constructor : sig
+  (** The optional leading delegation of a constructor body, with its actuals.
+  *)
+  type delegation = This of Expr.t list | Super of Expr.t list
 
-(** The optional leading delegation of a constructor body, with its actuals. *)
-type delegation = This of expr list | Super of expr list
+  (* A constructor body is Delegation? VarDecl* Stmt*: unlike a Block it may be
+     empty, and the delegation is a prefix rather than a statement. *)
+  type t = {
+    name : string;
+    formals : Formal.t list;
+    delegate : delegation option;
+    decls : Var_decl.t list;
+    stmts : Stmt.t list;
+    loc : Loc.t;
+  }
+end
 
-(* A constructor body is Delegation? VarDecl* Stmt*: unlike a Block it may be
-   empty, and the delegation is a prefix rather than a statement. *)
-type constructor_decl = {
-  ctor_name : string;
-  ctor_formals : formal list;
-  ctor_delegate : delegation option;
-  ctor_decls : var_decl list;
-  ctor_stmts : stmt list;
-  ctor_loc : Loc.t;
-}
+module Class : sig
+  type t = {
+    name : string;
+    parent : string option;  (** the [extends] clause *)
+    fields : Var_decl.t list;
+    constructors : Constructor.t Nonempty.t option;
+        (** [None] means the implicit field-derived constructor. *)
+    methods : Method.t list;
+    loc : Loc.t;
+  }
+end
 
-type class_decl = {
-  class_name : string;
-  parent : string option;  (** the [extends] clause *)
-  fields : var_decl list;
-  constructors : constructor_decl Nonempty.t option;
-      (** [None] means the implicit field-derived constructor. *)
-  methods : method_decl list;
-  class_loc : Loc.t;
-}
-
-type t = ClassProgram of class_decl list
+type t = ClassProgram of Class.t list

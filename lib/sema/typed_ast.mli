@@ -7,7 +7,7 @@ module Var : sig
   type t = {
     name : string;
     slot : int;  (** belonging to a single invocation frame *)
-    ty : Ast.ty;  (** validated non-void type *)
+    ty : Ty.t;  (** validated non-void type *)
     loc : Loc.t;
   }
 end
@@ -19,21 +19,16 @@ module Field : sig
     index : int;
         (** Logical index: declaration order, continuing from the fields the
             owner inherits, so objects are laid out parent-first. *)
-    ty : Ast.ty;  (** Validated non-void type. *)
+    ty : Ty.t;  (** Validated non-void type. *)
     loc : Loc.t;
   }
 end
 
 module Binding : sig
-  (** The preamble bindings: [In] has type Input; [Out] and [Err] have type
-      Output. *)
-
-  type global = In | Out | Err
-
   (** A resolved variable read or assignment target. [Local] includes formals;
       [Field] always accesses the current [this], never an external receiver. *)
 
-  type t = Local of Var.t | Field of Field.t | Global of global
+  type t = Local of Var.t | Field of Field.t | Global of Global.t
 end
 
 module Target : sig
@@ -48,14 +43,14 @@ module Method_ref : sig
       method; parameter types are non-void, while the return type may be void.
   *)
 
-  type t = { owner : string; name : string; params : Ast.ty list; ret : Ast.ty }
+  type t = { owner : string; name : string; params : Ty.t list; ret : Ty.t }
 end
 
 module Constructor_ref : sig
   (** Resolved constructor target. Owner and parameter count uniquely identify
       it; parameter types are validated, non-void types. *)
 
-  type t = { owner : string; params : Ast.ty list }
+  type t = { owner : string; params : Ty.t list }
 end
 
 module Expr : sig
@@ -85,20 +80,20 @@ module Expr : sig
     | Not  (** bool -> bool *)
 
   (** Expressions always produce a value. Class names have been resolved. An
-      expression that can only be null has type [TNull], which no variable,
+      expression that can only be null has type [Ty.Null], which no variable,
       field, parameter or return type ever has. *)
 
   type t = {
     desc : kind;
-    ty : Ast.ty;  (** validated non-void type *)
+    ty : Ty.t;  (** validated non-void type *)
     loc : Loc.t;
   }
 
   and kind =
-    | Lit of Ast.lit
+    | Lit of Ast.Expr.lit
     | Var of Binding.t
     | This  (** [ty] is the enclosing class. *)
-    | Null  (** [ty] is [TNull]. *)
+    | Null  (** [ty] is [Ty.Null]. *)
     | New of Constructor_ref.t * t list
         (** Evaluate actuals left-to-right, allocate, then run the constructor.
         *)

@@ -31,7 +31,7 @@ class Empty () {}
     List.map
       (fun (name, (f : Symtab.Field.t)) -> (name, f.index, f.ty))
       (Symtab.Class_scope.get_fields a)
-    = [ ("x", 0, Ast.TInt); ("y", 1, TInt); ("b", 2, TClass "B") ]);
+    = [ ("x", 0, Ty.Int); ("y", 1, Ty.Int); ("b", 2, Ty.Class "B") ]);
   let method_scope = get (Symtab.Class_scope.get_method_scope a ~name:"same") in
   assert (
     List.map
@@ -55,13 +55,13 @@ class Empty () {}
       match lookup name with
       | Global g -> assert (g = expected)
       | _ -> assert false)
-    Symtab.Global.[ ("in", In); ("out", Out); ("err", Err) ];
+    Global.[ ("in", In); ("out", Out); ("err", Err) ];
   assert (
     Symtab.lookup_instance st ~owner:"A" ~scope:method_scope ~name:"missing"
     = None);
   let b_scope = get (Symtab.Class_scope.get_method_scope b ~name:"same") in
   assert (
-    (get (Symtab.Method_scope.get_binding b_scope ~var_name:"x")).ty = TBool);
+    (get (Symtab.Method_scope.get_binding b_scope ~var_name:"x")).ty = Ty.Bool);
   let ctor_scope = get (Symtab.Class_scope.get_constructor_scope a ~arity:0) in
   assert (List.map fst (Symtab.Method_scope.get_all ctor_scope) = [ "y"; "z" ]);
   (match
@@ -76,7 +76,7 @@ class Empty () {}
   assert (Symtab.Class_scope.get_constructor_sig a ~arity:3 = None);
   assert (
     (get (Symtab.Class_scope.get_constructor_sig b ~arity:1)).formals
-    = [ TClass "A" ]);
+    = [ Ty.Class "A" ]);
   assert (Symtab.Class_scope.get_constructor_sig b ~arity:0 = None);
   let empty = get (Symtab.get_class st ~name:"Empty") in
   assert (
@@ -91,10 +91,10 @@ class Empty () {}
       assert (sg.owner = "Input" && sg.formals = formals && sg.ret = ret))
     Ast.
       [
-        ("read_int", [], TInt);
-        ("read_bool", [], TBool);
-        ("read_string", [], TString);
-        ("eof", [], TBool);
+        ("read_int", [], Ty.Int);
+        ("read_bool", [], Ty.Bool);
+        ("read_string", [], Ty.String);
+        ("eof", [], Ty.Bool);
       ];
   List.iter
     (fun (name, formals, ret) ->
@@ -102,10 +102,10 @@ class Empty () {}
       assert (sg.owner = "Output" && sg.formals = formals && sg.ret = ret))
     Ast.
       [
-        ("print_int", [ TInt ], TVoid);
-        ("print_bool", [ TBool ], TVoid);
-        ("print_string", [ TString ], TVoid);
-        ("println", [], TVoid);
+        ("print_int", [ Ty.Int ], Ty.Void);
+        ("print_bool", [ Ty.Bool ], Ty.Void);
+        ("print_string", [ Ty.String ], Ty.Void);
+        ("println", [], Ty.Void);
       ];
   assert (
     List.map (fun (name, _, _) -> name) (Symtab.get_classes st)
@@ -123,7 +123,7 @@ class Empty () {}
   let d_scope = get (Symtab.Class_scope.get_constructor_scope d ~arity:1) in
   assert (Symtab.Method_scope.get_binding d_scope ~var_name:"x" = None);
   assert (
-    (get (Symtab.Method_scope.get_binding d_scope ~var_name:"y")).ty = TBool);
+    (get (Symtab.Method_scope.get_binding d_scope ~var_name:"y")).ty = Ty.Bool);
   (* Scope replacement must not duplicate or reorder declarations. *)
   let sg = get (Symtab.Class_scope.get_method_sig a ~name:"same") in
   let replaced =

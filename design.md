@@ -80,12 +80,12 @@ in its tree.
 
 Examples of what this buys:
 
-- `Ast.expr_kind` has `Var of string` and `SuperCall`; `Typed_ast.Expr.kind`
+- `Ast.Expr.kind` has `Var of string` and `SuperCall`; `Typed_ast.Expr.kind`
   has `Var of Binding.t` (a resolved local, field or preamble global) and no
   `SuperCall` at all, because a super call is a `MethodCall` whose
   `dispatch` is `Direct`.
-- `Typed_ast.Expr.t` carries `ty : Ast.ty` on every node with the documented
-  invariant that it is never `TVoid`; `Stmt.CallStmt` holds calls whose
+- `Typed_ast.Expr.t` carries `ty : Ty.t` on every node with the documented
+  invariant that it is never `Ty.Void`; `Stmt.CallStmt` holds calls whose
   target returns void, and `Expr.MethodCall` holds calls whose target does
   not.
 - Blocks are `Stmt.t Nonempty.t` and locals are hoisted to
@@ -103,7 +103,7 @@ tree.
 ### 2.3 Alternatives considered
 
 **A single AST with mutable or optional annotations.** Give every expression a
-`ty : Ast.ty option ref` (or a mutable field) that the type checker fills in.
+`ty : Ty.t option ref` (or a mutable field) that the type checker fills in.
 Rejected because the invariant lives in the programmer's head: every consumer
 must handle `None`, nothing stops a pass from reading an annotation before it
 is written, and structural equality and printing get noisier. The typed tree
@@ -223,18 +223,18 @@ need and none they must recompute. Nonterminal by nonterminal, condensed
 
 | Nonterminal | Surface `Ast` | `Typed_ast` |
 | --- | --- | --- |
-| Program | `ClassProgram of class_decl list` | `Program of Class.t list` |
-| Class | `{ class_name; parent : string option; fields : var_decl list; constructors : constructor_decl Nonempty.t option; methods : method_decl list }` | `{ name; parent : string option; fields : Field.t list; constructors : Constructor.t list; methods : Method.t list }` |
-| Field | part of `var_decl = { vty : ty; names : (string * Loc.t) Nonempty.t }` | `Field.t = { owner; name; index : int; ty }` |
-| Method | `{ ret : ty; mname; formals : formal list; body : block }` | `Method.t = { target : Method_ref.t; formals : Var.t list; locals : Var.t list; body : Source of Stmt.block \| Intrinsic of intrinsic }` |
-| Constructor | `{ ctor_formals : formal list; ctor_delegate : (This of expr list \| Super of expr list) option; ctor_decls : var_decl list; ctor_stmts : stmt list }` | `Constructor.t = { target : Constructor_ref.t; formals : Var.t list; locals : Var.t list; delegate : { target : Constructor_ref.t; actuals } option; body : Stmt.t list }` |
-| Variable | `formal = { fty : ty; fname }`, or a name in a `var_decl` | `Var.t = { name; slot : int; ty }` |
-| Block | `{ bdecls : var_decl list; stmts : stmt Nonempty.t }` | `Stmt.block = Stmt.t Nonempty.t` |
-| Stmt | `Assign of string * expr \| CallStmt of expr * string * expr list \| SuperCallStmt of string * expr list \| If of expr * block * block \| While of expr * block \| Break \| Return of expr \| Skip` | `Assign of Target.t * Expr.t \| CallStmt of Expr.call \| If of Expr.t * block * block \| While of Expr.t * block \| Break \| Return of Expr.t \| Skip` |
-| Expr | `{ desc; eloc }`, `desc = Lit \| Var of string \| This \| Null \| New of string * expr list \| MethodCall of expr * string * expr list \| SuperCall of string * expr list \| Unary \| Binary of binop * … \| Cond \| Cast of ty * expr \| InstanceOf of expr * string` | `{ desc; ty : Ast.ty; loc }`, `desc = Lit \| Var of Binding.t \| This \| Null \| New of Constructor_ref.t * t list \| MethodCall of call \| Unary \| Binary of binop * … \| Cond \| Cast of (Upcast \| Downcast) * t \| InstanceOf of t * string` |
+| Program | `ClassProgram of Class.t list` | `Program of Class.t list` |
+| Class | `Class.t = { name; parent : string option; fields : Var_decl.t list; constructors : Constructor.t Nonempty.t option; methods : Method.t list }` | `{ name; parent : string option; fields : Field.t list; constructors : Constructor.t list; methods : Method.t list }` |
+| Field | part of `Var_decl.t = { ty : Ty.t; names : (string * Loc.t) Nonempty.t }` | `Field.t = { owner; name; index : int; ty }` |
+| Method | `Method.t = { ret : Ty.t; name; formals : Formal.t list; body : Stmt.block }` | `Method.t = { target : Method_ref.t; formals : Var.t list; locals : Var.t list; body : Source of Stmt.block \| Intrinsic of intrinsic }` |
+| Constructor | `Constructor.t = { formals : Formal.t list; delegate : (This of Expr.t list \| Super of Expr.t list) option; decls : Var_decl.t list; stmts : Stmt.t list }` | `Constructor.t = { target : Constructor_ref.t; formals : Var.t list; locals : Var.t list; delegate : { target : Constructor_ref.t; actuals } option; body : Stmt.t list }` |
+| Variable | `Formal.t = { ty : Ty.t; name }`, or a name in a `Var_decl.t` | `Var.t = { name; slot : int; ty }` |
+| Block | `Stmt.block = { decls : Var_decl.t list; stmts : Stmt.t Nonempty.t }` | `Stmt.block = Stmt.t Nonempty.t` |
+| Stmt | `Assign of string * Expr.t \| CallStmt of Expr.t * string * Expr.t list \| SuperCallStmt of string * Expr.t list \| If of Expr.t * block * block \| While of Expr.t * block \| Break \| Return of Expr.t \| Skip` | `Assign of Target.t * Expr.t \| CallStmt of Expr.call \| If of Expr.t * block * block \| While of Expr.t * block \| Break \| Return of Expr.t \| Skip` |
+| Expr | `Expr.t = { desc; loc }`, `desc = Lit \| Var of string \| This \| Null \| New of string * t list \| MethodCall of t * string * t list \| SuperCall of string * t list \| Unary \| Binary of binop * … \| Cond \| Cast of Ty.t * t \| InstanceOf of t * string` | `{ desc; ty : Ty.t; loc }`, `desc = Lit \| Var of Binding.t \| This \| Null \| New of Constructor_ref.t * t list \| MethodCall of call \| Unary \| Binary of binop * … \| Cond \| Cast of (Upcast \| Downcast) * t \| InstanceOf of t * string` |
 | Call | spelled out in `MethodCall`/`SuperCall` | `call = { receiver : t; target : Method_ref.t; actuals : t list; dispatch : Virtual \| Direct }` |
 | Operators | `binop = Add \| Sub \| Mul \| Div \| Mod \| And \| Or \| Lt \| Gt \| Eq`, `unop = Neg \| Not` | `binop = Iadd \| Isub \| Imul \| Idiv \| Imod \| Ilt \| Igt \| Ieq \| Sconcat \| Srepeat \| Slt \| Sgt \| Seq \| Req \| And \| Or`, `unop = Ineg \| Srev \| Not` |
-| Reference | a `string` wherever a name appears | `Binding.t = Local of Var.t \| Field of Field.t \| Global of In \| Out \| Err`; `Target.t = Local \| Field`; `Method_ref.t = { owner; name; params; ret }`; `Constructor_ref.t = { owner; params }` |
+| Reference | a `string` wherever a name appears | `Binding.t = Local of Var.t \| Field of Field.t \| Global of Global.t`, with `Global.t = In \| Out \| Err`; `Target.t = Local \| Field`; `Method_ref.t = { owner; name; params; ret }`; `Constructor_ref.t = { owner; params }` |
 
 The shape follows one question, asked of every node: what would a back
 end have to look up here? Whatever the answer was became a field — a
@@ -311,12 +311,12 @@ What the typed tree carries, and why:
   expressions (`Expr.MethodCall`); `E_NONVOID_CALL_AS_STATEMENT` and
   `E_VOID_CALL_IN_EXPRESSION` are raised while sorting them, and neither
   back end ever sees a discarded value.
-- **`null` has its own type.** A bare `null` is `TNull`, a type the parser
+- **`null` has its own type.** A bare `null` is `Ty.Null`, a type the parser
   never produces and no declaration can name. It sits below every class
   type: `compatible` accepts it wherever a class is expected, `=` compares
   it with any reference (another `null` included), a conditional joins it
   with a class to that class, and a cast or `instanceof` takes it as an
-  operand. It is never a receiver. Declared slots are never `TNull`, so both
+  operand. It is never a receiver. Declared slots are never `Ty.Null`, so both
   back ends still know the static type of every variable and field.
 - **Monomorphic operators.** Surface `Add` becomes `Iadd` or `Sconcat`,
   surface `Mul` becomes `Imul` or `Srepeat`, `Eq` becomes `Ieq`, `Seq` or

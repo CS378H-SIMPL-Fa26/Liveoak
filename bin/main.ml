@@ -91,35 +91,35 @@ let cmd_print (file : string option) : unit =
   let name, src = read_input file in
   print_string (Pretty.to_string (parse ~file:name src))
 
-let rec erase_locs_expr (e : Ast.expr) : Ast.expr =
+let rec erase_locs_expr (e : Ast.Expr.t) : Ast.Expr.t =
   let desc =
     match e.desc with
-    | (Ast.Lit _ | Ast.Var _ | Ast.This | Ast.Null) as k -> k
+    | (Lit _ | Var _ | This | Null) as k -> k
     | New (name, args) -> New (name, List.map erase_locs_expr args)
     | MethodCall (receiver, name, args) ->
         MethodCall
           (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | SuperCall (name, args) -> SuperCall (name, List.map erase_locs_expr args)
-    | Unary (op, e) -> Ast.Unary (op, erase_locs_expr e)
+    | Unary (op, e) -> Unary (op, erase_locs_expr e)
     | Binary (op, l, r) -> Binary (op, erase_locs_expr l, erase_locs_expr r)
     | Cond (c, a, b) ->
         Cond (erase_locs_expr c, erase_locs_expr a, erase_locs_expr b)
     | Cast (ty, e) -> Cast (ty, erase_locs_expr e)
     | InstanceOf (e, name) -> InstanceOf (erase_locs_expr e, name)
   in
-  { desc; eloc = Loc.dummy }
+  { desc; loc = Loc.dummy }
 
-let erase_locs_var_decl (d : Ast.var_decl) : Ast.var_decl =
+let erase_locs_var_decl (d : Ast.Var_decl.t) : Ast.Var_decl.t =
   {
-    vty = d.vty;
+    ty = d.ty;
     names = Nonempty.map (fun (n, _) -> (n, Loc.dummy)) d.names;
-    dloc = Loc.dummy;
+    loc = Loc.dummy;
   }
 
-let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
+let rec erase_locs_stmt (s : Ast.Stmt.t) : Ast.Stmt.t =
   let desc =
     match s.desc with
-    | Ast.Assign (x, e) -> Ast.Assign (x, erase_locs_expr e)
+    | Assign (x, e) -> Ast.Stmt.Assign (x, erase_locs_expr e)
     | CallStmt (receiver, name, args) ->
         CallStmt (erase_locs_expr receiver, name, List.map erase_locs_expr args)
     | SuperCallStmt (name, args) ->
@@ -131,49 +131,48 @@ let rec erase_locs_stmt (s : Ast.stmt) : Ast.stmt =
     | Return e -> Return (erase_locs_expr e)
     | Skip -> Skip
   in
-  { desc; sloc = Loc.dummy }
+  { desc; loc = Loc.dummy }
 
-and erase_locs_block (b : Ast.block) : Ast.block =
+and erase_locs_block (b : Ast.Stmt.block) : Ast.Stmt.block =
   {
-    bdecls = List.map erase_locs_var_decl b.bdecls;
+    decls = List.map erase_locs_var_decl b.decls;
     stmts = Nonempty.map erase_locs_stmt b.stmts;
   }
 
-let erase_locs_method (m : Ast.method_decl) : Ast.method_decl =
+let erase_locs_method (m : Ast.Method.t) : Ast.Method.t =
   {
     m with
     formals =
-      List.map (fun (f : Ast.formal) -> { f with floc = Loc.dummy }) m.formals;
+      List.map (fun (f : Ast.Formal.t) -> { f with loc = Loc.dummy }) m.formals;
     body = erase_locs_block m.body;
-    mloc = Loc.dummy;
+    loc = Loc.dummy;
   }
 
-let erase_locs_constructor (c : Ast.constructor_decl) : Ast.constructor_decl =
+let erase_locs_constructor (c : Ast.Constructor.t) : Ast.Constructor.t =
   {
     c with
-    ctor_formals =
-      List.map
-        (fun (f : Ast.formal) -> { f with floc = Loc.dummy })
-        c.ctor_formals;
-    ctor_delegate =
+    formals =
+      List.map (fun (f : Ast.Formal.t) -> { f with loc = Loc.dummy }) c.formals;
+    delegate =
       Option.map
         (function
-          | Ast.This args -> Ast.This (List.map erase_locs_expr args)
+          | Ast.Constructor.This args ->
+              Ast.Constructor.This (List.map erase_locs_expr args)
           | Super args -> Super (List.map erase_locs_expr args))
-        c.ctor_delegate;
-    ctor_decls = List.map erase_locs_var_decl c.ctor_decls;
-    ctor_stmts = List.map erase_locs_stmt c.ctor_stmts;
-    ctor_loc = Loc.dummy;
+        c.delegate;
+    decls = List.map erase_locs_var_decl c.decls;
+    stmts = List.map erase_locs_stmt c.stmts;
+    loc = Loc.dummy;
   }
 
-let erase_locs_class (c : Ast.class_decl) : Ast.class_decl =
+let erase_locs_class (c : Ast.Class.t) : Ast.Class.t =
   {
     c with
     fields = List.map erase_locs_var_decl c.fields;
     constructors =
       Option.map (Nonempty.map erase_locs_constructor) c.constructors;
     methods = List.map erase_locs_method c.methods;
-    class_loc = Loc.dummy;
+    loc = Loc.dummy;
   }
 
 let erase_locs (program : Ast.t) : Ast.t =

@@ -1,5 +1,6 @@
 open Liveoak_sema
 open Wasm
+module Ty = Liveoak_frontend.Ty
 
 let local_get n = "local.get " ^ Int.to_string n
 let i32 n = "i32.const " ^ Int.to_string n
@@ -107,8 +108,7 @@ let initial_roots frame (claimed : claimed) =
     if not (Abi_constants.is_pointer v.ty) then i32 0
     else if v.slot < List.length frame.formals then
       local_get (this frame + v.slot)
-    else if v.ty = Liveoak_frontend.Ast.TString then
-      "i32.const " ^ Abi_constants.empty_string
+    else if Ty.equal v.ty String then "i32.const " ^ Abi_constants.empty_string
     else i32 0
   in
   let by_slot =

@@ -17,9 +17,9 @@ let root_offset index = 8 + (4 * index)
 let frame_size roots = (8 + (4 * roots) + 15) land lnot 15
 let stream_offset = field_offset 0
 
-let is_pointer : Ast.ty -> bool = function
-  | TString | TClass _ | TNull -> true
-  | TInt | TBool | TVoid -> false
+let is_pointer : Ty.t -> bool = function
+  | Ty.String | Ty.Class _ | Ty.Null -> true
+  | Ty.Int | Ty.Bool | Ty.Void -> false
 
 (* Header plus the effective fields; Output carries one hidden field, its
    stream. *)
@@ -39,13 +39,13 @@ let pointer_offsets layout name =
    string after lo_alloc zero-fills it. *)
 let string_fields layout name =
   List.filter
-    (fun (f : Typed_ast.Field.t) -> f.ty = Ast.TString)
+    (fun (f : Typed_ast.Field.t) -> Ty.equal f.ty String)
     (Layout.fields layout name)
 
 let signature_of (target : Typed_ast.Method_ref.t) : Wasm.Signature.t =
   {
     params = 1 + List.length target.params;
-    results = (if target.ret = TVoid then 0 else 1);
+    results = (if Ty.equal target.ret Void then 0 else 1);
   }
 
 let method_symbol ~owner name = Printf.sprintf "lo.user.%s.%s" owner name
@@ -55,10 +55,7 @@ let vtable_symbol name = "lo.vtable." ^ name
 let pointers_symbol name = "lo.ptrs." ^ name
 let name_symbol name = "lo.name." ^ name
 
-let global_symbol : Typed_ast.Binding.global -> string = function
-  | In -> "lo.preamble.in"
-  | Out -> "lo.preamble.out"
-  | Err -> "lo.preamble.err"
+let global_symbol g = "lo.preamble." ^ Global.name g
 
 (* A literal's symbol is a function of its bytes, so code can name one
    without a table; the hex is exact, distinct bytes giving distinct

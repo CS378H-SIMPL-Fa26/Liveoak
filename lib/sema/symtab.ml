@@ -5,25 +5,25 @@ module IMap = Map.Make (Int)
 
 module Binding = struct
   type var_kind = Formal | Local
-  type t = { kind : var_kind; slot : int; ty : Ast.ty; loc : Loc.t }
+  type t = { kind : var_kind; slot : int; ty : Ty.t; loc : Loc.t }
 
   let create ~kind ~slot ~ty ~loc = { kind; slot; ty; loc }
 end
 
 module Method_sig = struct
-  type t = { owner : string; formals : Ast.ty list; ret : Ast.ty; loc : Loc.t }
+  type t = { owner : string; formals : Ty.t list; ret : Ty.t; loc : Loc.t }
 
   let create ~owner ~formals ~ret ~loc = { owner; formals; ret; loc }
 end
 
 module Field = struct
-  type t = { index : int; ty : Ast.ty; loc : Loc.t }
+  type t = { index : int; ty : Ty.t; loc : Loc.t }
 
   let create ~index ~ty ~loc = { index; ty; loc }
 end
 
 module Constructor_sig = struct
-  type t = { formals : Ast.ty list; loc : Loc.t }
+  type t = { formals : Ty.t list; loc : Loc.t }
 
   let create ~formals ~loc = { formals; loc }
 end
@@ -149,22 +149,6 @@ module Class_scope = struct
       (List.rev t.constructor_order)
 end
 
-module Global = struct
-  type t = In | Out | Err
-
-  let name = function In -> "in" | Out -> "out" | Err -> "err"
-
-  let ty = function
-    | In -> Ast.TClass "Input"
-    | Out | Err -> Ast.TClass "Output"
-
-  let find = function
-    | "in" -> Some In
-    | "out" -> Some Out
-    | "err" -> Some Err
-    | _ -> None
-end
-
 module Resolved_binding = struct
   type t = Frame of Binding.t | Field of string * Field.t | Global of Global.t
 end
@@ -184,20 +168,20 @@ let empty =
     preamble_class "Input"
       Ast.
         [
-          ("read_int", [], TInt);
-          ("read_bool", [], TBool);
-          ("read_string", [], TString);
-          ("eof", [], TBool);
+          ("read_int", [], Ty.Int);
+          ("read_bool", [], Ty.Bool);
+          ("read_string", [], Ty.String);
+          ("eof", [], Ty.Bool);
         ]
   in
   let output =
     preamble_class "Output"
       Ast.
         [
-          ("print_int", [ TInt ], TVoid);
-          ("print_bool", [ TBool ], TVoid);
-          ("print_string", [ TString ], TVoid);
-          ("println", [], TVoid);
+          ("print_int", [ Ty.Int ], Ty.Void);
+          ("print_bool", [ Ty.Bool ], Ty.Void);
+          ("print_string", [ Ty.String ], Ty.Void);
+          ("println", [], Ty.Void);
         ]
   in
   {
@@ -272,31 +256,27 @@ let sexp_of_scope scope =
              (match b.kind with Formal -> "formal" | Local -> "local");
              string_of_int b.slot;
              name;
-             Ast_printer.string_of_ty b.ty;
+             Ty.to_string b.ty;
            ]
            [])
        (Method_scope.get_all scope))
 
 let sexp_of_types types =
   Sexp.list [ "formals" ]
-    (List.map (fun ty -> Sexp.Atom (Ast_printer.string_of_ty ty)) types)
+    (List.map (fun ty -> Sexp.Atom (Ty.to_string ty)) types)
 
 let sexp_of_class (name, _, scope) =
   let fields =
     List.map
       (fun (name, (f : Field.t)) ->
-        Sexp.list
-          [
-            "field"; string_of_int f.index; name; Ast_printer.string_of_ty f.ty;
-          ]
-          [])
+        Sexp.list [ "field"; string_of_int f.index; name; Ty.to_string f.ty ] [])
       (Class_scope.get_fields scope)
   in
   let methods =
     List.map
       (fun (name, (sg : Method_sig.t), sc) ->
         Sexp.list ~box:V
-          [ "method"; sg.owner; name; Ast_printer.string_of_ty sg.ret ]
+          [ "method"; sg.owner; name; Ty.to_string sg.ret ]
           [ sexp_of_types sg.formals; sexp_of_scope sc ])
       (Class_scope.get_methods scope)
   in
@@ -341,8 +321,6 @@ let dump ppf t =
          Sexp.list [ "globals" ]
            (List.map
               (fun g ->
-                Sexp.list
-                  [ Global.name g; Ast_printer.string_of_ty (Global.ty g) ]
-                  [])
+                Sexp.list [ Global.name g; Ty.to_string (Global.ty g) ] [])
               Global.[ In; Out; Err ]);
        ])

@@ -157,12 +157,12 @@ let entry t =
     | None -> invariantf "Main has no zero-argument constructor"
   in
   ( constructor,
-    (method_body t { owner = "Main"; name = "main"; params = []; ret = TInt })
+    (method_body t { owner = "Main"; name = "main"; params = []; ret = Ty.Int })
       .target )
 
 let sexp_of_class t name =
   let c = find t name in
-  let ty = Ast_printer.string_of_ty in
+  let ty = Ty.to_string in
   Sexp.list ~box:V [ "class"; name ]
     [
       Sexp.list ("ancestors" :: c.ancestors) [];

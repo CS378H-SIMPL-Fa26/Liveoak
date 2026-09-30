@@ -1,14 +1,6 @@
 open Liveoak_support
 
-let string_of_ty : Ast.ty -> string = function
-  | TInt -> "int"
-  | TBool -> "bool"
-  | TString -> "String"
-  | TClass name -> name
-  | TNull -> "null"
-  | TVoid -> "void"
-
-let string_of_binop : Ast.binop -> string = function
+let string_of_binop : Ast.Expr.binop -> string = function
   | Add -> "+"
   | Sub -> "-"
   | Mul -> "*"
@@ -20,14 +12,16 @@ let string_of_binop : Ast.binop -> string = function
   | Gt -> ">"
   | Eq -> "="
 
-let string_of_unop : Ast.unop -> string = function Neg -> "~" | Not -> "!"
+let string_of_unop : Ast.Expr.unop -> string = function
+  | Neg -> "~"
+  | Not -> "!"
 
-let sexp_of_lit : Ast.lit -> Sexp.t = function
+let sexp_of_lit : Ast.Expr.lit -> Sexp.t = function
   | LInt n -> Sexp.list [ "int"; Int32.to_string n ] []
   | LBool b -> Sexp.list [ "bool"; string_of_bool b ] []
   | LString s -> Sexp.list [ "string"; String_lit.to_source s ] []
 
-let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
+let rec sexp_of_expr (e : Ast.Expr.t) : Sexp.t =
   match e.desc with
   | Lit l -> sexp_of_lit l
   | Var x -> Sexp.list [ "var"; x ] []
@@ -46,16 +40,16 @@ let rec sexp_of_expr (e : Ast.expr) : Sexp.t =
         [ sexp_of_expr l; sexp_of_expr r ]
   | Cond (c, a, b) ->
       Sexp.list [ "cond" ] [ sexp_of_expr c; sexp_of_expr a; sexp_of_expr b ]
-  | Cast (ty, e) -> Sexp.list [ "cast"; string_of_ty ty ] [ sexp_of_expr e ]
+  | Cast (ty, e) -> Sexp.list [ "cast"; Ty.to_string ty ] [ sexp_of_expr e ]
   | InstanceOf (e, name) ->
       Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
 
-let sexp_of_var_decl (d : Ast.var_decl) : Sexp.t =
+let sexp_of_var_decl (d : Ast.Var_decl.t) : Sexp.t =
   Sexp.list ~box:H
-    [ "decl"; string_of_ty d.vty ]
+    [ "decl"; Ty.to_string d.ty ]
     (List.map (fun (n, _) -> Sexp.Atom n) (Nonempty.to_list d.names))
 
-let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
+let rec sexp_of_stmt (s : Ast.Stmt.t) : Sexp.t =
   match s.desc with
   | Assign (x, e) -> Sexp.list [ "assign"; x ] [ sexp_of_expr e ]
   | CallStmt (receiver, name, args) ->
@@ -72,53 +66,52 @@ let rec sexp_of_stmt (s : Ast.stmt) : Sexp.t =
   | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
   | Skip -> Sexp.list [ "skip" ] []
 
-and sexp_of_block (b : Ast.block) : Sexp.t =
+and sexp_of_block (b : Ast.Stmt.block) : Sexp.t =
   Sexp.list ~box:V [ "block" ]
-    (List.map sexp_of_var_decl b.bdecls
+    (List.map sexp_of_var_decl b.decls
     @ List.map sexp_of_stmt (Nonempty.to_list b.stmts))
 
-let sexp_of_formal (f : Ast.formal) : Sexp.t =
-  Sexp.list ~box:H [ string_of_ty f.fty; f.fname ] []
+let sexp_of_formal (f : Ast.Formal.t) : Sexp.t =
+  Sexp.list ~box:H [ Ty.to_string f.ty; f.name ] []
 
-let sexp_of_method (m : Ast.method_decl) : Sexp.t =
+let sexp_of_method (m : Ast.Method.t) : Sexp.t =
   let header =
     Sexp.Seq
       ( H,
         [
           Atom "method";
-          Atom (string_of_ty m.ret);
-          Atom m.mname;
+          Atom (Ty.to_string m.ret);
+          Atom m.name;
           Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal m.formals);
         ] )
   in
   Sexp.List (V, [ header; sexp_of_block m.body ])
 
-let sexp_of_constructor (c : Ast.constructor_decl) : Sexp.t =
+let sexp_of_constructor (c : Ast.Constructor.t) : Sexp.t =
   let delegate =
     Option.map
       (function
-        | Ast.This args -> Sexp.list [ "delegate" ] (List.map sexp_of_expr args)
+        | Ast.Constructor.This args ->
+            Sexp.list [ "delegate" ] (List.map sexp_of_expr args)
         | Super args ->
             Sexp.list [ "super-delegate" ] (List.map sexp_of_expr args))
-      c.ctor_delegate
+      c.delegate
   in
   let body =
     Sexp.list ~box:V [ "body" ]
-      (List.map sexp_of_var_decl c.ctor_decls
-      @ List.map sexp_of_stmt c.ctor_stmts)
+      (List.map sexp_of_var_decl c.decls @ List.map sexp_of_stmt c.stmts)
   in
-  Sexp.list ~box:V
-    [ "constructor"; c.ctor_name ]
-    (Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.ctor_formals)
+  Sexp.list ~box:V [ "constructor"; c.name ]
+    (Sexp.list ~box:H [ "formals" ] (List.map sexp_of_formal c.formals)
      :: Option.to_list delegate
     @ [ body ])
 
-let sexp_of_class (c : Ast.class_decl) : Sexp.t =
+let sexp_of_class (c : Ast.Class.t) : Sexp.t =
   let constructors =
     Option.fold ~none:[] ~some:Nonempty.to_list c.constructors
   in
   let parent = Option.map (fun p -> Sexp.list [ "extends"; p ] []) c.parent in
-  Sexp.list ~box:V [ "class"; c.class_name ]
+  Sexp.list ~box:V [ "class"; c.name ]
     (Option.to_list parent
     @ [
         Sexp.list ~box:V [ "fields" ] (List.map sexp_of_var_decl c.fields);
