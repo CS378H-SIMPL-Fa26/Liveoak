@@ -187,7 +187,7 @@ Overloaded operators resolve to monomorphic ones.
             (assign 1 t (typed String (unary s~ (typed String (var 0 s)))))
             (assign 2 b
               (typed bool
-                (binary &
+                (cond
                   (typed bool
                     (binary s<
                       (typed String (var 0 s))
@@ -195,7 +195,8 @@ Overloaded operators resolve to monomorphic ones.
                   (typed bool
                     (binary s=
                       (typed String (var 0 s))
-                      (typed String (string "ababab")))))))
+                      (typed String (string "ababab"))))
+                  (typed bool (bool false)))))
             (return
               (typed int
                 (cond

@@ -258,8 +258,9 @@ instanceof accepts any pair of class types, null included, and yields bool.
   $ liveoakc check examples/lo4/test_10_instanceof_unrelated_classes.lo
 
   $ printf 'class A () {}\nclass B () {}\nclass Main () { int main() { A a; a = new A(); return (((a instanceof B) | (null instanceof A)) ? 1 : 0); } }\n' | liveoakc check -dump-after typecheck - 2>&1 | grep -B1 -A2 'instanceof'
-                    (binary |
+                    (cond
                       (typed bool (instanceof (typed A (var 0 a)) B))
+                      (typed bool (bool true))
                       (typed bool (instanceof (typed null (null)) A))))
                   (typed int (int 1))
                   (typed int (int 0))))))))))

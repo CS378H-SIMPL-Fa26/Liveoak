@@ -1,4 +1,13 @@
+; loir/ is the IR itself, lower/ the pass that builds one from the typed AST
+; ([Loir_lower] is its entry point), runtime/ the symbols this unit and the
+; runtime library agree on. All of them share this library's flat namespace, so
+; module names carry no path prefix.
+
+(include_subdirs unqualified)
+
 (library
  (name liveoak_ir)
- (private_modules loir_builder)
- (libraries liveoak_support liveoak_frontend liveoak_sema))
+ (private_modules loir_builder runtime lower_expr lower_stmt)
+ (preprocess
+  (pps ppx_let))
+ (libraries core liveoak_support liveoak_frontend liveoak_sema))

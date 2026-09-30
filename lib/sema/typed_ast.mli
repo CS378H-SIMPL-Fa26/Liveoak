@@ -71,8 +71,9 @@ module Expr : sig
     | Req
         (** reference equality -> bool; the operands are related classes, or
             either is null *)
-    | And
-    | Or  (** bool, bool -> bool *)
+
+  (** [&] and [|] have no operator here: they short-circuit, so [check] desugars
+      them to [Cond]. *)
 
   type unop =
     | Ineg  (** int -> int *)

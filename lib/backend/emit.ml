@@ -32,7 +32,6 @@ let binary : Typed_ast.Expr.binop -> Body.t = function
   | Ilt -> [ "i32.lt_s" ]
   | Igt -> [ "i32.gt_s" ]
   | Ieq | Req -> [ "i32.eq" ]
-  | And | Or -> invalid_arg "Emit.binary: short-circuit operator"
   | Sconcat -> [ "call lo_string_concat" ]
   | Srepeat -> [ "call lo_string_repeat" ]
   | Seq -> [ "call lo_string_compare"; "i32.eqz" ]
@@ -79,15 +78,6 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
   | Unary (Srev, x) ->
       let x, env = expr env x in
       (x @ [ "call lo_string_reverse" ], env)
-  (* & and | short-circuit *)
-  | Binary (And, l, r) ->
-      let l, env = expr env l in
-      let r, env = expr env r in
-      (l @ Body.if_ ~result:true r [ i32 0 ], env)
-  | Binary (Or, l, r) ->
-      let l, env = expr env l in
-      let r, env = expr env r in
-      (l @ Body.if_ ~result:true [ i32 1 ] r, env)
   | Binary (op, l, r) ->
       let (stores, loads), env = stage env [ l; r ] in
       (stores @ loads @ binary op, env)

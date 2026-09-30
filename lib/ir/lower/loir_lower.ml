@@ -1,0 +1,124 @@
+open Loir
+open Operand
+open Instr
+open Terminator
+open Loir_builder
+open Core.Result.Let_syntax
+module T = Liveoak_sema.Typed_ast
+
+let lower_vars = List.map (fun (v : T.Var.t) -> (v.name, lower_ty v.ty))
+
+let lower_method layout (method_ : T.Method.t) =
+  match method_.body with
+  | Intrinsic _ -> Ok None
+  | Source body ->
+      let name = Symbols.method_ method_.target in
+      let builder = create layout ~name in
+      let%bind builder = Runtime.Initialize.locals builder method_.locals in
+      let%bind builder = Lower_stmt.block builder None body in
+      let ret = lower_ty method_.target.ret in
+      let%bind builder =
+        if not (is_open builder) then Ok builder
+        else if ret = TVoid then terminate builder (Ret None)
+        else Error Lower_error.Non_void_fall_through
+      in
+      let%bind func =
+        finish builder
+          ~params:(("this", TPtr) :: lower_vars method_.formals)
+          ~locals:(lower_vars method_.locals)
+          ~ret
+      in
+      Ok (Some func)
+
+let lower_constructor layout (constructor : T.Constructor.t) =
+  let name = Symbols.constructor constructor.target in
+  let builder = create layout ~name in
+  let%bind builder = Runtime.Initialize.locals builder constructor.locals in
+  let%bind builder =
+    match constructor.delegate with
+    | None -> Ok builder
+    | Some (delegation : T.Constructor.delegation) ->
+        let%bind builder, actuals =
+          Lower_expr.lower_list builder delegation.actuals
+        in
+        emit builder
+          (Call
+             {
+               dest = None;
+               callee = Symbols.constructor delegation.target;
+               args = Var "this" :: actuals;
+             })
+  in
+  let%bind builder = Lower_stmt.lower_list builder None constructor.body in
+  let%bind builder =
+    if is_open builder then terminate builder (Ret None) else Ok builder
+  in
+  finish builder
+    ~params:(("this", TPtr) :: lower_vars constructor.formals)
+    ~locals:(lower_vars constructor.locals)
+    ~ret:TVoid
+
+let lower_start layout =
+  let constructor, method_ = Layout.entry layout in
+  let builder = create layout ~name:Symbols.start in
+  let%bind builder, object_ =
+    Runtime.Initialize.allocate builder constructor.owner
+  in
+  let%bind builder =
+    emit builder
+      (Call
+         {
+           dest = None;
+           callee = Symbols.constructor constructor;
+           args = [ object_ ];
+         })
+  in
+  let builder, result = fresh_temp builder TInt in
+  let%bind builder =
+    emit builder
+      (Call
+         {
+           dest = Some result;
+           callee = Symbols.method_ method_;
+           args = [ object_ ];
+         })
+  in
+  let%bind builder = terminate builder (Ret (Some (Temp result))) in
+  finish builder ~params:[] ~locals:[] ~ret:TInt
+
+let lower_class layout (c : T.Class.t) : Class.t =
+  {
+    name = c.name;
+    parent = c.parent;
+    fields =
+      List.map
+        (fun (f : T.Field.t) ->
+          { Field.owner = f.owner; name = f.name; ty = lower_ty f.ty })
+        (Layout.fields layout c.name);
+    vtable =
+      List.map
+        (fun (m : T.Method_ref.t) ->
+          { Method_ref.owner = m.owner; name = m.name })
+        (Layout.vtable layout c.name);
+  }
+
+let lower_class_functions layout (class_ : T.Class.t) =
+  let%bind methods =
+    Core.Result.all (List.map (lower_method layout) class_.methods)
+  in
+  let%bind constructors =
+    Core.Result.all (List.map (lower_constructor layout) class_.constructors)
+  in
+  Ok (List.filter_map Fun.id methods @ constructors)
+
+let lower (T.Program classes) layout =
+  let%bind per_class =
+    Core.Result.all (List.map (lower_class_functions layout) classes)
+  in
+  let%bind start = lower_start layout in
+  Ok
+    {
+      classes = List.map (lower_class layout) classes;
+      literals = Layout.literals layout;
+      functions = List.concat per_class @ [ start ];
+    }

@@ -1,4 +1,14 @@
-type ty = TInt | TBool | TPtr | TAddr | TVoid
+(** Target-independent three-address IR. *)
+
+type ty =
+  | TInt
+  | TBool
+  | TPtr
+  | TAddr
+  | TVoid
+      (** [TPtr] is a GC-traced object reference; [TAddr] is an untraced
+          address. *)
+
 type temp = string
 type var = string
 type label = string
@@ -7,11 +17,14 @@ type class_name = string
 type field_name = string
 type method_name = string
 
-module Offset = struct
+(** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
+    [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
+    vtable base. The backend resolves each to a byte offset. *)
+module Offset : sig
   type t = Descriptor | Vtable | Field of int | Slot of int
 end
 
-module Operand = struct
+module Operand : sig
   type t =
     | Temp of temp
     | Var of var
@@ -22,10 +35,12 @@ module Operand = struct
     | Null
 end
 
-type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
-type unop = Ineg | Not
+(** Instructions. String operations have no opcode of their own: they are
+    lowered to runtime calls. *)
+module Instr : sig
+  type binop = Iadd | Isub | Imul | Idiv | Imod | Ilt | Igt | Ieq | Req
+  type unop = Ineg | Not
 
-module Instr = struct
   type t =
     | Binary of { dest : temp; op : binop; lhs : Operand.t; rhs : Operand.t }
     | Unary of { dest : temp; op : unop; operand : Operand.t }
@@ -36,7 +51,7 @@ module Instr = struct
         base : Operand.t;
         offset : Offset.t;
         value : Operand.t;
-      }
+      }  (** [offset] is a [Field]. The call performs the pointer store too. *)
     | Call of { dest : temp option; callee : symbol; args : Operand.t list }
     | Call_indirect of {
         dest : temp option;
@@ -46,7 +61,7 @@ module Instr = struct
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
 end
 
-module Terminator = struct
+module Terminator : sig
   type t =
     | Br of label
     | Cbr of { cond : Operand.t; if_true : label; if_false : label }
@@ -54,7 +69,7 @@ module Terminator = struct
     | Abort of { callee : symbol; args : Operand.t list }
 end
 
-module Block = struct
+module Block : sig
   type t = {
     label : label;
     hint : string option;
@@ -63,36 +78,37 @@ module Block = struct
   }
 end
 
-module Method_ref = struct
+module Method_ref : sig
   type t = { owner : class_name; name : method_name }
 end
 
-module Field = struct
+module Field : sig
   type t = { owner : class_name; name : field_name; ty : ty }
 end
 
-module Class = struct
+module Class : sig
   type t = {
     name : class_name;
     parent : class_name option;
-    fields : Field.t list;
-    vtable : Method_ref.t list;
+    fields : Field.t list;  (** Effective fields in offset order. *)
+    vtable : Method_ref.t list;  (** Effective implementations in slot order. *)
   }
 end
 
-module Func = struct
+module Func : sig
   type t = {
     name : symbol;
     params : (var * ty) list;
     locals : (var * ty) list;
     temps : (temp * ty) list;
+        (** Types of generated temporaries, used to identify GC roots. *)
     ret : ty;
-    blocks : Block.t list;
+    blocks : Block.t list;  (** The first block is the entry. *)
   }
 end
 
 type t = {
   classes : Class.t list;
-  literals : string list;
+  literals : string list;  (** Sorted, deduplicated literal bytes. *)
   functions : Func.t list;
 }

@@ -96,7 +96,6 @@ let apply_binary op left right =
           (Null | Object _ | Input | Output _) ) ->
           Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
-  | And | Or -> invariantf "short-circuit operator reached eager evaluation"
 
 (* stdin as a byte stream with one byte of lookahead, mirroring the native
    runtime: [eof] peeks without consuming, token reads skip leading whitespace,
@@ -204,12 +203,6 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
       Object obj
   | MethodCall call_expr -> invoke rt fr call_expr
   | Unary (op, operand) -> apply_unary op (eval_expr rt fr operand)
-  | Binary (And, left, right) ->
-      if bool_value (eval_expr rt fr left) then eval_expr rt fr right
-      else Bool false
-  | Binary (Or, left, right) ->
-      if bool_value (eval_expr rt fr left) then Bool true
-      else eval_expr rt fr right
   | Binary (op, left, right) ->
       let left = eval_expr rt fr left in
       apply_binary op left (eval_expr rt fr right)
