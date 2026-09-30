@@ -101,10 +101,11 @@ test runner.
     built on — the helper functions, the pre-bound `in`/`out`/`err`, and
     the runtime's declarations — as an `Assembly.t` the program's classes
     are appended to.
-  - `native`: lowers LOIR to Intel-syntax x86-64. Its initial allocator is a
-    spill-everything correctness baseline: every local and temporary has a
-    stack home, pointer homes form the shadow-stack root array, and calls use
-    the System V AMD64 register and overflow-stack convention.
+  - The native path lowers the checked AST and class layout into LOIR, then
+    `native` lowers LOIR into Intel-syntax x86-64 assembly. Its initial
+    allocator is a spill-everything correctness baseline: every local and
+    temporary has a stack home, pointer homes form the shadow-stack root array,
+    and calls use the System V AMD64 register and overflow-stack convention.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled. The conformance runner also uses external

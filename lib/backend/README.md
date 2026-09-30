@@ -3,7 +3,8 @@
 The compiler has two code generators:
 
 - `Emit` lowers the checked AST directly to relocatable WebAssembly.
-- `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
+- The native path lowers the checked AST and class layout into LOIR, then
+  `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
 The native backend deliberately starts with a spill-everything allocation:
 every LOIR parameter, local, and temporary has an eight-byte stack home.
