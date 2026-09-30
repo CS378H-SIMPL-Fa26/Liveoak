@@ -2,186 +2,201 @@
 
 A method with return type `gen T` is a *generator*: its body produces a lazy
 sequence of `T` values with `yield`, suspending after each and resuming on
-demand. LO-4 can only express this with a hand-written class that stores its
-loop position in fields; a generator is written as the loop itself. Example:
+demand. With return type `gen (S) T` it is a *coroutine*: each
+`x = yield e;` also receives an `S` from the consumer's `send`. LO-4 can only
+express this with a hand-written class that stores its loop position in
+fields; a generator is written as the loop itself. Example:
 `gen int range(int lo, int hi)` is a `while` loop containing `yield i;`, and
-the caller drains it with `while (g.hasNext()) { … g.next() … }`, even when
-the sequence is infinite.
+the caller drains it with `x = g.next(); while ((! g.done())) { … x = g.next(); }`.
 
 ## 2. Reference design
 
-We follow **C# iterators**: the declared return type marks the generator,
-`yield` is legal only in its body, and the compiler rewrites the body into a
-synthesized state-machine class (stackless, as in C#, Python, C++20, Rust).
-From Python we take laziness: calling a generator runs none of its body.
-Divergences, each forced by LO: `gen T` is a built-in type
-constructor, since LO has no generics; the consumer interface is Java's
-`hasNext()`/`next()`, since LO has no properties; there is no `yield break`,
-since LO has no `return;` form; there is no `send()` or disposal. We reject
-stackful coroutines: WASM cannot switch stacks, and every suspended stack is a
-GC root set. *Groups 3/5:* a generator is a closure over one method's whole
-frame, without first-class functions; async/await uses our exact
-transformation but adds a scheduler and futures, where our consumer resumes
-synchronously.
+We follow C# iterators for declaration and compilation (the return type
+marks the generator; the body becomes a synthesized state-machine class) and
+Python generators for the protocol (`next()` sends a default; sending to an
+unstarted generator is an error), giving an asymmetric, stackless coroutine
+(a *semi-coroutine*). Divergences: `gen T` is a built-in type constructor,
+since LO has no generics; `done()` replaces `StopIteration`, since LO has no
+exceptions; a value is received only by the statement `x = yield e;`, never
+inside an expression, so no temporary is live across a suspension; there is no
+`yield break`, since LO has no `return;` form. Stackless beats stackful for
+us: the GC finds roots by walking one shadow-stack chain from `current_frame`
+(ABI §3.3), so a stackful coroutine's suspended frames would be invisible to
+it without per-coroutine chains and assembly context switches in the runtime.
+A stackless generator is an ordinary heap object whose locals the GC traces
+via `pointer_offsets`, so the runtime is unchanged, and the design stays
+portable to WASM, which cannot switch stacks. *Groups 3/5:* a
+generator is a closure over one method's whole frame, without first-class
+functions; async/await uses our exact transformation but adds a scheduler and
+futures, where our consumer resumes synchronously.
 
 ## 3. Grammar extensions
 
 | Id | Production | Comments |
 |----|------------|----------|
-| **P54** (added) | $\langle$*Stmt*$\rangle$ → `yield` $\langle$*Expr*$\rangle$ `;` | Suspend with a value. |
-| **P55** (added) | $\langle$*Type*$\rangle$ → `gen` $\langle$*Type*$\rangle$ | Generator type. |
-
-No LO-4 production is modified or deleted. `gen` and `yield` are LO-5 keywords;
-each new production starts with one, so the grammar stays LL(1). Consumers call
-`hasNext`/`next` through the existing P19/P23. The cast P29 still takes a class
-name, so `((gen A) e)` does not parse.
+| P17 (modified) | $\langle$*Stmt*$\rangle$ → $\langle$*Var*$\rangle$ `=` (`yield`)? $\langle$*Expr*$\rangle$ `;` | Receive a sent value. |
+| P54 (added) | $\langle$*Stmt*$\rangle$ → `yield` $\langle$*Expr*$\rangle$ `;` | Suspend with a value. |
+| P55 (added) | $\langle$*Type*$\rangle$ → `gen` ( `(` $\langle$*Type*$\rangle$ `)` )? $\langle$*Type*$\rangle$ | Generator/coroutine type. |
 
 ## 4. Static semantics
 
-`gen T` is well-formed iff `T` is well-formed and not `void`. `T` may be `int`,
-`bool`, `String`, a class, or another `gen` type. `gen T` is a reference type:
-its default value is `null`. Write $\Gamma; R \vdash s$ for "statement $s$
-checks in a method with declared return type $R$", and $\le$ for LO-4
-assignment compatibility, extended as follows:
+`gen T` and `gen (S) T` are well-formed iff `T` and `S` are well-formed and not
+`void` (so `gen gen int` is legal). `gen T` is output-only; `gen (S) T` also
+receives `S`s. Both are reference types: `null` $\le$ both and is their
+default. Write `gen [(S)] T` for either, $\Gamma; R \vdash s$ for "statement
+$s$ checks in a method with declared return type $R$", and $\le$ for LO-4
+assignment compatibility. On any `g : gen [(S)] T`, `g.next() : T` and
+`g.done() : bool`; further:
 
-$$\frac{R = \texttt{gen}\ T \quad \Gamma \vdash e : T' \quad T' \le T}{\Gamma; R \vdash \texttt{yield}\ e\texttt{;}}\ (\textsc{Yield})
+$$\frac{R = \texttt{gen}\,[(S)]\ T \quad \Gamma \vdash e : T' \quad T' \le T}{\Gamma; R \vdash \texttt{yield}\ e\texttt{;}}\ (\textsc{Yield})
 \qquad
-\frac{\Gamma \vdash e : \texttt{gen}\ T}{\Gamma \vdash e\texttt{.hasNext()} : \texttt{bool} \qquad \Gamma \vdash e\texttt{.next()} : T}\ (\textsc{Use})$$
+\frac{R = \texttt{gen}\,(S)\ T \quad \Gamma \vdash e : T' \quad T' \le T \quad \Gamma \vdash x : U \quad S \le U}{\Gamma; R \vdash x\ \texttt{=}\ \texttt{yield}\ e\texttt{;}}\ (\textsc{Recv})$$
 
-$$\frac{T \le U}{\texttt{gen}\ T \le \texttt{gen}\ U}\ (\textsc{Gen-Cov})
+$$\frac{\Gamma \vdash g : \texttt{gen}\,(S)\ T \quad \Gamma \vdash a : S' \quad S' \le S}{\Gamma \vdash g\texttt{.send(}a\texttt{)} : T}\ (\textsc{Send})
 \qquad
-\frac{}{\texttt{null} \le \texttt{gen}\ T}\ (\textsc{Gen-Null})$$
+\frac{T \le T' \quad S' \le S}{\texttt{gen}\,[(S)]\ T \le \texttt{gen}\,[(S')]\ T'}\ (\textsc{Gen-Var})$$
 
-**`gen` is covariant.** Sound because `gen T` only outputs `T`s: no operation
-takes a `T` as input, so a `gen Dog` used as a `gen Animal` yields only
-`Animal`s. Every `gen` value has one representation, so covariance costs no
-runtime conversion. Consequences:
+**Covariant output, contravariant input.** Sound because `T`s only flow out
+and `S`s only flow in: a `gen (Animal) Dog` used as a `gen (Dog) Animal`
+yields only `Animal`s and accepts any `Dog`. In Gen-Var both sides have an
+input or neither does. Every `gen` value has one representation, so variance
+costs no runtime conversion. Joins: outputs join and inputs meet (the
+lower of two related types), recursively; a plain `gen T` joins only with a
+plain `gen T'`; otherwise `E_CONDITIONAL_TYPE_MISMATCH`. `=` is reference
+equality, legal when one side is $\le$ the other, as for LO-4 classes.
+Overrides stay invariant: an override repeats the exact type
+(`E_OVERRIDE_SIGNATURE_MISMATCH`).
 
-- **Join:** $\texttt{gen}\ T \sqcup \texttt{gen}\ U = \texttt{gen}\ (T \sqcup U)$, recursively; no join is
-  `E_CONDITIONAL_TYPE_MISMATCH`.
-- **`=`:** reference equality; legal when one side is $\le$ the other, as for
-  LO-4 class types.
-- **Overrides:** still **invariant**; an override repeats the exact `gen T`
-  (`E_OVERRIDE_SIGNATURE_MISMATCH`).
-
-**Scoping.** Unchanged; bodies keep flat per-body scoping. `hasNext`/`next`
-resolve type-directed on a `gen` receiver; any other name is
-`E_UNKNOWN_METHOD`.
+`E_RETURN_MISSING` exempts `gen` bodies; `E_RECEIVER_NOT_CLASS_TYPE` admits
+`gen` receivers; a failed $S \le U$ in Recv or $S' \le S$ in Send is
+`E_ASSIGN_TYPE_MISMATCH` or `E_ACTUAL_TYPE_MISMATCH`. Casts and `instanceof` do not admit `gen`: `((gen A) e)`
+parses (P29 takes a `Type`) but is `E_CAST_TARGET_NOT_CLASS`, and a `gen`
+operand is `E_CAST_SOURCE_NOT_CLASS` or `E_INSTANCEOF_SOURCE_NOT_CLASS`.
+Scoping is unchanged. `next`/`done`, and
+`send` on a `gen (S) T`, resolve type-directed on a `gen` receiver; any other
+name is `E_UNKNOWN_METHOD`.
 
 | Condition | Code |
 |-----------|------|
-| `gen void` | `E_GEN_OF_VOID` (new) |
+| `gen void` or `gen (void) T` | `E_GEN_OF_VOID` (new) |
 | `yield` outside a `gen` method (incl. constructors) | `E_YIELD_OUTSIDE_GENERATOR` (new) |
 | `yield e;` with `e`'s type not $\le$ `T` | `E_YIELD_TYPE_MISMATCH` (new) |
+| `x = yield e;` in a plain `gen T` method | `E_RECEIVE_WITHOUT_INPUT` (new) |
 | `return e;` in a `gen` body | `E_RETURN_IN_GENERATOR` (new) |
-| `gen`/`yield` as identifiers | `E_RESERVED_KEYWORD_AS_IDENTIFIER` |
-| `gen int main()` | `E_MAIN_METHOD_SIGNATURE` |
-| generator call or `g.next()` as a statement | `E_NONVOID_CALL_AS_STATEMENT` |
-
-`E_RETURN_MISSING` exempts `gen` bodies; `E_RECEIVER_NOT_CLASS_TYPE` admits
-`gen` receivers.
+| generator call, `g.next()` or `g.send(a)` as a statement | `E_NONVOID_CALL_AS_STATEMENT` |
 
 ## 5. Dynamic semantics
 
-A generator is (*frame*, *state*, *cached*). The *frame* holds `this`, the
-formals and the locals. The *state* is Ready(*k*), Running or Done, where *k*
-is a resume point. *cached* is empty or holds one value.
+A generator is a *frame* and a *state*. The frame holds `this`, the formals
+and the locals. The state is Fresh, Suspended(*k*), Running or Done, where
+*k* is the `yield` it stopped at. On a null `g`, `next`, `send` and `done`
+abort with 102.
 
-- **`o.m(`$a_1,\dots,a_n$`)`, where `m : gen T`.** Evaluates `o` and then the
-  actuals, left to right; a null `o` aborts with 102. It allocates the
-  generator: `this = o`, formals bound, locals at their defaults,
-  Ready(start), *cached* empty. **No body statement runs.**
-- **`g.hasNext()`.** Null `g`: abort 102. *cached* full: `true`. Done:
-  `false`. Running: abort 104. Ready(*k*): set Running and run the body from
-  *k*; at `yield e;` store `e`'s value in *cached*, set Ready(after this
-  yield) and return `true`; if the body completes, set Done and return
-  `false`. Repeated calls never advance past a cached value.
-- **`g.next()`.** Null `g`: abort 102. If *cached* is empty, perform
-  `hasNext()`; if it is still empty, abort 103. Otherwise empty *cached* and
-  return its value.
+- **`o.m(`$a_1,\dots,a_n$`)`, where `m : gen [(S)] T`.** Evaluates `o`, then the
+  actuals, left to right (null `o`: abort 102), and allocates the generator:
+  `this = o`, formals bound, locals at defaults, Fresh. No body statement runs.
+- **`g.send(v)`.** Fresh: abort 105 (nothing to receive); Done: 103
+  (exhausted); Running: 104 (re-entry). Suspended(*k*): set Running; if
+  yield *k* is `x = yield e;`, assign `v` to `x`; run the body from after
+  yield *k*. At the next `yield e;` or `x = yield e;`, set Suspended(that
+  yield) and return `e`'s value; if the body completes, set Done and return
+  `T`'s default.
+- **`g.next()`.** As `send` with `S`'s default (nothing, for a plain `gen T`),
+  except that Fresh runs the body from its start instead of aborting.
+- **`g.done()`.** `true` iff Done. Runs nothing.
 
-Side effects occur inside `hasNext`, up to and
-including the evaluation of the next `yield` operand. Given
+Side effects occur only inside `next` and `send`, up to and including the
+evaluation of the returned `yield` operand. Given
 `gen int one() { out.print_string("a"); yield 1; out.print_string("b"); }`,
-the loop `while (g.hasNext()) { out.print_string("x"); out.print_int(g.next()); }`
-prints `ax1b`: the `b` is printed by the second `hasNext`, which returns
-`false`.
+the code `x = g.next(); while ((! g.done())) { out.print_string("x"); out.print_int(x); x = g.next(); }`
+prints `ax1b`: the `b` is printed by the second `next`, which returns 0 and
+sets Done.
 
 **Other effects.** Field reads in the body see values at resume time;
 formals and locals are private to each generator. Each generator call does
-exactly one `lo_alloc`; resuming allocates nothing. A live generator keeps
-`this`, its pointer locals and its cached value reachable; on Done it clears
-them. `yield` may sit inside `while` and `if`; resumption re-enters the loop
-mid-iteration. `break` is unchanged and never crosses a suspension. An abort in
-the body terminates the program as usual.
+exactly one `lo_alloc`; resuming allocates nothing beyond the body's own
+`new`s. A live generator keeps `this` and its pointer locals reachable; on
+Done it clears them. `yield` may sit inside `while` and `if`; resumption
+re-enters the loop mid-iteration. `break` is unchanged; `return` is illegal
+(§4), so a body finishes only by running off its end.
 
 ## 6. Implementation impact, per component
 
 | Component | Scale | Change |
-|-----------|-------|--------|
+|----------------|--------|------------------------------------------|
 | Lexer | minor | `gen`, `yield` at LO-5 |
-| Parser | minor | P54, P55 |
+| Parser | minor | P17, P54, P55 |
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
-| WASM codegen | **substantial** | committed; see below |
-| Native codegen | **substantial** | see below |
-| Shared runtime | minor | two abort helpers; GC, header, allocator unchanged |
+| WASM codegen | none | native-only; see below |
+| Native: IR lowering | **substantial** | `Suspend` terminator, LOIR→LOIR pass; see below |
+| Native: isel, liveness, linear scan, frames | none | the pass emits ordinary functions |
+| Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); GC unchanged |
 | DWARF, debugger | none | not promised |
 
-**Native.** Lowering emits `yield e;` as a new LOIR terminator
-`Suspend {value; resume}`. A new LOIR→LOIR pass rewrites each generator `C.m`
-into: (1) a frame class `lo.gen.C.m` with fields
-*state*, *cached*, a has-cached flag, `this`, formals and locals; (2) a
-`resume` function dispatching on *state* to the entry or to the block after
-each `Suspend`, with every `Var` access rewritten to a `Field` access and
-every pointer store through `Gc_write_barrier`; (3) `hasNext`/`next`, the
-class's two vtable slots; (4) a new `C.m` body that allocates the frame.
-`yield` is a statement, so no temporary is live across a suspension, and
-everything downstream (instruction selection, liveness, linear scan,
-shadow-stack frames) sees ordinary returning functions. Call sites use the
-existing virtual-call path. Frame classes go into `Layout`, so descriptors and
-`pointer_offsets` are emitted normally.
+**Native (IR only).** Lowering emits `yield e;` and `x = yield e;` as a new LOIR
+terminator `Suspend {value; target?; resume}`. A new
+LOIR→LOIR pass rewrites each generator `C.m` into: (1) a frame class
+`lo.gen.C.m` with fields `state`, `this`, formals and locals; (2) a
+`resume(input)` function dispatching on `state` to the entry or to the block
+after each `Suspend`, which first assigns `input` to that `Suspend`'s target,
+with every `Var` access rewritten to a `Field` access and every pointer store
+through `Gc_write_barrier`; (3) `next` and `send`, the class's two vtable
+slots, which check `state` and call `resume` (`next` with `S`'s default),
+while `done` is a load of `state` at an offset shared by all frame classes;
+(4) a new `C.m` body that allocates the frame. `yield` is a statement and a
+received value goes straight into a variable, so no temporary is live across
+a suspension, and everything downstream (instruction selection, liveness,
+linear scan, shadow-stack frames) sees ordinary returning functions and is
+unchanged.
 
-**WASM.** Structured control flow cannot re-enter a `loop`, so `Emit` cannot
-produce `resume`. Generator functions alone are emitted from post-transform
-LOIR as a `loop` around a `br_table` over the CFG blocks, each edge being "set
-`$pc`; `br` to the loop". Everything else keeps `Emit`.
-
-**Runtime.** Per ABI §3.8: `lo_abort_gen_exhausted` (exit **103**) and
-`lo_abort_gen_running` (exit **104**), `unreachable` on WASM.
+**WASM: out of scope.** `Emit` works from the typed AST, and structured control
+flow cannot re-enter a `loop`, so `resume` would need a second, LOIR→WASM
+emitter: the riskiest work in the plan, and irrelevant to the feature's
+semantics. The WASM target rejects programs that use `gen` with a compile
+error.
 
 ## 7. Test plan
 
-1. `range(0, 5)` drained by `hasNext`/`next`; `main` returns the sum →
-   exit 10.
+1. `range(0, 5)` drained by `next`/`done`; `main` returns the sum → exit 10.
 2. The §5 program → `ax1b`.
 3. Infinite Fibonacci whose body first prints `start`; `main` prints `made`,
    takes 10 → `made start 0 1 1 2 3 5 8 13 21 34`.
-4. Two `range`s interleaved → values in lockstep (frames are independent).
-5. `gen String` holding `String` and class-typed locals across 10,000
-   yields, collecting via `extern "lo_gc_collect" void collect();` → correct
-   output under the moving collector.
-6. Covariance: `gen Dog` drained through a `gen Animal` variable;
-   `(c ? dogs : cats)` typed `gen Animal`.
-7. Overridden `gen int items()` via dynamic dispatch; `gen gen int`; recursive
-   `countdown(n)` → expected sequences.
-8. **Compile errors:** `yield` in an `int` method → `E_YIELD_OUTSIDE_GENERATOR`;
-   `yield "s";` in a `gen int` → `E_YIELD_TYPE_MISMATCH`; `gen Animal` assigned
-   to `gen Dog` → `E_ASSIGN_TYPE_MISMATCH`.
-9. **Runtime abort:** `next()` on a drained generator → exit 103.
-10. **Runtime abort:** a generator whose body calls its own `next()` through a
-    field → exit 104.
+4. Symmetric transfer: `ping` and `pong`, each wrapped in a `Task ( gen Task g; )`
+   and yielding the other's `Task`, run by
+   `while ((! (t = null))) { t = t.step(); }` → `ping pong ping pong`.
+5. A `gen String` that keeps a class-typed local and grows `s = (s + "a")`
+   across 10,000 yields, on a heap small enough that every allocation
+   collects; `main` compares the last value with `("a" * 10000)` → exit 1.
+6. Running total `gen (int) int acc()`, whose loop is
+   `x = yield total; total = (total + x);`: `next()`, `send(5)`, `send(3)`
+   return `0`, `5`, `8`; `main` returns the last → exit 8.
+7. Variance: two `Dog`s drained through a `gen Animal`, then
+   `(false ? dogs() : cats())`, calling `speak()` → `woof woof meow meow`; a
+   `gen (Animal) int` used as a `gen (Dog) int` sums sent `Dog`s' `legs()` → exit 8.
+8. `B` overrides `A`'s `gen int items()` (`1 2` vs. `3 4`), drained through an
+   `A` variable → `3 4`; a `gen gen int` yielding `range(0, 2)` and
+   `range(5, 7)` → `0 1 5 6`; recursive `countdown(3)` (yield `n`, then drain
+   `countdown(n - 1)`) → `3 2 1`.
+9. **Compile errors:** `yield` in an `int` method → `E_YIELD_OUTSIDE_GENERATOR`;
+   `yield "s";` in a `gen int` → `E_YIELD_TYPE_MISMATCH`; `x = yield 1;` in a
+   `gen int` → `E_RECEIVE_WITHOUT_INPUT`; `gen Animal` to `gen Dog` →
+   `E_ASSIGN_TYPE_MISMATCH`.
+10. **Runtime aborts:** `next()` after Done → exit 103; a generator whose body
+    calls its own `next()` through a field → exit 104; `send(1)` before the
+    first `next()` → exit 105.
 
 ## 8. Scope-cut plan
 
-**Minimum:** native only; `gen int`, `gen bool`; `yield` anywhere in a body;
-`hasNext`/`next`; both aborts; tests 1--5 (5 reduced), 8--10. Cuts, as follows:
+**Minimum:** `gen int`, `gen bool`; `yield` anywhere in a body;
+`next`/`done`; aborts 103 and 104; tests 1--3 and 5 (5 reduced), 9 and 10 without
+their `send` and class-typed cases. Cuts, in order:
 
-1. **Class-typed and nested `gen`.** `T` must be `int`, `bool` or `String`;
-   covariance becomes vacuous; tests 6--7 and test 8's last case drop.
-2. **WASM.** Native-only, reason: the second emission path. Nothing else is
-   lost; the pass and layout are shared.
-3. **`gen String`.** *cached* is always scalar. Pointer locals remain, so test
-   5 survives with class-typed locals.
+1. **`send` and `gen (S) T`.** P17 stays unmodified; test 6, test 7's input
+   half, test 9's receive case and exit 105 drop.
+2. **Class-typed and nested `gen`.** `T` is `int`, `bool` or `String`; tests 4
+   and 7, test 8's `gen gen int` case and test 9's last case drop.
+3. **`gen String`.** Pointer locals remain, so test 5 survives with the
+   growing string held in a local instead of yielded.
 
 ## 9. Team member roles
 
@@ -194,7 +209,5 @@ TODO
    exists; the interpreter using OCaml effect handlers is the output oracle.
 2. **A GC root is lost across a suspension.** Frames are ordinary objects with
    `pointer_offsets`; the pass asserts no temporary is live across a
-   `Suspend`; test 5 runs with a heap small enough that every allocation
-   collects.
-3. **The WASM emission path.** New code, but confined to generator
-   functions, fed by the same LOIR, and scope cut 2.
+   `Suspend`; test 5 collects on every allocation.
+3. TODO
