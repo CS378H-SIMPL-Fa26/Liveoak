@@ -236,7 +236,12 @@ let assembly (ctx : Pass.ctx) (src : string) : string =
 
 let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
   let program, layout = checked_program ctx src in
-  Liveoak_ir.Loir_lower.lower program layout
+  match Liveoak_ir.Loir_lower.lower program layout with
+  | Ok ir -> ir
+  | Error error ->
+      failwith
+        ("LOIR lowering invariant: "
+        ^ Liveoak_ir.Lower_error.to_string error)
 
 let native_assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Native.program (loir ctx src)

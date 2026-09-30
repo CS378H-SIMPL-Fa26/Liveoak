@@ -168,10 +168,10 @@ let emit_binary b frame literals function_id dest op lhs rhs =
   load_operand b frame literals lhs "rax" "eax";
   load_operand b frame literals rhs "rcx" "ecx";
   (match op with
-  | Iadd -> emit b "  add eax, ecx"
-  | Isub -> emit b "  sub eax, ecx"
-  | Imul -> emit b "  imul eax, ecx"
-  | Idiv | Imod ->
+  | I.Iadd -> emit b "  add eax, ecx"
+  | I.Isub -> emit b "  sub eax, ecx"
+  | I.Imul -> emit b "  imul eax, ecx"
+  | I.Idiv | I.Imod ->
       let tag = function_id ^ "_" ^ sanitize dest in
       let nonzero = ".L" ^ tag ^ "_div_nonzero" in
       let divide = ".L" ^ tag ^ "_divide" in
@@ -179,24 +179,28 @@ let emit_binary b frame literals function_id dest op lhs rhs =
       emit b "  mov r8d, eax";
       emit b "  test ecx, ecx";
       emit b "  jne %s" nonzero;
-      if op = Idiv then emit b "  mov eax, -1" else emit b "  mov eax, r8d";
+      if op = I.Idiv then emit b "  mov eax, -1" else emit b "  mov eax, r8d";
       emit b "  jmp %s" done_;
       emit b "%s:" nonzero;
       emit b "  cmp eax, -2147483648";
       emit b "  jne %s" divide;
       emit b "  cmp ecx, -1";
       emit b "  jne %s" divide;
-      if op = Imod then emit b "  xor eax, eax";
+      if op = I.Imod then emit b "  xor eax, eax";
       emit b "  jmp %s" done_;
       emit b "%s:" divide;
       emit b "  cdq";
       emit b "  idiv ecx";
-      if op = Imod then emit b "  mov eax, edx";
+      if op = I.Imod then emit b "  mov eax, edx";
       emit b "%s:" done_
-  | Ilt | Igt | Ieq | Req ->
-      if op = Req then emit b "  cmp rax, rcx" else emit b "  cmp eax, ecx";
+  | I.Ilt | I.Igt | I.Ieq | I.Req ->
+      if op = I.Req then emit b "  cmp rax, rcx" else emit b "  cmp eax, ecx";
       emit b "  %s al"
-        (match op with Ilt -> "setl" | Igt -> "setg" | Ieq | Req -> "sete" | _ -> assert false);
+        (match op with
+        | I.Ilt -> "setl"
+        | I.Igt -> "setg"
+        | I.Ieq | I.Req -> "sete"
+        | _ -> assert false);
       emit b "  movzx eax, al");
   store_temp b frame dest "rax" "eax"
 
@@ -206,7 +210,9 @@ let emit_instr b frame literals method_names function_id null_id = function
       null_id
   | I.Unary { dest; op; operand } ->
       load_operand b frame literals operand "rax" "eax";
-      (match op with Ineg -> emit b "  neg eax" | Not -> emit b "  xor eax, 1");
+      (match op with
+      | I.Ineg -> emit b "  neg eax"
+      | I.Not -> emit b "  xor eax, 1");
       store_temp b frame dest "rax" "eax";
       null_id
   | I.Copy { dest; src } ->
