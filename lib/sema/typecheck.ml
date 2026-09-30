@@ -174,7 +174,7 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
       in
       let ty =
         match (yes.ty, no.ty) with
-        | a, b when a = b -> a
+        | a, b when Ty.equal a b -> a
         | Ty.Class a, Ty.Class b -> (
             match Symtab.join ctx.symbols a b with
             | Some c -> Ty.Class c
