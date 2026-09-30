@@ -11,7 +11,11 @@ type class_ = {
   constructors : T.Constructor.t list;
 }
 
-type t = { classes : class_ String_map.t; order : string list }
+type t = {
+  classes : class_ String_map.t;
+  order : string list;
+  literals : string list;
+}
 
 let invariantf fmt =
   Format.kasprintf
@@ -25,6 +29,47 @@ let override vtable (m : T.Method_ref.t) =
       (fun (e : T.Method_ref.t) -> if e.name = m.name then m else e)
       vtable
   else vtable @ [ m ]
+
+(* The strings a class's code names: its string literals and, for the
+   null-receiver abort, the name of every method it calls. *)
+let rec literals_of_expr (e : T.Expr.t) =
+  match e.desc with
+  | Lit (LString "") -> [] (* the runtime's LO_EMPTY_STRING *)
+  | Lit (LString s) -> [ s ]
+  | Lit (LInt _ | LBool _) | Var _ | This | Null -> []
+  | New (_, actuals) -> List.concat_map literals_of_expr actuals
+  | MethodCall { receiver; target; actuals; _ } ->
+      target.name :: List.concat_map literals_of_expr (receiver :: actuals)
+  | Unary (_, x) | Cast (_, x) | InstanceOf (x, _) -> literals_of_expr x
+  | Binary (_, l, r) -> literals_of_expr l @ literals_of_expr r
+  | Cond (c, a, b) ->
+      literals_of_expr c @ literals_of_expr a @ literals_of_expr b
+
+let rec literals_of_stmt (s : T.Stmt.t) =
+  match s.desc with
+  | Assign (_, e) | Return e -> literals_of_expr e
+  | CallStmt { receiver; target; actuals; _ } ->
+      target.name :: List.concat_map literals_of_expr (receiver :: actuals)
+  | If (c, yes, no) ->
+      literals_of_expr c @ literals_of_block yes @ literals_of_block no
+  | While (c, body) -> literals_of_expr c @ literals_of_block body
+  | Break | Skip -> []
+
+and literals_of_block b = List.concat_map literals_of_stmt (Nonempty.to_list b)
+
+let literals_of_class (c : T.Class.t) =
+  List.concat_map
+    (fun (m : T.Method.t) ->
+      match m.body with Source b -> literals_of_block b | Intrinsic _ -> [])
+    c.methods
+  @ List.concat_map
+      (fun (k : T.Constructor.t) ->
+        Option.fold ~none:[]
+          ~some:(fun (d : T.Constructor.delegation) ->
+            List.concat_map literals_of_expr d.actuals)
+          k.delegate
+        @ List.concat_map literals_of_stmt k.body)
+      c.constructors
 
 (* Parents first, whatever the declaration order, so a class's layout is
    built on its parent's. The inherit pass excluded cycles. *)
@@ -97,6 +142,8 @@ let of_program (T.Program classes) =
         (fun layouts (c : T.Class.t) -> visit layouts c.name)
         String_map.empty classes;
     order = List.map (fun (c : T.Class.t) -> c.name) classes;
+    literals =
+      List.sort_uniq compare (List.concat_map literals_of_class classes);
   }
 
 let find t name =
@@ -104,6 +151,7 @@ let find t name =
   | Some c -> c
   | None -> invariantf "class '%s' has no layout" name
 
+let literals t = t.literals
 let ancestors t name = (find t name).ancestors
 let subtype t ~sub ~super = sub = super || List.mem super (ancestors t sub)
 let fields t name = (find t name).fields
@@ -187,7 +235,14 @@ let sexp_of_class t name =
 
 let dump ppf t =
   Sexp.pp ppf
-    (Sexp.list ~box:V [ "layout" ] (List.map (sexp_of_class t) t.order))
+    (Sexp.list ~box:V [ "layout" ]
+       (List.map (sexp_of_class t) t.order
+       @ [
+           Sexp.list ~box:V [ "literals" ]
+             (List.map
+                (fun s -> Sexp.list [ Printf.sprintf "%S" s ] [])
+                t.literals);
+         ]))
 
 (* The pass cannot reject a program; a crash here means the typechecker's
    output broke a promise, which the type-check sentinel reports. *)

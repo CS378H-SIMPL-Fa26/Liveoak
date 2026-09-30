@@ -52,7 +52,9 @@ the implementation in that slot, and a new method takes the next slot.
       (vtable
         (slot 0 Cat speak))
       (constructors
-        (constructor))))
+        (constructor)))
+    (literals
+      ("speak")))
 
 A grandchild's fields continue its parent's numbering, and a method inherited
 through the middle of the chain keeps the slot its root declared.
@@ -98,7 +100,9 @@ through the middle of the chain keeps the slot its root declared.
       (vtable
         (slot 0 Main main))
       (constructors
-        (constructor))))
+        (constructor)))
+    (literals
+      ("g")))
 
 The dump is available with the other pass dumps, and the pass can stop the
 pipeline.

@@ -1,0 +1,19 @@
+(** Lowering expressions. Every expression produces a value, so each of these
+    yields an operand to read it from; none of them can reach a statement, which
+    is why this module does not depend on [Lower_stmt]. *)
+
+type value := (Loir_builder.t * Loir.Operand.t, Lower_error.t) result
+
+val lower : Loir_builder.t -> Liveoak_sema.Typed_ast.Expr.t -> value
+
+val lower_list :
+  Loir_builder.t ->
+  Liveoak_sema.Typed_ast.Expr.t list ->
+  (Loir_builder.t * Loir.Operand.t list, Lower_error.t) result
+(** Left to right, which is the order LiveOak evaluates actuals in. *)
+
+val call :
+  Loir_builder.t ->
+  Liveoak_sema.Typed_ast.Expr.call ->
+  (Loir_builder.t * Loir.Operand.t option, Lower_error.t) result
+(** [None] when the callee returns void, so a call statement can discard it. *)

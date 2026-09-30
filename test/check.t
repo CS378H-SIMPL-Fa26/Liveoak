@@ -207,7 +207,8 @@ The check pipeline: parse then well-formedness checks.
       (vtable
         (slot 0 Main main))
       (constructors
-        (constructor))))
+        (constructor)))
+    (literals))
 
 Dumps are diagnostics and go to stderr; stdout stays reserved for the
 compilation artifact:
