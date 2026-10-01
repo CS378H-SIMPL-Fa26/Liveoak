@@ -206,7 +206,7 @@ their `send` and class-typed cases. Cuts, in order:
 
 ## 9. Team member roles
 
-TODO
+Abhi: Type Checking + logic for IR lowering
 
 ## 10. Risk register
 
@@ -216,4 +216,3 @@ TODO
 2. **A GC root is lost across a suspension.** Frames are ordinary objects with
    `pointer_offsets`; the pass asserts no temporary is live across a
    `Suspend`; test 5 collects on every allocation.
-3. TODO
