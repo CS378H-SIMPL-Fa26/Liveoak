@@ -199,10 +199,9 @@ their `send` and class-typed cases. Cuts, in order:
 
 ## 9. Team member roles
 
-Abhi: Type Checking + logic for IR lowering
-Oleg: Frontend (parser/lexer); interpreter with OCaml effects
-
-Arnav: IR Lowering + Testing
+- Abhi: Type Checking + logic for IR lowering
+- Oleg: Frontend (parser/lexer); interpreter with OCaml effects
+- Arnav: IR Lowering + Testing
 ## 10. Risk register
 
 1. **P2 back end or LOIR lands late.** The pass is LOIR→LOIR with its own
