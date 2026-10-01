@@ -204,9 +204,6 @@ their `send` and class-typed cases. Cuts, in order:
 - Arnav: IR Lowering + Testing
 ## 10. Risk register
 
-1. **P2 back end or LOIR lands late.** The pass is LOIR→LOIR with its own
-   `-dump-after` stage and cram tests, testable before instruction selection
-   exists; the interpreter using OCaml effect handlers is the output oracle.
-2. **A GC root is lost across a suspension.** Frames are ordinary objects with
+1. **A GC root is lost across a suspension.** Frames are ordinary objects with
    `pointer_offsets`; the pass asserts no temporary is live across a
    `Suspend`; test 5 collects on every allocation.
