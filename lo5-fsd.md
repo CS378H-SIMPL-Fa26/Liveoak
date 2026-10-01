@@ -64,10 +64,9 @@ $$\frac{T \le T'}{\texttt{gen}\ T \le \texttt{gen}\ T'}\ (\text{Gen-Var-Out})
 
 **Covariant output, contravariant input.** Sound because `T`s only flow out
 and `S`s only flow in: a `gen (Animal) Dog` used as a `gen (Dog) Animal`
-yields only `Animal`s and accepts any `Dog`. In Gen-Var both sides have an
-input or neither does. Every `gen` value has one representation, so variance
-costs no runtime conversion. Joins: outputs join and inputs meet (the
-lower of two related types), recursively; a plain `gen T` joins only with a
+yields only `Animal`s and accepts any `Dog`. Every `gen` value has one
+representation, so variance costs no runtime conversion. Joins: outputs join
+and inputs meet (the lower of two related types), recursively; a plain `gen T` joins only with a
 plain `gen T'`; otherwise `E_CONDITIONAL_TYPE_MISMATCH`. `=` is reference
 equality, legal when one side is $\le$ the other, as for LO-4 classes.
 Overrides stay invariant: an override repeats the exact type
@@ -155,12 +154,6 @@ a suspension, and everything downstream (instruction selection, liveness,
 linear scan, shadow-stack frames) sees ordinary returning functions and is
 unchanged.
 
-**WASM: out of scope.** `Emit` works from the typed AST, and structured control
-flow cannot re-enter a `loop`, so `resume` would need a second, LOIR→WASM
-emitter: the riskiest work in the plan, and irrelevant to the feature's
-semantics. The WASM target rejects programs that use `gen` with a compile
-error.
-
 ## 7. Test plan
 
 1. `range(0, 5)` drained by `next`/`done`; `main` returns the sum → exit 10.
@@ -207,6 +200,7 @@ their `send` and class-typed cases. Cuts, in order:
 ## 9. Team member roles
 
 Abhi: Type Checking + logic for IR lowering
+Oleg: Frontend (parser/lexer); interpreter with OCaml effects
 
 ## 10. Risk register
 
