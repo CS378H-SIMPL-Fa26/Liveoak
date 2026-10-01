@@ -9,7 +9,7 @@ did what each test's header demands.
 From the repository root:
 
 ```sh
-dune exec -- lo_test_runner --tests ../lo-testing --level LO-3 --mode check,interpret
+dune exec -- lo_test_runner --tests ../lo-testing --level LO-3 --mode check,interpret,native
 ```
 
 `dune exec` builds `liveoakc` and the runner and puts both on PATH. One flag
@@ -25,6 +25,11 @@ against: `rust/target/wasm32-unknown-unknown/release/liblo_runtime.a` under
 in `runtime/rust`) nothing more is needed. Set `LO_RUNTIME_LIB` to link
 against another archive, exactly as the contract does.
 
+Native mode uses `rust/target/release/liblo_runtime.a` under the same runtime
+root. Override it with `--native-runtime-lib FILE` or
+`LO_NATIVE_RUNTIME_LIB`. Build the native archive with
+`cargo build --release --lib` in `runtime/rust`.
+
 ## What has to be on PATH
 
 The runner finds its tools on PATH and never guesses at their locations:
@@ -34,6 +39,7 @@ The runner finds its tools on PATH and never guesses at their locations:
 | `liveoakc` | every mode | this repository; `dune exec` adds it |
 | `wasm-ld` | compile mode | LLVM's linker, from the `lld` package of your platform |
 | `wasmrun` | compile mode | `cargo build --release` in `lo-runtime/tools/wasmrun`, then `target/release/` |
+| `cc` | native mode | the system C compiler driver; it assembles and links the x86-64 program |
 
 The runner checks the directories, the archive and the tools it needs for the
 selected modes before starting, and exits 2 naming whatever is missing.
@@ -52,6 +58,7 @@ mode, and each such run is one job.
 | `check` | `liveoakc check` exits 0 | exits 1 and names the code on stderr | exits 0 |
 | `interpret` | `liveoakc interpret` exits with the return value (mod 256) and prints the expected output | exits non-zero and names the code | exits with the abort code and writes the text |
 | `compile` | `liveoakc compile -o test.o`, then `wasm-ld` links it against the runtime and `wasmrun` runs it, judged as `interpret` | `liveoakc compile` exits non-zero and names the code; nothing is linked | as `interpret` |
+| `native` | `liveoakc native-compile` links a native executable against the native runtime, then the runner executes it directly, judged as `interpret` | `liveoakc native-compile` exits non-zero and names the code; nothing is run | as `interpret`, using native exit codes |
 
 The exit-1 rule for `check` is the grader's: a rejection with any other status
 earns no credit. When the suite provides an input fixture it is fed to the
@@ -121,6 +128,7 @@ test-outputs/
     check.result.sexp            per mode: verdict, seconds, and each step's exit, stdout, stderr
     interpret.result.sexp
     compile.result.sexp
+    native.result.sexp
     test_7.wasm                  the linked module, from compile mode
 ```
 
@@ -130,8 +138,9 @@ test-outputs/
 |---|---|
 | `--tests DIR` | suite root (required) |
 | `--runtime DIR` | runtime root holding the crate (default `runtime`, the vendored copy) |
+| `--native-runtime-lib FILE` | native runtime archive (default `<runtime>/rust/target/release/liblo_runtime.a`) |
 | `--out DIR` | output directory, wiped each run (default `test-outputs`) |
-| `--mode LIST` | `check`, `interpret`, `compile`, comma separated (default all) |
+| `--mode LIST` | `check`, `interpret`, `compile`, `native`, comma separated (default all) |
 | `--level LIST` | `LO-2`, `LO-3`, `LO-4`, comma separated (default all) |
 | `--jobs N` | concurrent jobs (default 4) |
 | `--timeout SECONDS` | per process (default 10) |

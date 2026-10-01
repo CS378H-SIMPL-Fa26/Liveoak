@@ -1,7 +1,7 @@
 (* The lo_test_runner command: run the LO conformance suite (lo-testing)
-   against liveoakc, wasm-ld and wasmrun from PATH. Discover tests, build one
-   job per (test, mode), run them, dump, report. bin/lo_test_runner.ml is the
-   entry point. *)
+   against liveoakc and the selected native or Wasm tools from PATH. Discover
+   tests, build one job per (test, mode), run them, dump, report.
+   bin/lo_test_runner.ml is the entry point. *)
 
 open Core
 
@@ -17,15 +17,17 @@ let command =
     ~summary:"Run the LO conformance suite (lo-testing) against liveoakc"
     ~readme:(fun () ->
       sprintf
-        "liveoakc, wasm-ld and wasmrun are taken from PATH; the suite location \
+        "liveoakc, cc, wasm-ld and wasmrun are taken from PATH; the suite location \
          must be given.\n\
          Compile mode links against the archive p1-grading-contract.sh uses:\n\
         \  %s\n\
          under --runtime (default %s, the vendored crate lo-build builds),\n\
          or the file $%s names when it is set.\n\
+         Native mode links against %s under --runtime, or the file $%s names.\n\
          Output goes to %s under the current directory unless --out is given."
         Constants.runtime_lib_relative Constants.default_runtime_dir
-        Constants.runtime_lib_env Constants.default_out_dir)
+        Constants.runtime_lib_env Constants.native_runtime_lib_relative
+        Constants.native_runtime_lib_env Constants.default_out_dir)
     (let%map_open.Command tests =
        flag "--tests" (required absolute_path)
          ~doc:"DIR conformance suite root (lo-testing)"
@@ -34,6 +36,9 @@ let command =
          ~doc:
            (sprintf "DIR runtime root holding the crate (default %s)"
               Constants.default_runtime_dir)
+     and native_runtime_lib =
+       flag "--native-runtime-lib" (optional absolute_path)
+         ~doc:"FILE native liblo_runtime.a (overrides --runtime)"
      and out =
        flag "--out" (optional absolute_path)
          ~doc:"DIR output directory (wiped each run)"
@@ -41,7 +46,7 @@ let command =
        flag "--mode"
          (optional_with_default Mode.all
             (Command.Arg_type.comma_separated mode))
-         ~doc:"LIST check,interpret,compile (default all)"
+         ~doc:"LIST check,interpret,compile,native (default all)"
      and levels =
        flag "--level"
          (optional (Command.Arg_type.comma_separated level))
@@ -75,6 +80,19 @@ let command =
              | None, None ->
                  absolute Constants.default_runtime_dir
                  ^/ Constants.runtime_lib_relative);
+           native_runtime_lib =
+             (match
+                ( Sys.getenv Constants.native_runtime_lib_env,
+                  native_runtime_lib,
+                  runtime )
+              with
+             | Some lib, _, _ -> absolute lib
+             | None, Some lib, _ -> lib
+             | None, None, Some dir ->
+                 dir ^/ Constants.native_runtime_lib_relative
+             | None, None, None ->
+                 absolute Constants.default_runtime_dir
+                 ^/ Constants.native_runtime_lib_relative);
            modes;
            levels;
            jobs = Int.max 1 jobs;

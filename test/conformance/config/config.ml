@@ -4,6 +4,7 @@ type t = {
   tests_dir : string;
   out_dir : string;
   runtime_lib : string;
+  native_runtime_lib : string;
   modes : Mode.t list;
   levels : Lo_testcase.Level.t list option;
   jobs : int;
@@ -22,16 +23,21 @@ let validate cfg =
     List.exists (String.split path ~on:':') ~f:(fun dir ->
         executable (dir ^/ prog))
   in
+  let has mode = List.mem cfg.modes mode ~equal:Mode.equal in
   let tools =
-    if List.mem cfg.modes Mode.Compile ~equal:Mode.equal then
-      [ Constants.compiler; Constants.wasm_ld; Constants.wasmrun ]
-    else [ Constants.compiler ]
+    [ Constants.compiler ]
+    @ (if has Mode.Compile then [ Constants.wasm_ld; Constants.wasmrun ] else [])
+    @ (if has Mode.Native then [ Constants.cc ] else [])
+  in
+  let archives =
+    (if has Mode.Compile then [ (cfg.runtime_lib, "Wasm runtime archive") ] else [])
+    @
+    if has Mode.Native then
+      [ (cfg.native_runtime_lib, "native runtime archive") ]
+    else []
   in
   let problems =
-    List.filter_map
-      [
-        (cfg.tests_dir, "test directory"); (cfg.runtime_lib, "runtime archive");
-      ]
+    List.filter_map ((cfg.tests_dir, "test directory") :: archives)
       ~f:(fun (path, what) ->
         if Sys_unix.file_exists_exn path then None
         else Some (sprintf "%s not found: %s" what path))

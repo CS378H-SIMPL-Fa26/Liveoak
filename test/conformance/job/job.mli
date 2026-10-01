@@ -14,8 +14,9 @@ val dir : t -> Config.t -> string
 
 val steps : t -> Config.t -> step list
 (** In order, stopping at the first failure: one compiler process for check and
-    interpret; compile, link and run for compile, or the compiler alone for a
-    program that must be rejected. Tools come from PATH. *)
+    interpret; compile, link and run for compile; native-compile and direct run
+    for native; or the compiler alone for a program that must be rejected.
+    Tools come from PATH. *)
 
 val name : step -> string
 val command : step -> Lwt_process.command
