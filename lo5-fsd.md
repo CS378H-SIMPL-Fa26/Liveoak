@@ -132,27 +132,11 @@ re-enters the loop mid-iteration. `break` is unchanged; `return` is illegal
 | Lexer | minor | `gen`, `yield` at LO-5 |
 | Parser | minor | P17, P54, P55 |
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
-| WASM codegen | **high** | native-only; see below |
+| WASM codegen | **high** | rewrite to use LOIR |
 | Native: IR lowering | **substantial** | `Suspend` terminator, LOIR→LOIR pass; see below |
 | Native: isel, liveness, linear scan, frames | none | the pass emits ordinary functions |
 | Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); GC unchanged |
 | DWARF, debugger | none | not promised |
-
-Lowering emits `yield e;` and `x = yield e;` as a new LOIR
-terminator `Suspend {value; target?; resume}`. A new
-LOIR→LOIR pass rewrites each generator `C.m` into: (1) a frame class
-`lo.gen.C.m` with fields `state`, `this`, formals and locals; (2) a
-`resume(input)` function dispatching on `state` to the entry or to the block
-after each `Suspend`, which first assigns `input` to that `Suspend`'s target,
-with every `Var` access rewritten to a `Field` access and every pointer store
-through `Gc_write_barrier`; (3) `next` and `send`, the class's two vtable
-slots, which check `state` and call `resume` (`next` with `S`'s default),
-while `done` is a load of `state` at an offset shared by all frame classes;
-(4) a new `C.m` body that allocates the frame. `yield` is a statement and a
-received value goes straight into a variable, so no temporary is live across
-a suspension, and everything downstream (instruction selection, liveness,
-linear scan, shadow-stack frames) sees ordinary returning functions and is
-unchanged.
 
 ## 7. Test plan
 
@@ -210,3 +194,5 @@ their `send` and class-typed cases. Cuts, in order:
 1. **A GC root is lost across a suspension.** Frames are ordinary objects with
    `pointer_offsets`; the pass asserts no temporary is live across a
    `Suspend`; test 5 collects on every allocation.
+2. Porting WASM codegen is a more challenging than we anticipated
+3. Schedule conflicts/finals/logistical stuff
