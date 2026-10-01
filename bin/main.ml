@@ -234,47 +234,6 @@ let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
     (Liveoak_backend.Emit.program (checked_program ctx src))
 
-let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
-  let program, layout = checked_program ctx src in
-  match Liveoak_ir.Loir_lower.lower program layout with
-  | Ok ir -> ir
-  | Error error ->
-      failwith
-        ("LOIR lowering invariant: "
-        ^ Liveoak_ir.Lower_error.to_string error)
-
-let native_assembly (ctx : Pass.ctx) (src : string) : string =
-  Liveoak_backend.Native.program (loir ctx src)
-
-let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
-  let name, src = read_input file in
-  with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx src)
-      with Pass.Stop -> ())
-
-let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) : unit =
-  let name, src = read_input file in
-  with_diagnostics ~file:name (fun () ->
-      try print_string (native_assembly ctx src) with Pass.Stop -> ())
-
-let cmd_native_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string)
-    ~(runtime_lib : string) : unit =
-  let name, src = read_input file in
-  with_diagnostics ~file:name (fun () ->
-      try
-        let text = native_assembly ctx src in
-        let asm = Filename.temp_file "liveoakc-native" ".s" in
-        Out_channel.with_open_bin asm (fun oc -> output_string oc text);
-        let status =
-          Sys.command
-            (Printf.sprintf "cc -no-pie %s %s -pthread -ldl -lm -o %s"
-               (Filename.quote asm) (Filename.quote runtime_lib)
-               (Filename.quote out))
-        in
-        Sys.remove asm;
-        if status <> 0 then exit 1
-      with Pass.Stop -> ())
-
 let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
@@ -378,26 +337,6 @@ let compile_command : Command.t =
      and out = flag "-o" (required string) ~doc:"FILE the object to write" in
      fun () -> cmd_compile file ~ctx ~out)
 
-let loir_command : Command.t =
-  Command.basic ~summary:"lower the checked program and dump LOIR"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_loir file ~ctx)
-
-let native_asm_command : Command.t =
-  Command.basic ~summary:"emit x86-64 System V assembly"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_native_asm file ~ctx)
-
-let native_compile_command : Command.t =
-  Command.basic ~summary:"compile and statically link a native executable"
-    (let%map_open.Command file = file_param
-     and ctx = pipeline_params
-     and out = flag "-o" (required string) ~doc:"FILE executable to write"
-     and runtime_lib =
-       flag "-runtime-lib" (required string)
-         ~doc:"FILE native liblo_runtime.a" in
-     fun () -> cmd_native_compile file ~ctx ~out ~runtime_lib)
-
 let command : Command.t =
   Command.group ~summary:"The LiveOak compiler"
     [
@@ -409,9 +348,6 @@ let command : Command.t =
       ("interpret", interpret_command);
       ("asm", asm_command);
       ("compile", compile_command);
-      ("loir", loir_command);
-      ("native-asm", native_asm_command);
-      ("native-compile", native_compile_command);
     ]
 
 let () = Command_unix.run command
