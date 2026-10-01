@@ -190,8 +190,6 @@ their `send` and class-typed cases. Cuts, in order:
 - Emily: Liveness analysis for reducing states across suspension points
 ## 10. Risk register
 
-1. **A GC root is lost across a suspension.** Frames are ordinary objects with
-   `pointer_offsets`; the pass asserts no temporary is live across a
-   `Suspend`; test 5 collects on every allocation.
+1. Lack of debugging tools for resuming across yield calls; difficulties understanding OCaml effects.
 2. Porting WASM codegen is a more challenging than we anticipated
 3. Schedule conflicts/finals/logistical stuff
