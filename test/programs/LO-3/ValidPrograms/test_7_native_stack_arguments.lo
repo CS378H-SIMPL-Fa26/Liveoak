@@ -1,0 +1,18 @@
+// good test case
+// Seven explicit arguments force two arguments onto the native System V stack
+// main method return value: 28
+// Author: Liveoak team (Fall 2026)
+
+class Calculator() {
+    int sum(int a, int b, int c, int d, int e, int f, int g) {
+        return ((((((a + b) + c) + d) + e) + f) + g);
+    }
+}
+
+class Main() {
+    int main() {
+        Calculator calculator;
+        calculator = new Calculator();
+        return calculator.sum(1, 2, 3, 4, 5, 6, 7);
+    }
+}

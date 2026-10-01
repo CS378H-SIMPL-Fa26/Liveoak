@@ -101,6 +101,11 @@ test runner.
     built on — the helper functions, the pre-bound `in`/`out`/`err`, and
     the runtime's declarations — as an `Assembly.t` the program's classes
     are appended to.
+  - The native path lowers the checked AST and class layout into LOIR, then
+    `native` lowers LOIR into Intel-syntax x86-64 assembly. Its initial
+    allocator is a spill-everything correctness baseline: every local and
+    temporary has a stack home, pointer homes form the shadow-stack root array,
+    and calls use the System V AMD64 register and overflow-stack convention.
   Printing is the model's; the CLI prints and hands the text to clang.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled. The conformance runner also uses external
@@ -128,6 +133,10 @@ interpret  run the pipeline and execute the checked LO-4 program
 asm        run the pipeline and print WebAssembly assembly (.s) for clang
 compile    as asm, then assemble with clang: -o FILE names the relocatable
            object
+loir       lower the checked program and print three-address LOIR
+native-asm emit Intel-syntax x86-64 assembly
+native-compile  assemble and link a native executable; requires -o FILE and
+                -runtime-lib FILE
 ```
 
 The CLI is built on `Core.Command` (see `bin/main.ml`); `liveoakc help`
@@ -139,6 +148,14 @@ For example, inspect a four-level inheritance program:
 dune exec liveoakc -- asm -dump-after all \
   test/programs/LO-4/ValidPrograms/test_2_hierarchy_dispatch.lo \
   2>&1 | less
+```
+
+Inside the course's x86-64 Linux container, a native executable can be built
+against the native runtime archive with:
+
+```sh
+dune exec liveoakc -- native-compile program.lo -o program \
+  -runtime-lib runtime/rust/target/release/liblo_runtime.a
 ```
 
 For `interpret`, the program's signed 32-bit result is passed to the host as
