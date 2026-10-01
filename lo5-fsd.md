@@ -174,12 +174,11 @@ re-enters the loop mid-iteration. `break` is unchanged; `return` is illegal
 `next`/`done`; aborts 103 and 104; tests 1--3 and 5 (5 reduced), 9 and 10 without
 their `send` and class-typed cases. Cuts, in order:
 
-1. **`send` and `gen (S) T`.** P17 stays unmodified; test 6, test 7's input
+1. Droppping the WASM codegen part
+2. **`send` and `gen (S) T`.** P17 stays unmodified; test 6, test 7's input
    half, test 9's receive case and exit 105 drop.
 2. **Class-typed and nested `gen`.** `T` is `int`, `bool` or `String`; tests 4
    and 7, test 8's `gen gen int` case and test 9's last case drop.
-3. **`gen String`.** Pointer locals remain, so test 5 survives with the
-   growing string held in a local instead of yielded.
 
 ## 9. Team member roles
 
