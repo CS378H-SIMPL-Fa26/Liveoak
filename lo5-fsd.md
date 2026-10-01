@@ -132,13 +132,13 @@ re-enters the loop mid-iteration. `break` is unchanged; `return` is illegal
 | Lexer | minor | `gen`, `yield` at LO-5 |
 | Parser | minor | P17, P54, P55 |
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
-| WASM codegen | none | native-only; see below |
+| WASM codegen | **high** | native-only; see below |
 | Native: IR lowering | **substantial** | `Suspend` terminator, LOIR→LOIR pass; see below |
 | Native: isel, liveness, linear scan, frames | none | the pass emits ordinary functions |
 | Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); GC unchanged |
 | DWARF, debugger | none | not promised |
 
-**Native (IR only).** Lowering emits `yield e;` and `x = yield e;` as a new LOIR
+Lowering emits `yield e;` and `x = yield e;` as a new LOIR
 terminator `Suspend {value; target?; resume}`. A new
 LOIR→LOIR pass rewrites each generator `C.m` into: (1) a frame class
 `lo.gen.C.m` with fields `state`, `this`, formals and locals; (2) a
@@ -202,6 +202,9 @@ their `send` and class-typed cases. Cuts, in order:
 - Abhi: Type Checking + logic for IR lowering
 - Oleg: Frontend (parser/lexer); interpreter with OCaml effects
 - Arnav: IR Lowering + Testing
+- Noah: Wasm LOIR + Integrating Coroutines
+- Tej: WASM LOIR + Integrating Coroutines
+- Emily: Liveness analysis for reducing states across suspension points
 ## 10. Risk register
 
 1. **A GC root is lost across a suspension.** Frames are ordinary objects with
