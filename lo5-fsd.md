@@ -48,13 +48,19 @@ $s$ checks in a method with declared return type $R$", and $\le$ for LO-4
 assignment compatibility. On any `g : gen [(S)] T`, `g.next() : T` and
 `g.done() : bool`; further:
 
-$$\frac{R = \texttt{gen}\,[(S)]\ T \quad \Gamma \vdash e : T' \quad T' \le T}{\Gamma; R \vdash \texttt{yield}\ e\texttt{;}}\ (\textsc{Yield})
+$$\frac{R = \texttt{gen}\,[(S)]\ T \quad \Gamma \vdash e : T' \quad T' \le T}{\Gamma; R \vdash \texttt{yield}\ e\texttt{;}}\ (\text{Yield})
 \qquad
-\frac{R = \texttt{gen}\,(S)\ T \quad \Gamma \vdash e : T' \quad T' \le T \quad \Gamma \vdash x : U \quad S \le U}{\Gamma; R \vdash x\ \texttt{=}\ \texttt{yield}\ e\texttt{;}}\ (\textsc{Recv})$$
+\frac{R = \texttt{gen}\,(S)\ T \quad \Gamma \vdash e : T' \quad T' \le T \quad \Gamma \vdash x : U \quad S \le U}{\Gamma; R \vdash x\ \texttt{=}\ \texttt{yield}\ e\texttt{;}}\ (\text{Recv})$$
 
-$$\frac{\Gamma \vdash g : \texttt{gen}\,(S)\ T \quad \Gamma \vdash a : S' \quad S' \le S}{\Gamma \vdash g\texttt{.send(}a\texttt{)} : T}\ (\textsc{Send})
+$$\frac{\Gamma \vdash g : \texttt{gen}\,[(S)]\ T}{\Gamma \vdash g\texttt{.next()} : T}\ (\text{Next})
 \qquad
-\frac{T \le T' \quad S' \le S}{\texttt{gen}\,[(S)]\ T \le \texttt{gen}\,[(S')]\ T'}\ (\textsc{Gen-Var})$$
+\frac{\Gamma \vdash g : \texttt{gen}\,[(S)]\ T}{\Gamma \vdash g\texttt{.done()} : \texttt{bool}}\ (\text{Done})
+\qquad
+\frac{\Gamma \vdash g : \texttt{gen}\,(S)\ T \quad \Gamma \vdash a : S' \quad S' \le S}{\Gamma \vdash g\texttt{.send(}a\texttt{)} : T}\ (\text{Send})$$
+
+$$\frac{T \le T'}{\texttt{gen}\ T \le \texttt{gen}\ T'}\ (\text{Gen-Var-Out})
+\qquad
+\frac{T \le T' \quad S' \le S}{\texttt{gen}\,(S)\ T \le \texttt{gen}\,(S')\ T'}\ (\text{Gen-Var-In})$$
 
 **Covariant output, contravariant input.** Sound because `T`s only flow out
 and `S`s only flow in: a `gen (Animal) Dog` used as a `gen (Dog) Animal`
