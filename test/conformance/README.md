@@ -32,6 +32,19 @@ root. Override it with `--native-runtime-lib FILE` or
 
 ## What has to be on PATH
 
+Native mode automatically launches the course-based `liveoak-course` Docker
+image on hosts other than x86-64 Linux, before checking local compiler/runtime
+dependencies. Docker must be running; a missing image is built from
+`docker/Dockerfile`. Run from inside the Liveoak repository. The compiler and
+runtime build in temporary container directories, and results persist in the
+host output directory. The host still needs OCaml dependencies to start the
+runner through `dune exec`. All selected modes run in the container together.
+
+`--docker` forces this behavior, `--no-docker` disables it, and
+`--docker-image IMAGE` selects a compatible image. Explicit runtime archives
+are mounted read-only and must match the selected target; default archives
+are built inside the container. `--runtime` selects the runtime source root.
+
 The runner finds its tools on PATH and never guesses at their locations:
 
 | tool | needed for | where it comes from |
@@ -146,6 +159,9 @@ test-outputs/
 | `--timeout SECONDS` | per process (default 10) |
 | `--verbose` | list each failure's reason after the summary |
 | `--no-tui` | no live view; print the report at the end |
+| `--docker` | force course-based AMD64 Docker execution |
+| `--no-docker` | disable automatic Docker execution |
+| `--docker-image IMAGE` | container image (default `liveoak-course`) |
 
 ## Where things are
 

@@ -64,6 +64,13 @@ let command =
          ~doc:" list each failure's reason after the summary"
      and no_tui =
        flag "--no-tui" no_arg ~doc:" no live view; print the report at the end"
+     and docker =
+       flag "--docker" no_arg ~doc:" run inside the course-based AMD64 image"
+     and no_docker =
+       flag "--no-docker" no_arg ~doc:" disable automatic Docker execution"
+     and docker_image =
+       flag "--docker-image" (optional_with_default "liveoak-course" string)
+         ~doc:"IMAGE Docker image to use (default liveoak-course)"
      in
      fun () ->
        let cfg : Config.t =
@@ -101,6 +108,15 @@ let command =
            no_tui;
          }
        in
+       if docker && no_docker then
+         Docker_runner.fail "--docker and --no-docker cannot be combined";
+       if docker ||
+          ((not no_docker) && List.mem modes Mode.Native ~equal:Mode.equal
+           && not (Docker_runner.supported_host ())) then
+         Docker_runner.execute cfg ~image:docker_image ~runtime_dir:runtime
+           ~native_override:(Option.is_some native_runtime_lib
+             || Option.is_some (Sys.getenv Constants.native_runtime_lib_env))
+           ~wasm_override:(Option.is_some (Sys.getenv Constants.runtime_lib_env));
        Config.validate cfg;
        let fail error =
          eprintf "lo_test_runner: %s\n" (Error.to_string_hum error);

@@ -33,6 +33,51 @@ input uses GitHub SSH and requires access to that repository.
 Once the project is building, see `test/conformance/README.md` for a useful 
 test runner.
 
+## Course Docker environment
+
+From a working host OCaml installation, native tests automatically use Docker
+on macOS and ARM hosts:
+
+```sh
+dune exec -- lo_test_runner --tests ../lo-testing --level LO-3,LO-4 --mode native --no-tui
+```
+
+Start Docker first. LO-Runner builds `liveoak-course` if it is missing, builds
+the current source and runtime inside it, and saves results to the host's
+`test-outputs/` (or `--out`). Use `--docker` to force this on x86-64 Linux,
+`--no-docker` to run locally, or `--docker-image IMAGE` for another compatible
+image. Explicit runtime archives must already target Linux/AMD64; otherwise
+the runner builds the runtime automatically. Run from inside this repository.
+The whole selected mode list runs inside Docker when native mode triggers it.
+
+`docker/Dockerfile` includes the course environment from
+`lo-testing/docker/Dockerfile`, followed by the OCaml 5.4.0 compiler and
+LO-Runner dependencies. Build and run from the Liveoak repository root:
+
+```sh
+docker build --platform=linux/amd64 -t liveoak-course docker/
+docker run --rm -it --platform=linux/amd64 \
+  -v "$PWD":/work \
+  -v "$PWD/../lo-testing":/suite:ro \
+  --mount type=volume,src=liveoak-course-build,dst=/work/_build,volume-nocopy \
+  --mount type=volume,src=liveoak-course-runtime,dst=/work/runtime/rust/target,volume-nocopy \
+  liveoak-course bash -c '
+    cargo build --manifest-path runtime/rust/Cargo.toml --release --lib &&
+    dune build @install &&
+    dune exec -- lo_test_runner \
+      --tests /suite --level LO-3,LO-4 --mode native \
+      --native-runtime-lib runtime/rust/target/release/liblo_runtime.a \
+      --no-tui
+  '
+```
+
+The named volumes keep Linux build artifacts separate from macOS artifacts
+and the host Dune build lock. On Apple Silicon, enable Docker Desktop's
+Rosetta emulation. Use `--tests /work/test/programs` for repository regression
+tests. The course image build needs access to the `WASMRUN_GIT` repository;
+an accessible course-provided mirror can be selected with
+`--build-arg WASMRUN_GIT=URL`. Do not put credentials in that URL.
+
 ## Architecture
 
 - `lib/support/`: library `liveoak_support`, the kernel every layer sees;
