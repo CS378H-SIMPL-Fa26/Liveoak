@@ -116,7 +116,11 @@ let store_home b h reg64 reg32 =
   else emit b "  mov DWORD PTR %s, %s" (mem h) reg32
 
 let store_temp b frame name reg64 reg32 =
-  store_home b (temp_home frame name) reg64 reg32
+  let h = temp_home frame name in
+  (* System V only defines AL for a C/Rust bool return. Clear the other
+     bits before storing it in LOIR's 32-bit boolean home. *)
+  if h.ty = TBool && reg32 = "eax" then emit b "  movzx eax, al";
+  store_home b h reg64 reg32
 
 let store_var b frame name reg64 reg32 =
   store_home b (var_home frame name) reg64 reg32
@@ -157,6 +161,12 @@ let finish_call b cleanup =
 
 let emit_call b frame literals dest target args =
   let cleanup = emit_call_args b frame literals args in
+  let target =
+    match target with
+    | "lo_print_int" | "lo_print_bool" | "lo_print_string" | "lo_println" ->
+        "lo.native." ^ target
+    | _ -> target
+  in
   emit b "  call %s" target;
   finish_call b cleanup;
   Option.iter (fun name -> store_temp b frame name "rax" "eax") dest
@@ -311,11 +321,11 @@ let emit_function b literals method_names ordinal (f : Func.t) =
   if frame.frame_size <> 0 then emit b "  sub rsp, %d" frame.frame_size;
   Option.iter
     (fun base ->
-      emit b "  lea rdi, [rbp-%d]" base;
-      emit b "  mov QWORD PTR [rdi], 0";
-      emit b "  mov DWORD PTR [rdi+8], %d" frame.root_count;
+      emit b "  lea rax, [rbp-%d]" base;
+      emit b "  mov QWORD PTR [rax], 0";
+      emit b "  mov DWORD PTR [rax+8], %d" frame.root_count;
       for i = 0 to frame.root_count - 1 do
-        emit b "  mov QWORD PTR [rdi+%d], 0" (16 + (8 * i))
+        emit b "  mov QWORD PTR [rax+%d], 0" (16 + (8 * i))
       done)
     frame.shadow_base;
   emit_param_moves b frame f.params;
@@ -417,6 +427,18 @@ let program (p : Liveoak_ir.Loir.t) =
   let names = method_names p in
   emit b ".intel_syntax noprefix";
   emit b ".section .rodata";
+  List.iter
+    (fun (name, bytes) -> emit b ".Lnative_%s:" name; emit_bytes b bytes)
+    [ ("int", "%d\000"); ("true", "true"); ("false", "false");
+      ("newline", "\n") ];
+  List.iter
+    (fun (name, class_name, stream) ->
+      emit b ".balign 8";
+      emit b "lo.preamble.%s:" name;
+      emit b "  .quad %s" (class_symbol class_name);
+      emit b "  .quad 0";
+      emit b "  .quad %d" stream)
+    [ ("in", "Input", 0); ("out", "Output", 0); ("err", "Output", 1) ];
   List.iteri (emit_literal b) p.literals;
   List.iter (emit_class b) p.classes;
   List.iteri
@@ -426,6 +448,67 @@ let program (p : Liveoak_ir.Loir.t) =
       emit_bytes b name)
     names;
   emit b ".text";
+  (* Built-in methods have vtable slots but no lowered function bodies.
+     Adapt their receiver-first calling convention to the runtime ABI. *)
+  List.iter
+    (fun (owner, name, argument) ->
+      emit b "lo.user.%s.%s:" owner name;
+      if owner = "Output" then (
+        emit b "  mov eax, DWORD PTR [rdi+16]";
+        if argument then (
+          emit b "  mov rdi, rsi";
+          emit b "  mov esi, eax")
+        else emit b "  mov edi, eax";
+        emit b "  jmp lo.native.lo_%s" name)
+      else emit b "  jmp lo_%s" name)
+    [
+      ("Input", "read_int", false);
+      ("Input", "read_bool", false);
+      ("Input", "read_string", false);
+      ("Input", "eof", false);
+      ("Output", "print_int", true);
+      ("Output", "print_bool", true);
+      ("Output", "print_string", true);
+      ("Output", "println", false);
+    ];
+  (* Direct preamble calls carry the stream as their final argument.
+     Tail calls preserve stack alignment and the runtime's return ABI. *)
+  List.iter
+    (fun name ->
+      emit b "lo.native.lo_%s:" name;
+      emit b "  test %s, %s"
+        (if name = "println" then "edi" else "esi")
+        (if name = "println" then "edi" else "esi");
+      emit b "  jz lo_%s" name;
+      (match name with
+      | "print_int" ->
+          emit b "  mov edx, edi";
+          emit b "  lea rsi, [rip+.Lnative_int]";
+          emit b "  mov edi, 2";
+          emit b "  xor eax, eax";
+          emit b "  jmp dprintf"
+      | "print_bool" ->
+          emit b "  lea rsi, [rip+.Lnative_false]";
+          emit b "  mov edx, 5";
+          emit b "  test dil, dil";
+          emit b "  jz .Lnative_bool_write";
+          emit b "  lea rsi, [rip+.Lnative_true]";
+          emit b "  mov edx, 4";
+          emit b ".Lnative_bool_write:"
+      | "print_string" ->
+          emit b "  test rdi, rdi";
+          emit b "  jnz .Lnative_string_write";
+          emit b "  ret";
+          emit b ".Lnative_string_write:";
+          emit b "  mov edx, DWORD PTR [rdi+16]";
+          emit b "  lea rsi, [rdi+20]"
+      | _ ->
+          emit b "  lea rsi, [rip+.Lnative_newline]";
+          emit b "  mov edx, 1");
+      if name <> "print_int" then (
+        emit b "  mov edi, 2";
+        emit b "  jmp write"))
+    [ "print_int"; "print_bool"; "print_string"; "println" ];
   List.iteri (emit_function b p.literals names) p.functions;
   emit b ".globl main";
   emit b ".type main, @function";
