@@ -3,7 +3,8 @@
 type t = {
   tests_dir : string;
   out_dir : string;
-  runtime_lib : string;  (** liblo_runtime.a *)
+  runtime_lib : string;  (** wasm32 liblo_runtime.a *)
+  native_runtime_lib : string;  (** native liblo_runtime.a *)
   modes : Mode.t list;
   levels : Lo_testcase.Level.t list option;  (** [None]: every level *)
   jobs : int;

@@ -9,6 +9,7 @@ let default_out_dir = "test-outputs"
 let compiler = "liveoakc"
 let wasm_ld = "wasm-ld"
 let wasmrun = "wasmrun"
+let cc = "cc"
 let wasm_ld_flags = [ "--no-entry"; "--export=lo_entry"; "--allow-undefined" ]
 
 (* The runtime, as p1-grading-contract.sh sees it: the vendored crate under
@@ -20,6 +21,9 @@ let runtime_lib_relative =
   "rust/target/wasm32-unknown-unknown/release/liblo_runtime.a"
 
 let runtime_lib_env = "LO_RUNTIME_LIB"
+
+let native_runtime_lib_relative = "rust/target/release/liblo_runtime.a"
+let native_runtime_lib_env = "LO_NATIVE_RUNTIME_LIB"
 
 (* children in flight at once; OCaml 4.13 has no portable core count *)
 let default_jobs = 4
@@ -34,6 +38,7 @@ let input_copy = "input.txt"
 let expected_out_copy = "expected.out"
 let object_extension = ".o"
 let wasm_extension = ".wasm"
+let native_extension = ".native"
 
 (* seconds: between scheduler rounds without the live view, between
    live-view redraws, and how long the final frame stays up *)

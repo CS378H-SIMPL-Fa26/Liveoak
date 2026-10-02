@@ -30,7 +30,8 @@ let write_run (cfg : Config.t) =
   let open Constants in
   let src = "<test>.lo"
   and obj = "<test>" ^ object_extension
-  and wasm = "<test>" ^ wasm_extension in
+  and wasm = "<test>" ^ wasm_extension
+  and native = "<test>" ^ native_extension in
   let stdin = "< " ^ input_copy in
   let commands =
     [
@@ -39,6 +40,17 @@ let write_run (cfg : Config.t) =
       ("compile", [ compiler; "compile"; src; "-o"; obj ]);
       ("link", (wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
       ("run", [ wasmrun; wasm; stdin ]);
+      ( "native",
+        [
+          compiler;
+          "native-compile";
+          src;
+          "-o";
+          native;
+          "-runtime-lib";
+          cfg.native_runtime_lib;
+        ] );
+      ("native-run", [ native; stdin ]);
     ]
   in
   let started =

@@ -24,6 +24,7 @@ let test t = t.test
 let mode t = t.mode
 let dir t (cfg : Config.t) = Output_dir.test_dir cfg t.test
 let object_file t cfg = dir t cfg ^/ t.test.name ^ Constants.object_extension
+let native_file t cfg = dir t cfg ^/ t.test.name ^ Constants.native_extension
 let name (step : step) = step.name
 let command (step : step) = step.command
 let input (step : step) = step.input
@@ -52,7 +53,8 @@ let steps t (cfg : Config.t) : step list =
     { (tool name argv) with input = test.input; program = true }
   in
   let obj = object_file t cfg
-  and wasm = dir t cfg ^/ test.name ^ wasm_extension in
+  and wasm = dir t cfg ^/ test.name ^ wasm_extension
+  and native = native_file t cfg in
   match (t.mode, test.category) with
   | Check, _ -> [ tool "check" [ compiler; "check"; test.source ] ]
   | Interpret, _ ->
@@ -65,6 +67,33 @@ let steps t (cfg : Config.t) : step list =
         tool "link"
           ((wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
         program "run" [ wasmrun; wasm ];
+      ]
+  | Native, Invalid _ ->
+      [
+        tool "native"
+          [
+            compiler;
+            "native-compile";
+            test.source;
+            "-o";
+            native;
+            "-runtime-lib";
+            cfg.native_runtime_lib;
+          ];
+      ]
+  | Native, (Valid _ | Runtime_abort _) ->
+      [
+        tool "native"
+          [
+            compiler;
+            "native-compile";
+            test.source;
+            "-o";
+            native;
+            "-runtime-lib";
+            cfg.native_runtime_lib;
+          ];
+        program "run" [ native ];
       ]
 
 let exit_code r =
@@ -180,18 +209,23 @@ let verify t (results : step_result list) : Verdict.t =
   (* the grader gives no credit for a rejection that is not exit 1 from check *)
   | Check, Invalid { error_code }, [ check ] ->
       rejected check ~code:error_code ~exit:(Some 1)
-  | (Interpret | Compile), Invalid { error_code }, [ compiler ] ->
+  | (Interpret | Compile | Native), Invalid { error_code }, [ compiler ] ->
       rejected compiler ~code:error_code ~exit:None
   | Check, (Valid _ | Runtime_abort _), [ check ] -> exits_zero check
   | Interpret, Valid { return_value }, [ run ]
   | Compile, Valid { return_value }, [ _; _; run ] ->
       ran run ~exit:(Some (return_value land 255)) ~stderr:None
+  | Native, Valid { return_value }, [ _; run ] ->
+      ran run ~exit:(Some (return_value land 255)) ~stderr:None
   | Interpret, Runtime_abort { exit; stderr_substring }, [ run ]
   | Compile, Runtime_abort { exit; stderr_substring }, [ _; _; run ] ->
+      ran run ~exit:(abort_exit exit) ~stderr:stderr_substring
+  | Native, Runtime_abort { exit; stderr_substring }, [ _; run ] ->
       ran run ~exit:(abort_exit exit) ~stderr:stderr_substring
   (* the toolchain failed before the program ran *)
   | Compile, (Valid _ | Runtime_abort _), ([ stopped ] | [ _; stopped ]) ->
       exits_zero stopped
+  | Native, (Valid _ | Runtime_abort _), [ stopped ] -> exits_zero stopped
   | _, _, _ :: _ :: _ -> Error "more processes ran than the job has"
 
 module Result_file = struct
@@ -242,6 +276,9 @@ let dump t (cfg : Config.t) ~(verdict : Verdict.t) ~(seconds : float)
   | Compile ->
       if Sys_unix.file_exists_exn (object_file t cfg) then
         Sys_unix.remove (object_file t cfg)
+  | Native ->
+      if Sys_unix.file_exists_exn (native_file t cfg) then
+        Sys_unix.remove (native_file t cfg)
   | Check | Interpret -> ()
 
 let step r = r.step
