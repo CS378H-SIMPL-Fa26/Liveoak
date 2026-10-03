@@ -88,8 +88,8 @@ Division by zero returns -1; remainder by zero returns the dividend.
 Integer addition, subtraction, and multiplication use wrapping Wasm operations.
 
 `in`, `out`, and `err` are static objects in `.data`. Their methods use
-runtime I/O functions; stderr uses the host's `host_write_stderr` import
-and the `lo.stderr.int` formatting helper.
+runtime I/O functions and pass the `Output` receiver's destination selector,
+so the same entry points write to stdout for `out` and stderr for `err`.
 
 `lo_entry` initializes the runtime and calls `lo.start`. Under its own
 one-root frame, `lo.start` constructs `Main`, calls `main`, and returns

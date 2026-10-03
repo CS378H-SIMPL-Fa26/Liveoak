@@ -23,10 +23,10 @@ let entry_points =
     ("lo_string_repeat", 2, 1);
     ("lo_string_compare", 2, 1);
     ("lo_string_reverse", 1, 1);
-    ("lo_print_int", 1, 0);
-    ("lo_print_bool", 1, 0);
-    ("lo_print_string", 1, 0);
-    ("lo_println", 0, 0);
+    ("lo_print_int", 2, 0);
+    ("lo_print_bool", 2, 0);
+    ("lo_print_string", 2, 0);
+    ("lo_println", 1, 0);
     ("lo_read_int", 0, 1);
     ("lo_read_bool", 0, 1);
     ("lo_read_string", 0, 1);
@@ -38,16 +38,7 @@ let declarations : Decl.t list =
     (fun (symbol, params, results) ->
       Decl.Functype (symbol, { params; results }))
     entry_points
-  @ [
-      Decl.Import
-        {
-          symbol = "host_write_stderr";
-          module_ = "host";
-          name = "host_write_stderr";
-          signature = { params = 2; results = 0 };
-        };
-      Global Abi_constants.stack_pointer;
-    ]
+  @ [ Global Abi_constants.stack_pointer ]
 
 (* -------------------------------------------------------------------- *)
 (* 2. Functions                                                         *)
@@ -106,70 +97,6 @@ let imod : Func.t =
         |};
   }
 
-(* Digits are written backwards into the scratch buffer (at most ten, plus
-   a sign) and handed to the host. The magnitude is unsigned so INT_MIN
-   needs no special case. Locals: 1 the cursor, 2 the magnitude. *)
-let stderr_int : Func.t =
-  {
-    symbol = "lo.stderr.int";
-    signature = { params = 1; results = 0 };
-    locals = 2;
-    body =
-      Body.lines
-        {|
-        i32.const lo.scratch
-        i32.const 12
-        i32.add
-        local.set 1
-        local.get 0
-        local.set 2
-        local.get 0
-        i32.const 0
-        i32.lt_s
-        if
-        i32.const 0
-        local.get 0
-        i32.sub
-        local.set 2
-        end_if
-        loop
-        local.get 1
-        i32.const 1
-        i32.sub
-        local.tee 1
-        local.get 2
-        i32.const 10
-        i32.rem_u
-        i32.const 48
-        i32.add
-        i32.store8 0
-        local.get 2
-        i32.const 10
-        i32.div_u
-        local.tee 2
-        br_if 0
-        end_loop
-        local.get 0
-        i32.const 0
-        i32.lt_s
-        if
-        local.get 1
-        i32.const 1
-        i32.sub
-        local.tee 1
-        i32.const 45
-        i32.store8 0
-        end_if
-        local.get 1
-        i32.const lo.scratch
-        i32.const 12
-        i32.add
-        local.get 1
-        i32.sub
-        call host_write_stderr
-        |};
-  }
-
 (* lo.start: new Main(), main(), return — a framed function like any
    other, its one root holding Main across its constructor. *)
 let start : Func.t =
@@ -196,7 +123,7 @@ let entry : Func.t =
     body = [ "call lo_runtime_init"; "call lo.start" ];
   }
 
-let functions : Func.t list = [ entry; start; idiv; imod; stderr_int ]
+let functions : Func.t list = [ entry; start; idiv; imod ]
 
 (* -------------------------------------------------------------------- *)
 (* 3. Data                                                              *)
@@ -211,28 +138,12 @@ let singleton symbol cls fields =
       Address (Abi_constants.class_symbol cls) :: Int32 0 :: Int32 0 :: fields;
   }
 
-(* The words err prints that no program literal supplies: print_bool's and
-   println's, written to the host's stderr as bytes. *)
-let stderr_words : (string * string) list =
-  [
-    ("lo.str.true", "true"); ("lo.str.false", "false"); ("lo.str.newline", "\n");
-  ]
-
 let data : Data.t list =
   [
     singleton (Abi_constants.global_symbol In) "Input" [];
     singleton (Abi_constants.global_symbol Out) "Output" [ Int32 0 ];
     singleton (Abi_constants.global_symbol Err) "Output" [ Int32 1 ];
-    {
-      symbol = "lo.scratch";
-      section = Data;
-      contents = [ Bytes (String.make 12 '\000') ];
-    };
   ]
-  @ List.map
-      (fun (symbol, bytes) ->
-        { Data.symbol; section = Rodata; contents = [ Bytes bytes ] })
-      stderr_words
 
 (* -------------------------------------------------------------------- *)
 (* 4. The object                                                        *)

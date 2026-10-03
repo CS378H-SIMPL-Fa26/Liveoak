@@ -265,9 +265,8 @@ What the generated code looks like, following the runtime ABI on wasm32:
   through `lo_gc_write_barrier`.
 - `in`, `out` and `err` are static `Input`/`Output` objects in `.data`; the
   preamble methods are ordinary vtable entries whose bodies call the
-  `lo_read_*`/`lo_print_*` entry points. `err` prints through the host's
-  `host_write_stderr` import (the harness only surfaces that buffer when the
-  program traps).
+  `lo_read_*`/`lo_print_*` entry points. Each print passes the receiver's stream
+  selector so `out` writes stdout and `err` writes stderr.
 - `&` and `|` short-circuit; `/` and `%` are total, via `lo.idiv`/`lo.imod`.
 
 `runtime/rust` is the course runtime's Rust crate, vendored from `lo-runtime`

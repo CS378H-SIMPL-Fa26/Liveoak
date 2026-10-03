@@ -196,11 +196,15 @@ extern "C" fn lo_runtime_shutdown()
 The runtime exposes a minimal I/O surface for test programs. The print set:
 
 ```
-extern "C" fn lo_print_int(n: i32)
-extern "C" fn lo_print_bool(b: bool)
-extern "C" fn lo_print_string(s: *mut Object)
-extern "C" fn lo_println()
+extern "C" fn lo_print_int(n: i32, to_stderr: i32)
+extern "C" fn lo_print_bool(b: bool, to_stderr: i32)
+extern "C" fn lo_print_string(s: *mut Object, to_stderr: i32)
+extern "C" fn lo_println(to_stderr: i32)
 ```
+
+The trailing destination selector is `0` for stdout and `1` for stderr. It is
+derived from the `Output` receiver, including when that receiver is held in a
+field, local, or formal. Other selector values are reserved.
 
 And a symmetric read set, plus an EOF probe:
 
