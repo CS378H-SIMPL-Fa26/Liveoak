@@ -17,6 +17,17 @@ type class_name = string
 type field_name = string
 type method_name = string
 
+(** Static information retained at an indirect call site for whole-program
+    analyses. The runtime still selects the implementation from the receiver's
+    vtable; this record only bounds the implementations that may occupy the
+    selected slot. *)
+type virtual_dispatch = {
+  receiver_class : class_name;
+  method_owner : class_name;
+  method_name : method_name;
+  slot : int;
+}
+
 (** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
     [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
     vtable base. The backend resolves each to a byte offset. *)
@@ -57,6 +68,7 @@ module Instr : sig
         dest : temp option;
         callee : Operand.t;
         args : Operand.t list;
+        dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
 end

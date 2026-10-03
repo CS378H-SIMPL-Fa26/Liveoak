@@ -7,6 +7,13 @@ type class_name = string
 type field_name = string
 type method_name = string
 
+type virtual_dispatch = {
+  receiver_class : class_name;
+  method_owner : class_name;
+  method_name : method_name;
+  slot : int;
+}
+
 module Offset = struct
   type t = Descriptor | Vtable | Field of int | Slot of int
 end
@@ -42,6 +49,7 @@ module Instr = struct
         dest : temp option;
         callee : Operand.t;
         args : Operand.t list;
+        dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
 end

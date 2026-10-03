@@ -67,7 +67,7 @@ let string_of_instr = function
         else "call " ^ callee ^ ", " ^ commas args
       in
       assign dest rhs
-  | Call_indirect { dest; callee; args } ->
+  | Call_indirect { dest; callee; args; dispatch = _ } ->
       assign dest ("call_indirect " ^ commas (callee :: args))
   | Nullcheck { ptr; method_name } ->
       Printf.sprintf "nullcheck %s, %S" (string_of_operand ptr) method_name
