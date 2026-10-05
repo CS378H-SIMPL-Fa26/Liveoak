@@ -1,7 +1,7 @@
 (* What every object is built on, whatever the program: declarations,
    functions, data, and the object they make. *)
 
-open Wasm
+open Assembly
 
 (* -------------------------------------------------------------------- *)
 (* 1. Declarations                                                      *)

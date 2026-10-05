@@ -42,7 +42,7 @@ let string_fields layout name =
     (fun (f : Typed_ast.Field.t) -> Ty.equal f.ty String)
     (Layout.fields layout name)
 
-let signature_of (target : Typed_ast.Method_ref.t) : Wasm.Signature.t =
+let signature_of (target : Typed_ast.Method_ref.t) : Assembly.Signature.t =
   {
     params = 1 + List.length target.params;
     results = (if Ty.equal target.ret Void then 0 else 1);

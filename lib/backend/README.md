@@ -2,7 +2,7 @@
 
 The compiler has two code generators:
 
-- `Emit` lowers the checked AST directly to relocatable WebAssembly.
+- `Wasm.Emit` lowers the checked AST directly to relocatable WebAssembly.
 - The native path lowers the checked AST and class layout into LOIR, then
   `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
@@ -18,9 +18,40 @@ This is the correctness baseline for the later linear-scan allocator: replacing
 a stack home with a register must not change instruction selection, frame ABI,
 or call lowering.
 
+## Native modules
+
+The library uses qualified subdirectories: `Liveoak_backend.Native` and
+`Liveoak_backend.Wasm`. The native entry point remains `Native.program`.
+
+| Module | Responsibility |
+| --- | --- |
+| `Native` | Coordinate support data, helper functions, and LOIR function emission |
+| `Native.Register` | Physical register identities and width-dependent names; byte views use low bytes only |
+| `Native.X86` | Typed instructions, memory addresses, labels, and data directives; the only native assembly formatter |
+| `Native.Abi` | System V argument placement and alignment; LiveOak object and shadow-frame offsets and symbols |
+| `Native.Frame` | Pure spill-everything layout: abstract stack homes, root region, return slot, and frame size |
+| `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, and the native entry wrapper |
+| `Native.Emit` | LOIR instruction selection, operand access, calls, and function prologues/epilogues |
+
+`Register.Rax` identifies one physical register. Its width selects `rax`,
+`eax`, `ax`, or `al`; callers never provide independently matched name strings.
+`X86.load` and `X86.store` take typed registers and addresses, keeping memory
+operand shape and spelling out of instruction selection. These helpers emit
+directly to a buffer; they do not perform allocation or validate register
+clobbers. Instruction selection still uses the original scratch registers.
+
+`Frame` offsets are positive distances below `rbp`. Every home reserves eight
+bytes, while scalar loads/stores use four bytes. Only `TPtr` homes belong to
+the traced root array; `TAddr` values are wide but untraced. Frame initialization
+and runtime push/pop calls remain in `Emit`, separate from layout calculation.
+The return slot retains the original backend's placement and lifetime.
+
+CFG and liveness analyses remain in `Liveoak_ir`; this backend preserves LOIR
+block order and does not introduce register allocation or change those analyses.
+
 ## WebAssembly backend
 
-`Emit.program` lowers the checked AST and class layout to a
+`Wasm.Emit.program` lowers the checked AST and class layout to a
 `Wasm.Assembly.t`. `Wasm.Assembly.to_string` produces LLVM WebAssembly
 assembly, which the CLI passes to clang to create a relocatable object.
 The linker combines that object with the course runtime.
@@ -29,15 +60,14 @@ The linker combines that object with the course runtime.
 
 | Module | Responsibility |
 | --- | --- |
-| `Emit` | Lower expressions, statements, methods, constructors, and classes; expose `program` as the public entry point |
-| `Frame` | Assign variable and temporary locations; generate frame setup and teardown |
-| `Wasm` | Represent declarations, functions, and data; format assembly |
-| `Abi_constants` | Define runtime offsets, sizes, pointer types, and symbol names |
-| `Literals` | Collect and deduplicate literal bytes for the data section |
-| `Skeleton` | Supply runtime declarations, entry functions, arithmetic helpers, and static I/O objects |
+| `Wasm.Emit` | Lower expressions, statements, methods, constructors, and classes; expose `program` as the public entry point |
+| `Wasm.Frame` | Assign variable and temporary locations; generate frame setup and teardown |
+| `Wasm.Assembly` | Represent declarations, functions, and data; format assembly |
+| `Wasm.Abi_constants` | Define runtime offsets, sizes, pointer types, and symbol names |
+| `Wasm.Skeleton` | Supply runtime declarations, entry functions, arithmetic helpers, and static I/O objects |
 
 `Liveoak_ir.Layout` supplies inherited fields, vtable slots, and method targets.
-Function bodies are instruction strings. `Wasm.Body.block`, `loop`, and
+Function bodies are instruction strings. `Wasm.Assembly.Body.block`, `loop`, and
 `if_` add the matching LLVM `end_*` delimiters.
 
 ## Values and frames
@@ -118,7 +148,8 @@ them.
 
 ## Verification and references
 
-`test/asm.t` checks representative assembly. The
+`test/asm.t` checks representative Wasm assembly. `test/unit/test_native.ml`
+checks register views, address formatting, and stack/root layout invariants. The
 [conformance runner](../../test/conformance/README.md) compiles, links, and
 executes programs against the runtime; `test/programs/` includes GC stress cases.
 
