@@ -230,53 +230,23 @@ let block env b = block env body b
 (* ------------------------------------------------------------------------ *)
 (* Method                                                                    *)
 
-(* The preamble's bodies: Input reads through the runtime; Output prints
-   through it for stdout and through the host's stderr import for err. *)
+(* The preamble's bodies: Input reads through the runtime. Output passes the
+   receiver's stream selector to the runtime, so dynamically held [Output]
+   values preserve whether they denote [out] or [err]. *)
 let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
-  let by_stream ~stderr ~stdout =
-    [ "local.get 0"; load Abi_constants.stream_offset ] @ Body.if_ stderr stdout
-  in
-  (* a word from the skeleton's data, by its symbol *)
-  let write_stderr symbol =
-    let bytes = List.assoc symbol Skeleton.stderr_words in
-    [
-      "i32.const " ^ symbol;
-      "i32.const " ^ Int.to_string (String.length bytes);
-      "call host_write_stderr";
-    ]
+  let stream = [ "local.get 0"; load Abi_constants.stream_offset ] in
+  let print argument callee =
+    argument @ stream @ [ "call " ^ callee ]
   in
   function
   | Read_int -> return_ env [ "call lo_read_int" ]
   | Read_bool -> return_ env [ "call lo_read_bool" ]
   | Read_string -> return_ env [ "call lo_read_string" ]
   | Eof -> return_ env [ "call lo_eof" ]
-  | Print_int ->
-      by_stream
-        ~stderr:[ "local.get 1"; "call lo.stderr.int" ]
-        ~stdout:[ "local.get 1"; "call lo_print_int" ]
-  | Print_bool ->
-      by_stream
-        ~stderr:
-          ("local.get 1"
-          :: Body.if_ (write_stderr "lo.str.true") (write_stderr "lo.str.false")
-          )
-        ~stdout:[ "local.get 1"; "call lo_print_bool" ]
-  | Print_string ->
-      by_stream
-        ~stderr:
-          [
-            "local.get 1";
-            i32 Abi_constants.string_data_offset;
-            "i32.add";
-            "local.get 1";
-            load Abi_constants.string_length_offset;
-            "call host_write_stderr";
-          ]
-        ~stdout:[ "local.get 1"; "call lo_print_string" ]
-  | Println ->
-      by_stream
-        ~stderr:(write_stderr "lo.str.newline")
-        ~stdout:[ "call lo_println" ]
+  | Print_int -> print [ "local.get 1" ] "lo_print_int"
+  | Print_bool -> print [ "local.get 1" ] "lo_print_bool"
+  | Print_string -> print [ "local.get 1" ] "lo_print_string"
+  | Println -> print [] "lo_println"
 
 let method_ layout (m : Typed_ast.Method.t) =
   let env =

@@ -7,3 +7,13 @@
  (name test_resolve)
  (modules test_resolve)
  (libraries liveoak_support liveoak_frontend liveoak_sema))
+
+(test
+ (name test_cfg)
+ (modules test_cfg)
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir))
+
+(test
+ (name test_liveness)
+ (modules test_liveness)
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir))

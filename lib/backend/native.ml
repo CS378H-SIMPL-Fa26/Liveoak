@@ -251,7 +251,7 @@ let emit_instr b frame literals method_names function_id null_id = function
   | I.Call { dest; callee; args } ->
       emit_call b frame literals dest callee args;
       null_id
-  | I.Call_indirect { dest; callee; args } ->
+  | I.Call_indirect { dest; callee; args; dispatch = _ } ->
       let cleanup = emit_call_args b frame literals args in
       load_operand b frame literals callee "r11" "r11d";
       emit b "  call r11";

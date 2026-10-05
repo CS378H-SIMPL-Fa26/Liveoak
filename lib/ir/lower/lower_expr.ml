@@ -134,11 +134,17 @@ and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
       Runtime.preamble_call builder global ~name:target.name
         ~ret:(lower_ty target.ret) ~args
   | _ ->
+      let receiver_class =
+        match receiver.ty with
+        | Ty.Class name -> name
+        | Ty.Null -> target.owner
+        | Ty.Int | Ty.Bool | Ty.String | Ty.Void -> target.owner
+      in
       let%bind builder, receiver = lower builder receiver in
       let%bind builder, actuals = lower_list builder actuals in
-      lower_instance_call builder receiver target actuals dispatch
+      lower_instance_call builder receiver receiver_class target actuals dispatch
 
-and lower_instance_call builder receiver target actuals dispatch =
+and lower_instance_call builder receiver receiver_class target actuals dispatch =
   let args = receiver :: actuals in
   let builder, dest =
     if Ty.equal target.ret Ty.Void then (builder, None)
@@ -180,7 +186,20 @@ and lower_instance_call builder receiver target actuals dispatch =
                  offset = Offset.Slot (Layout.slot (layout builder) target);
                })
         in
-        emit builder (Call_indirect { dest; callee = Temp callee; args })
+        emit builder
+          (Call_indirect
+             {
+               dest;
+               callee = Temp callee;
+               args;
+               dispatch =
+                 {
+                   receiver_class;
+                   method_owner = target.owner;
+                   method_name = target.name;
+                   slot = Layout.slot (layout builder) target;
+                 };
+             })
   in
   Ok (builder, Option.map (fun temp -> Temp temp) dest)
 

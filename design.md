@@ -718,8 +718,7 @@ constructors are for structured control — `Body.block`, `Body.loop`,
 `Body.if_` — which add the matching `end_*` line so a bracket cannot be left
 unbalanced. Above bodies the model is the three things an object contains:
 
-- `Decl.t` — a `.functype` for every function the object calls, an
-  `Import` from the host (`host_write_stderr`), and the linker's
+- `Decl.t` — a `.functype` for every function the object calls and the linker's
   `__stack_pointer` global;
 - `Func.t` — symbol, signature (a count of `i32` parameters and results,
   since every LO value is an `i32`), extra locals, body;
@@ -778,8 +777,8 @@ objects live; those are the backend's decisions:
   header pointing at the preamble class's descriptor, and for `Output` the
   stream field — following the ABI's own `LO_EMPTY_STRING` precedent of
   instances outside the heap. The preamble methods are `Intrinsic` bodies
-  (§6.4) that branch on the stream field: stdout through the runtime's
-  `lo_print_*`, stderr through the host's `host_write_stderr` import.
+  (§6.4) that pass the receiver's stream field to the runtime's `lo_print_*`
+  functions as their destination selector.
 
 Every symbol the object defines is a function of the name it stands for, so
 any module can name a descriptor or a method's implementation without a
@@ -795,7 +794,7 @@ table:
 | Name of `C`, NUL-terminated | `lo.name.C` | `.rodata` |
 | String literal with bytes `b` | `.L.str.` + hex of `b` | `.rodata` |
 | `in`, `out`, `err` | `lo.preamble.in`, `.out`, `.err` | `.data` |
-| Entry, and the helpers the skeleton defines | `lo_entry`, `lo.start`, `lo.idiv`, `lo.imod`, `lo.stderr.int` | `.text` |
+| Entry, and the helpers the skeleton defines | `lo_entry`, `lo.start`, `lo.idiv`, `lo.imod` | `.text` |
 
 ### 9.5 Frames and the collector
 
@@ -889,15 +888,12 @@ appends the `Literals` data.
 | Section | Symbol | Contents | Why it is there |
 | --- | --- | --- | --- |
 | Declarations | `lo_*` | `.functype` of every runtime entry point | The object calls into the runtime |
-| | `host_write_stderr` | Import from the host | `err` bypasses the runtime, which prints only to stdout |
 | | `__stack_pointer` | The linker's global | The shadow stack is carved from the linker's stack |
 | Functions | `lo_entry` | `call lo_runtime_init; call lo.start` | The exported entry. No frame: the runtime must be initialized before any frame is pushed |
 | | `lo.start` | `new Main()`, `main()`, return | Built through `Frame` like a user function; its one root holds `Main` across its constructor |
 | | `lo.idiv`, `lo.imod` | LO's `/` and `%` | wasm traps on a zero divisor and `INT_MIN / -1`; LO defines results (§8.4) |
-| | `lo.stderr.int` | Formats an integer to the host's stderr | The runtime has no integer printer for stderr |
 | Data | `lo.preamble.in`, `.out`, `.err` | A header naming `Input` or `Output`, and for `Output` the stream field | The preamble's objects are static, never allocated |
-| | `lo.scratch` | 12 zero bytes | Scratch space for `lo.stderr.int` |
-| | `.L.str.<hex>` (from `Literals`) | One `.rodata` object per distinct string: the non-empty string literals, the method names `lo_abort_null_receiver` prints, and `true`, `false`, `\n` for `err` | The symbol is a function of the bytes, so an emitter names a literal without a table and `Literals` cannot disagree with it |
+| | `.L.str.<hex>` (from `Literals`) | One `.rodata` object per distinct string: the non-empty string literals and the method names `lo_abort_null_receiver` prints | The symbol is a function of the bytes, so an emitter names a literal without a table and `Literals` cannot disagree with it |
 
 The empty string is the runtime's `LO_EMPTY_STRING`, never allocated.
 
