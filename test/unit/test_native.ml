@@ -59,18 +59,24 @@ let () =
   check
     (not (contains text ".Llo_method_name_0:"))
     "method pool used unpruned function";
-  let baseline func =
-    Ok N.Linear_scan.{ func; allocation = N.Allocation.spill_everything func }
+  let baseline prepared =
+    Ok (N.Allocation.spill_everything (N.Prepared_function.func prepared))
   in
   let spilled = assembly (N.program ~allocate:baseline (program [ func ])) in
   check
-    (contains spilled "_dead:")
-    "custom allocator's returned function ignored";
+    (not (contains spilled "_dead:"))
+    "custom allocator did not receive the pruned function";
   check
     (not (contains spilled "mov ebx, edi"))
     "spill baseline allocated registers";
   (match N.program (program [ { func with blocks = [] } ]) with
-  | Error { function_name = "demo"; cause = N.Linear_scan.Cfg_errors _ } -> ()
+  | Error
+      {
+        function_name = "demo";
+        cause =
+          N.Linear_scan.Preparation_error (N.Prepared_function.Cfg_errors _);
+      } ->
+      ()
   | _ -> failwith "allocation failure not propagated");
   let reject _ = Error N.Linear_scan.Invalid_register_pool in
   match N.program ~allocate:reject (program [ func ]) with

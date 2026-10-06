@@ -1,32 +1,9 @@
 module Loir = Liveoak_ir.Loir
-module Cfg = Liveoak_ir.Loir_cfg
 module Live = Liveoak_ir.Loir_liveness
 
 type t = Live.t
 
-let create (func : Loir.Func.t) =
-  let cfg =
-    match Cfg.build func with
-    | Ok cfg -> cfg
-    | Error _ -> invalid_arg "native safepoints: invalid CFG"
-  in
-  let reachable = Cfg.reachable cfg in
-  let func =
-    {
-      func with
-      blocks =
-        List.filter
-          (fun (block : Loir.Block.t) ->
-            Cfg.Label_set.mem block.label reachable)
-          func.blocks;
-    }
-  in
-  match Cfg.build func with
-  | Error _ -> assert false
-  | Ok cfg -> (
-      match Live.analyze func cfg with
-      | Ok liveness -> liveness
-      | Error error -> invalid_arg (Format.asprintf "%a" Live.pp_error error))
+let create = Prepared_function.liveness
 
 let roots allocation =
   Allocation.virtual_registers allocation

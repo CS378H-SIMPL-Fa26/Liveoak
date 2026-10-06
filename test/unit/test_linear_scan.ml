@@ -25,6 +25,7 @@
    declarations, and printable errors. Safepoints are covered in
    test_gc_safepoints.ml; interval splitting is not implemented. *)
 
+module Prepared = Liveoak_backend.Native.Prepared_function
 module Scan = Liveoak_backend.Native.Linear_scan
 module L = Liveoak_ir.Loir
 module Cfg = Liveoak_ir.Loir_cfg
@@ -113,7 +114,10 @@ let () =
   let single = func [ block "entry" (L.Terminator.Ret None) ] in
   check ((prepare single).func = single) "reachable function changed";
   (match Scan.allocate (func []) with
-  | Error (Scan.Cfg_errors [ Cfg.Empty_function "test" ]) -> ()
+  | Error
+      (Scan.Preparation_error
+         (Prepared.Cfg_errors [ Cfg.Empty_function "test" ])) ->
+      ()
   | _ -> failwith "empty function accepted");
   (match
      Scan.allocate
@@ -123,7 +127,10 @@ let () =
             block "entry" (L.Terminator.Ret None);
           ])
    with
-  | Error (Scan.Cfg_errors [ Cfg.Duplicate_label "entry" ]) -> ()
+  | Error
+      (Scan.Preparation_error
+         (Prepared.Cfg_errors [ Cfg.Duplicate_label "entry" ])) ->
+      ()
   | _ -> failwith "duplicate label accepted");
   (* Validation must precede pruning, even for malformed dead blocks. *)
   match
@@ -135,8 +142,9 @@ let () =
          ])
   with
   | Error
-      (Scan.Cfg_errors
-         [ Cfg.Missing_target { source = "dead"; target = "missing" } ]) ->
+      (Scan.Preparation_error
+         (Prepared.Cfg_errors
+            [ Cfg.Missing_target { source = "dead"; target = "missing" } ])) ->
       ()
   | _ -> failwith "malformed unreachable block hidden by pruning"
 
@@ -216,7 +224,10 @@ let () =
     }
   in
   match Scan.allocate (func [ bad ]) with
-  | Error (Scan.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "unknown"))) ->
+  | Error
+      (Scan.Preparation_error
+         (Prepared.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "unknown"))))
+    ->
       ()
   | _ -> failwith "reachable liveness error not propagated"
 
@@ -353,7 +364,8 @@ let () =
     (A.location allocation (Live.Vreg.Var "address") = A.Stack)
     "live address allocated";
   let b = Buffer.create 128 in
-  Liveoak_backend.Native.Emit.emit_function b [] [] 0 prepared.func ~allocation;
+  let emission = Result.get_ok (Prepared.create prepared.func) in
+  Liveoak_backend.Native.Emit.emit_function b [] [] 0 emission ~allocation;
   check (Buffer.length b > 0) "allocation cannot be emitted"
 
 (* Scalar stand-ins with the nineteen interval bounds from L11, slide 4. *)
@@ -508,6 +520,7 @@ let () =
     [
       Scan.Invalid_register_pool;
       Scan.Invalid_declarations "conflicting types";
-      Scan.Cfg_errors [ Cfg.Empty_function "test" ];
-      Scan.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "missing"));
+      Scan.Preparation_error (Prepared.Cfg_errors [ Cfg.Empty_function "test" ]);
+      Scan.Preparation_error
+        (Prepared.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "missing")));
     ]

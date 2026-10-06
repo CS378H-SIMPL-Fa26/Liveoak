@@ -265,13 +265,13 @@ let emit_param_moves b ctx params =
         store_var b ctx name Rax))
     params
 
-let emit_function b literals method_names ordinal (f : Loir.Func.t) ~allocation
-    =
+let emit_function b literals method_names ordinal prepared ~allocation =
+  let f = Prepared_function.func prepared in
   let ctx =
     {
       frame = Frame.create f ~allocation;
       allocation;
-      safepoints = Safepoint.create f;
+      safepoints = Safepoint.create prepared;
     }
   in
   let function_id = Printf.sprintf "f%d_%s" ordinal (Abi.sanitize f.name) in

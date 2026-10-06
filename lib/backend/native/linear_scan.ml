@@ -1,36 +1,13 @@
 module Loir = Liveoak_ir.Loir
-module Cfg = Liveoak_ir.Loir_cfg
 module Liveness = Liveoak_ir.Loir_liveness
 
-type prepared = { func : Loir.Func.t; cfg : Cfg.t; liveness : Liveness.t }
+type prepared = Prepared_function.t
 type allocated = { func : Loir.Func.t; allocation : Allocation.t }
 
 type error =
-  | Cfg_errors of Cfg.error list
-  | Liveness_error of Liveness.error
+  | Preparation_error of Prepared_function.error
   | Invalid_register_pool
   | Invalid_declarations of string
-
-let prepare (func : Loir.Func.t) =
-  let open Core.Result.Let_syntax in
-  let build_cfg func =
-    Result.map_error (fun errors -> Cfg_errors errors) (Cfg.build func)
-  in
-  let%bind cfg = build_cfg func in
-  let reachable = Cfg.reachable cfg in
-  let blocks =
-    List.filter
-      (fun (block : Loir.Block.t) -> Cfg.Label_set.mem block.label reachable)
-      func.blocks
-  in
-  let func = { func with blocks } in
-  let%bind cfg = build_cfg func in
-  let%map liveness =
-    Result.map_error
-      (fun error -> Liveness_error error)
-      (Liveness.analyze func cfg)
-  in
-  { func; cfg; liveness }
 
 let compare_interval (a, (left : Liveness.live_interval))
     (b, (right : Liveness.live_interval)) =
@@ -41,16 +18,22 @@ let compare_interval (a, (left : Liveness.live_interval))
     if order <> 0 then order else Liveness.Vreg.compare a b
 
 let intervals prepared =
-  Liveness.intervals prepared.liveness
+  Liveness.intervals (Prepared_function.liveness prepared)
   |> Liveness.Vreg_map.bindings |> List.sort compare_interval
 
 let start (prepared : prepared) vreg (interval : Liveness.live_interval) =
   match vreg with
-  | Allocation.Vreg.Var name when List.mem_assoc name prepared.func.params -> 0
+  | Allocation.Vreg.Var name
+    when List.mem_assoc name (Prepared_function.func prepared).params ->
+      0
   | _ -> interval.first
 
 let held_end prepared vreg (interval : Liveness.live_interval) =
-  match Liveness.facts_at_position prepared.liveness interval.last with
+  match
+    Liveness.facts_at_position
+      (Prepared_function.liveness prepared)
+      interval.last
+  with
   | Some facts when Liveness.Vreg_set.mem vreg facts.def -> interval.last + 1
   | _ -> interval.last
 
@@ -82,7 +65,9 @@ type active = {
 let allocation_intervals prepared =
   intervals prepared
   |> List.filter (fun (vreg, _) ->
-      match Liveness.type_of_vreg prepared.liveness vreg with
+      match
+        Liveness.type_of_vreg (Prepared_function.liveness prepared) vreg
+      with
       | Some (Loir.TInt | Loir.TBool | Loir.TPtr) -> true
       | _ -> false)
   |> List.sort (start_order prepared)
@@ -131,7 +116,7 @@ let scan_intervals registers prepared initial =
   in
   scan initial [] (allocation_intervals prepared)
 
-let allocate ?(registers = Allocation.registers) func =
+let allocate_prepared ?(registers = Allocation.registers) prepared =
   let open Core.Result.Let_syntax in
   let%bind () =
     if
@@ -142,22 +127,24 @@ let allocate ?(registers = Allocation.registers) func =
     then Error Invalid_register_pool
     else Ok ()
   in
-  let%bind prepared = prepare func in
   let%map initial =
-    try Ok (Allocation.spill_everything prepared.func)
+    try Ok (Allocation.spill_everything (Prepared_function.func prepared))
     with Invalid_argument message -> Error (Invalid_declarations message)
   in
-  {
-    func = prepared.func;
-    allocation = scan_intervals registers prepared initial;
-  }
+  scan_intervals registers prepared initial
+
+let allocate ?registers func =
+  let open Core.Result.Let_syntax in
+  let%bind prepared =
+    Result.map_error
+      (fun error -> Preparation_error error)
+      (Prepared_function.create func)
+  in
+  let%map allocation = allocate_prepared ?registers prepared in
+  { func = Prepared_function.func prepared; allocation }
 
 let pp_error formatter = function
-  | Cfg_errors errors ->
-      Format.pp_print_list
-        ~pp_sep:(fun formatter () -> Format.fprintf formatter "; ")
-        Cfg.pp_error formatter errors
-  | Liveness_error error -> Liveness.pp_error formatter error
+  | Preparation_error error -> Prepared_function.pp_error formatter error
   | Invalid_register_pool ->
       Format.pp_print_string formatter
         "registers must be a unique subset of the allocation pool"

@@ -3,7 +3,8 @@
 
 type t
 
-val create : Liveoak_ir.Loir.Func.t -> t
+val create : Prepared_function.t -> t
+(** Reuse the prepared function's liveness; no analysis is performed here. *)
 
 val save :
   Buffer.t ->

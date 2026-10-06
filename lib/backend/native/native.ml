@@ -2,6 +2,7 @@ module Register = Register
 module X86 = X86
 module Abi = Abi
 module Allocation = Allocation
+module Prepared_function = Prepared_function
 module Linear_scan = Linear_scan
 module Frame = Frame
 module Support = Support
@@ -13,15 +14,24 @@ let pp_error formatter error =
   Format.fprintf formatter "native allocation in %s: %a" error.function_name
     Linear_scan.pp_error error.cause
 
-let program ?(allocate = fun func -> Linear_scan.allocate func)
+let program ?(allocate = fun func -> Linear_scan.allocate_prepared func)
     (p : Liveoak_ir.Loir.t) =
   let open Core.Result.Let_syntax in
   let%bind allocated =
     List.map
       (fun (func : Liveoak_ir.Loir.Func.t) ->
+        let result =
+          let%bind prepared =
+            Result.map_error
+              (fun error -> Linear_scan.Preparation_error error)
+              (Prepared_function.create func)
+          in
+          let%map allocation = allocate prepared in
+          (prepared, allocation)
+        in
         Result.map_error
           (fun cause -> { function_name = func.name; cause })
-          (allocate func))
+          result)
       p.functions
     |> Core.Result.all
   in
@@ -29,7 +39,9 @@ let program ?(allocate = fun func -> Linear_scan.allocate func)
     {
       p with
       functions =
-        List.map (fun (result : Linear_scan.allocated) -> result.func) allocated;
+        List.map
+          (fun (prepared, _) -> Prepared_function.func prepared)
+          allocated;
     }
   in
   let b = Buffer.create 16384 in
@@ -38,9 +50,8 @@ let program ?(allocate = fun func -> Linear_scan.allocate func)
   Support.emit_data b p names;
   Support.emit_text b;
   List.iteri
-    (fun ordinal (result : Linear_scan.allocated) ->
-      Emit.emit_function b p.literals names ordinal result.func
-        ~allocation:result.allocation)
+    (fun ordinal (prepared, allocation) ->
+      Emit.emit_function b p.literals names ordinal prepared ~allocation)
     allocated;
   Support.emit_entry b;
   X86.non_executable_stack b;

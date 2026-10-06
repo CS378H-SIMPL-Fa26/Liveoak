@@ -23,6 +23,7 @@ The library uses qualified subdirectories: `Liveoak_backend.Native` and
 | `Native.Register` | Physical register identities and width-dependent names; byte views use low bytes only |
 | `Native.X86` | Typed instructions, memory addresses, labels, and data directives; the only native assembly formatter |
 | `Native.Abi` | System V argument placement and alignment; LiveOak object and shadow-frame offsets and symbols |
+| `Native.Prepared_function` | Validate and prune functions, retaining their CFG and liveness for allocation and emission |
 | `Native.Allocation` | Typed value locations and the permitted register pool |
 | `Safepoint` | Save live pointer registers, clear dead roots, and reload relocated survivors at calls |
 | `Native.Frame` | Stack homes, root region, return slot, and callee-saved register slots |
@@ -42,21 +43,29 @@ the traced root array; `TAddr` values are wide but untraced. Frame initializatio
 and runtime push/pop calls remain in `Emit`, separate from layout calculation.
 The return slot retains the original backend's placement and lifetime.
 
-`Native.program` defaults to `Linear_scan.allocate` and returns assembly or a
-structured error identifying the failing function. An optional `~allocate`
-callback returns a result containing both the function to emit and its allocation;
-this also permits a spill-everything comparison strategy. `Emit` reads and writes assigned locations,
-and `Frame` reserves homes for spilled values and all pointers. Allocated
-integers, booleans, and pointers share `rbx` and `r12`–`r15`; raw addresses stay
-on the stack. Used callee-saved registers get full-width save slots, saved before
-parameter moves and restored after return-value and shadow-frame cleanup.
+`Native.program` prepares each function once with `Prepared_function.create`,
+then defaults to `Linear_scan.allocate_prepared`. It returns assembly or a
+structured error identifying the failing function. The optional `~allocate`
+callback receives the prepared function and returns its allocation; all strategies,
+including spill-everything, receive the same validated, pruned representation.
+Support metadata and emission use that prepared function. `Safepoint` reuses its
+liveness rather than rebuilding analyses. The abstract preparation type keeps the
+function, CFG, and liveness together so consumers cannot replace just one of them.
+
+`Emit` reads and writes assigned locations, and `Frame` reserves homes for spilled
+values and all pointers. Allocated integers, booleans, and pointers share `rbx`
+and `r12`–`r15`; raw addresses stay on the stack. Used callee-saved registers get
+full-width save slots, saved before parameter moves and restored after return-value
+and shadow-frame cleanup.
 
 `Allocation.validate` checks that declarations match the function. The allocator
 must ensure noninterfering lifetimes, including all eager parameter assignments
 at function entry. CFG and liveness analyses remain in `Liveoak_ir`; this change
-preserves block order. `Linear_scan.allocate` prunes unreachable blocks, computes liveness, and runs
-the basic whole-interval scan from Lecture 11. It returns the pruned function
-and allocation together, or a structured error. It derives half-open held spans from the existing live
+preserves block order. `Prepared_function.create` validates the original CFG before
+pruning unreachable blocks and computing liveness. `Linear_scan.allocate_prepared`
+runs the basic whole-interval scan from Lecture 11 using those analyses. The
+standalone convenience function `Linear_scan.allocate` prepares a raw function
+and returns its pruned function and allocation together, or a structured error. It derives half-open held spans from the existing live
 intervals, extends final unused writes through the next position, and breaks
 equal-end spill ties by earlier start. Its optional register pool supports the
 lecture's two- and four-register examples. Interval splitting is not implemented. All functions are allocated before emission,

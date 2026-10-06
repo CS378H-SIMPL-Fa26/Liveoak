@@ -1,10 +1,15 @@
 type allocated = { func : Liveoak_ir.Loir.Func.t; allocation : Allocation.t }
 
 type error =
-  | Cfg_errors of Liveoak_ir.Loir_cfg.error list
-  | Liveness_error of Liveoak_ir.Loir_liveness.error
+  | Preparation_error of Prepared_function.error
   | Invalid_register_pool
   | Invalid_declarations of string
+
+val allocate_prepared :
+  ?registers:Register.t list ->
+  Prepared_function.t ->
+  (Allocation.t, error) result
+(** Allocate an already prepared function without repeating its analyses. *)
 
 val allocate :
   ?registers:Register.t list ->

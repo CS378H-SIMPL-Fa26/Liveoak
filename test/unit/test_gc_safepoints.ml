@@ -77,7 +77,8 @@ let allocation =
 
 let emit func allocation =
   let b = Buffer.create 128 in
-  N.Emit.emit_function b [] [] 0 func ~allocation;
+  let prepared = Result.get_ok (N.Prepared_function.create func) in
+  N.Emit.emit_function b [] [] 0 prepared ~allocation;
   Buffer.contents b
 
 let () =
