@@ -65,11 +65,22 @@ preserves block order. `Prepared_function.create` validates the original CFG bef
 pruning unreachable blocks and computing liveness. `Linear_scan.allocate_prepared`
 runs the basic whole-interval scan from Lecture 11 using those analyses. The
 standalone convenience function `Linear_scan.allocate` prepares a raw function
-and returns its pruned function and allocation together, or a structured error. It derives half-open held spans from the existing live
-intervals, extends final unused writes through the next position, and breaks
-equal-end spill ties by earlier start. Its optional register pool supports the
-lecture's two- and four-register examples. Interval splitting is not implemented. All functions are allocated before emission,
-and support metadata is collected from the returned, pruned functions.
+and returns its pruned function and allocation together, or a structured error.
+
+Before scanning, eligible intervals are normalized once into a virtual register,
+start, and exclusive end, then sorted by start, end, and virtual-register identity.
+Parameters start at zero because the prologue assigns them all before the body.
+A last read can share its register with that instruction's result because emission
+reads operands before writing the result. A final definition holds its register
+through the next position, even if unused, because its write still executes.
+The scan expires intervals using these boundaries and spills the latest-ending
+interval, preferring the earlier start when ends tie.
+
+Locations apply to the entire function: evicting an interval makes all of its
+accesses use a stack home, so no transfer instructions are needed at eviction.
+The optional register pool supports smaller allocation experiments. Interval
+splitting is not implemented. All functions are allocated before emission, and
+support metadata is collected from the prepared, pruned functions.
 
 Following Lecture 11, slide 18, the register pool is restricted to callee-saved
 registers. Slide 19 supplies the root synchronization rules below.

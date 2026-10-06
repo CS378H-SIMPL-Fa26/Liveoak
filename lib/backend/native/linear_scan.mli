@@ -9,7 +9,9 @@ val allocate_prepared :
   ?registers:Register.t list ->
   Prepared_function.t ->
   (Allocation.t, error) result
-(** Allocate an already prepared function without repeating its analyses. *)
+(** Allocate an already prepared function without repeating its analyses. Uses
+    normalized half-open intervals and whole-function locations; spilling an
+    interval puts all of its accesses on the stack. *)
 
 val allocate :
   ?registers:Register.t list ->
