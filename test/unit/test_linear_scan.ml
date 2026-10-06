@@ -8,7 +8,7 @@
      return operands remain live, and unknown reachable variables produce errors.
    - Six parameters compete for five registers without sharing at entry;
      temporary registers are reused deterministically. Live booleans can use
-     registers, while pointers, addresses, and unused values stay on the stack.
+     registers, along with pointers; addresses and unused values stay on the stack.
      An emission smoke test checks that the returned allocation is consumable.
 
    Cases based on Lecture 11 (L11.pdf, "Register Allocation I"):
@@ -22,7 +22,8 @@
      active candidates and between an active and an incoming interval.
 
    API edge cases cover an empty pool, invalid/duplicate registers, conflicting
-   declarations, and printable errors. Splitting and pointer GC are not tested. *)
+   declarations, and printable errors. Safepoints are covered in
+   test_gc_safepoints.ml; interval splitting is not implemented. *)
 
 module Scan = Liveoak_backend.Native.Linear_scan
 module L = Liveoak_ir.Loir
@@ -346,8 +347,8 @@ let () =
     (A.location allocation (Live.Vreg.Var "condition") <> A.Stack)
     "live boolean not allocated";
   check
-    (A.location allocation (Live.Vreg.Var "pointer") = A.Stack)
-    "live GC pointer allocated";
+    (A.location allocation (Live.Vreg.Var "pointer") <> A.Stack)
+    "live GC pointer not allocated";
   check
     (A.location allocation (Live.Vreg.Var "address") = A.Stack)
     "live address allocated";

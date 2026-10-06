@@ -10,11 +10,11 @@ val location : t -> Vreg.t -> location
 val type_of_vreg : t -> Vreg.t -> Liveoak_ir.Loir.ty
 
 val registers : Register.t list
-(** Scalar allocation pool; excludes emitter scratch registers. *)
+(** Scalar and pointer allocation pool; excludes emitter scratch registers. *)
 
 val assign : t -> Vreg.t -> Register.t -> t
-(** Rejects unknown virtual registers, non-scalars, and registers outside the
-    pool. *)
+(** Rejects unknown virtual registers, unsupported types, and registers outside
+    the pool. *)
 
 val spill : t -> Vreg.t -> t
 

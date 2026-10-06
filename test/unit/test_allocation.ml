@@ -50,7 +50,11 @@ let () =
     (fun reg -> invalid (fun () -> A.assign baseline (A.Vreg.Var "x") reg))
     R.[ Rsp; Rbp; Rax; Rdi; R11 ];
   invalid (fun () -> A.assign baseline (A.Vreg.Temp "x") R.R12);
-  invalid (fun () -> A.assign baseline (A.Vreg.Var "pointer") R.R12);
+  check
+    (A.location
+       (A.assign baseline (A.Vreg.Var "pointer") R.R12)
+       (A.Vreg.Var "pointer")
+    = A.Register R.R12);
   invalid (fun () ->
       A.spill_everything { func with locals = [ ("x", Loir.TBool) ] });
   let empty =

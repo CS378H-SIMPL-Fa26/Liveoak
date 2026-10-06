@@ -14,17 +14,18 @@ type t = {
 
 let create (f : Loir.Func.t) ~allocation =
   Allocation.validate allocation f;
-  let spilled prefix constructor declarations =
+  let homed prefix constructor declarations =
     List.filter_map
       (fun (name, ty) ->
         match Allocation.location allocation (constructor name) with
         | Allocation.Stack -> Some (prefix ^ name, ty)
-        | Allocation.Register _ -> None)
+        | Allocation.Register _ ->
+            if Abi.is_ptr ty then Some (prefix ^ name, ty) else None)
       declarations
   in
   let bindings =
-    spilled "v:" (fun name -> Allocation.Vreg.Var name) (f.params @ f.locals)
-    @ spilled "t:" (fun name -> Allocation.Vreg.Temp name) f.temps
+    homed "v:" (fun name -> Allocation.Vreg.Var name) (f.params @ f.locals)
+    @ homed "t:" (fun name -> Allocation.Vreg.Temp name) f.temps
     |> List.fold_left
          (fun acc ((name, _) as binding) ->
            if List.mem_assoc name acc then acc else acc @ [ binding ])

@@ -83,7 +83,7 @@ let allocation_intervals prepared =
   intervals prepared
   |> List.filter (fun (vreg, _) ->
       match Liveness.type_of_vreg prepared.liveness vreg with
-      | Some (Loir.TInt | Loir.TBool) -> true
+      | Some (Loir.TInt | Loir.TBool | Loir.TPtr) -> true
       | _ -> false)
   |> List.sort (start_order prepared)
 

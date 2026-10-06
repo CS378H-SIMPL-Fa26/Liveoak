@@ -5,7 +5,17 @@ module I = Loir.Instr
 module T = Loir.Terminator
 module V = Allocation.Vreg
 
-type context = { frame : Frame.t; allocation : Allocation.t }
+type context = {
+  frame : Frame.t;
+  allocation : Allocation.t;
+  safepoints : Safepoint.t;
+}
+
+let save_roots b ctx point =
+  Safepoint.save b ctx.safepoints point ctx.frame ctx.allocation
+
+let reload_roots b ctx point =
+  Safepoint.reload b ctx.safepoints point ctx.frame ctx.allocation
 
 let assoc_index value values =
   let rec loop i = function
@@ -98,7 +108,8 @@ let finish_call b cleanup =
   if cleanup <> 0 then
     X86.add_immediate b ~width:W64 ~dst:Rsp (Int64.of_int cleanup)
 
-let emit_call b ctx literals dest target args =
+let emit_call b ctx point literals dest target args =
+  save_roots b ctx point;
   let cleanup = emit_call_args b ctx literals args in
   let target =
     match target with
@@ -108,6 +119,7 @@ let emit_call b ctx literals dest target args =
   in
   X86.call b target;
   finish_call b cleanup;
+  reload_roots b ctx point;
   Option.iter (fun name -> store_temp b ctx name Rax) dest
 
 let block_label function_id label =
@@ -156,7 +168,7 @@ let emit_binary b ctx literals function_id dest op lhs rhs =
       X86.zero_extend_byte b ~dst:Rax ~src:Rax);
   store_temp b ctx dest Rax
 
-let emit_instr b ctx literals method_names function_id null_id = function
+let emit_instr b ctx point literals method_names function_id null_id = function
   | I.Binary { dest; op; lhs; rhs } ->
       emit_binary b ctx literals function_id dest op lhs rhs;
       null_id
@@ -190,16 +202,18 @@ let emit_instr b ctx literals method_names function_id null_id = function
       let args =
         [ base; O.Int (Int32.of_int (Abi.offset_bytes offset)); value ]
       in
-      emit_call b ctx literals None "lo_gc_write_barrier" args;
+      emit_call b ctx point literals None "lo_gc_write_barrier" args;
       null_id
   | I.Call { dest; callee; args } ->
-      emit_call b ctx literals dest callee args;
+      emit_call b ctx point literals dest callee args;
       null_id
   | I.Call_indirect { dest; callee; args; dispatch = _ } ->
+      save_roots b ctx point;
       let cleanup = emit_call_args b ctx literals args in
       load_operand b ctx literals callee R11;
       X86.call_register b R11;
       finish_call b cleanup;
+      reload_roots b ctx point;
       Option.iter (fun name -> store_temp b ctx name Rax) dest;
       null_id
   | I.Nullcheck { ptr; method_name } ->
@@ -218,7 +232,7 @@ let emit_instr b ctx literals method_names function_id null_id = function
       X86.label b ok;
       id + 1
 
-let emit_terminator b ctx literals function_id epilogue = function
+let emit_terminator b ctx point literals function_id epilogue = function
   | T.Br label -> X86.jump b (block_label function_id label)
   | T.Cbr { cond; if_true; if_false } ->
       load_operand b ctx literals cond Rax;
@@ -234,6 +248,7 @@ let emit_terminator b ctx literals function_id epilogue = function
       | _ -> failwith "native backend: malformed return");
       X86.jump b epilogue
   | T.Abort { callee; args } ->
+      save_roots b ctx point;
       let cleanup = emit_call_args b ctx literals args in
       X86.call b callee;
       finish_call b cleanup;
@@ -252,7 +267,13 @@ let emit_param_moves b ctx params =
 
 let emit_function b literals method_names ordinal (f : Loir.Func.t) ~allocation
     =
-  let ctx = { frame = Frame.create f ~allocation; allocation } in
+  let ctx =
+    {
+      frame = Frame.create f ~allocation;
+      allocation;
+      safepoints = Safepoint.create f;
+    }
+  in
   let function_id = Printf.sprintf "f%d_%s" ordinal (Abi.sanitize f.name) in
   let epilogue = ".L" ^ function_id ^ "_epilogue" in
   X86.global b f.name;
@@ -290,12 +311,20 @@ let emit_function b literals method_names ordinal (f : Loir.Func.t) ~allocation
   List.iter
     (fun (block : Loir.Block.t) ->
       X86.label b (block_label function_id block.label);
-      List.iter
-        (fun instr ->
+      List.iteri
+        (fun instruction_index instr ->
+          let point =
+            Liveoak_ir.Loir_liveness.{ block = block.label; instruction_index }
+          in
           null_id :=
-            emit_instr b ctx literals method_names function_id !null_id instr)
+            emit_instr b ctx point literals method_names function_id !null_id
+              instr)
         block.instrs;
-      emit_terminator b ctx literals function_id epilogue block.terminator)
+      let point =
+        Liveoak_ir.Loir_liveness.
+          { block = block.label; instruction_index = List.length block.instrs }
+      in
+      emit_terminator b ctx point literals function_id epilogue block.terminator)
     f.blocks;
   X86.label b epilogue;
   Option.iter (fun _ -> X86.call b "lo_pop_frame") (Frame.shadow_base ctx.frame);

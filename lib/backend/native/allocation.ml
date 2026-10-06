@@ -44,6 +44,8 @@ let find allocation vreg =
 
 let location allocation vreg = (find allocation vreg).location
 let type_of_vreg allocation vreg = (find allocation vreg).ty
+
+(* Lecture 11, slide 18: the pool preserves all intervals across calls. *)
 let registers = Register.[ Rbx; R12; R13; R14; R15 ]
 
 let assign allocation vreg register =
@@ -51,8 +53,10 @@ let assign allocation vreg register =
   if not (List.mem register registers) then
     invalid_arg "native allocation: register is not in the allocation pool";
   (match assignment.ty with
-  | Loir.TInt | Loir.TBool -> ()
-  | _ -> invalid_arg "native allocation: only scalar values may use registers");
+  | Loir.TInt | Loir.TBool | Loir.TPtr -> ()
+  | _ ->
+      invalid_arg
+        "native allocation: raw addresses and void values cannot use registers");
   Vreg_map.add vreg { assignment with location = Register register } allocation
 
 let spill allocation vreg =

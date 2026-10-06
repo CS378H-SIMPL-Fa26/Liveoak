@@ -6,10 +6,10 @@ The compiler has two code generators:
 - The native path lowers the checked AST and class layout into LOIR, then
   `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
-The native backend defaults to whole-interval linear scan for integer and
-boolean values, using `rbx` and `r12`–`r15`. Spilled values have eight-byte stack
-homes. Pointers remain in inline shadow-stack root slots, and addresses also
-remain on the stack. Calls follow System V AMD64 with 16-byte stack alignment.
+The native backend defaults to whole-interval linear scan for integer, boolean, and
+pointer values, using `rbx` and `r12`–`r15`. Spilled values have eight-byte stack
+homes. Pointers also have inline shadow-stack root slots for GC safepoints; raw
+addresses remain on the stack. Calls follow System V AMD64 with 16-byte stack alignment.
 The spill-everything allocation remains available as a comparison baseline.
 
 ## Native modules
@@ -23,7 +23,8 @@ The library uses qualified subdirectories: `Liveoak_backend.Native` and
 | `Native.Register` | Physical register identities and width-dependent names; byte views use low bytes only |
 | `Native.X86` | Typed instructions, memory addresses, labels, and data directives; the only native assembly formatter |
 | `Native.Abi` | System V argument placement and alignment; LiveOak object and shadow-frame offsets and symbols |
-| `Native.Allocation` | Typed value locations and the permitted scalar register pool |
+| `Native.Allocation` | Typed value locations and the permitted register pool |
+| `Safepoint` | Save live pointer registers, clear dead roots, and reload relocated survivors at calls |
 | `Native.Frame` | Stack homes, root region, return slot, and callee-saved register slots |
 | `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, and the native entry wrapper |
 | `Native.Emit` | LOIR instruction selection, operand access, calls, and function prologues/epilogues |
@@ -45,8 +46,8 @@ The return slot retains the original backend's placement and lifetime.
 structured error identifying the failing function. An optional `~allocate`
 callback returns a result containing both the function to emit and its allocation;
 this also permits a spill-everything comparison strategy. `Emit` reads and writes assigned locations,
-and `Frame` only reserves value homes for spilled virtual registers. Allocated
-integers and booleans may use `rbx` and `r12`–`r15`; pointers and addresses stay
+and `Frame` reserves homes for spilled values and all pointers. Allocated
+integers, booleans, and pointers share `rbx` and `r12`–`r15`; raw addresses stay
 on the stack. Used callee-saved registers get full-width save slots, saved before
 parameter moves and restored after return-value and shadow-frame cleanup.
 
@@ -58,9 +59,16 @@ the basic whole-interval scan from Lecture 11. It returns the pruned function
 and allocation together, or a structured error. It derives half-open held spans from the existing live
 intervals, extends final unused writes through the next position, and breaks
 equal-end spill ties by earlier start. Its optional register pool supports the
-lecture's two- and four-register examples. Pointers remain on the stack;
-interval splitting is not implemented. All functions are allocated before emission,
+lecture's two- and four-register examples. Interval splitting is not implemented. All functions are allocated before emission,
 and support metadata is collected from the returned, pruned functions.
+
+Following Lecture 11, slide 18, the register pool is restricted to callee-saved
+registers. Slide 19 supplies the root synchronization rules below.
+Every LOIR call is a GC safepoint. Before argument setup, `Safepoint` stores
+live pointer registers into their roots and clears dead roots, including spilled
+ones. After the call, it reloads pointers live across the call before assigning
+the result. Call results are excluded from reloads. The runtime push/pop helpers
+do not collect; their prologue/epilogue calls need no synchronization.
 
 ## WebAssembly backend
 

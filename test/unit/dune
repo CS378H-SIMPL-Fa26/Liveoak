@@ -32,3 +32,8 @@
  (name test_native)
  (modules test_native)
  (libraries liveoak_backend liveoak_ir))
+
+(test
+ (name test_gc_safepoints)
+ (modules test_gc_safepoints)
+ (libraries liveoak_backend liveoak_ir))

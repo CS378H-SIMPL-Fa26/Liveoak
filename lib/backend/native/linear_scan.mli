@@ -10,7 +10,7 @@ val allocate :
   ?registers:Register.t list ->
   Liveoak_ir.Loir.Func.t ->
   (allocated, error) result
-(** Returns the pruned function and its scalar allocation. Registers default to
+(** Returns the pruned function and its allocation. Registers default to
     [Allocation.registers]; a custom pool must be a unique subset. *)
 
 val pp_error : Format.formatter -> error -> unit
