@@ -30,6 +30,15 @@ The library uses qualified subdirectories: `Liveoak_backend.Native` and
 | `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, and the native entry wrapper |
 | `Native.Emit` | LOIR instruction selection, operand access, calls, and function prologues/epilogues |
 
+`Abi` owns every ABI-visible symbol used by native code generation, including
+runtime entry points, built-in adapters, data symbols, and libc dependencies.
+Runtime and libc calls use the closed `Abi.Runtime_symbol.t` and
+`Abi.Libc_symbol.t` variants, converted to linker names with `to_string`.
+Output adapters accept only `Runtime_symbol.output` operations. Generated
+class, method, and literal symbols remain functions of names or indices;
+LOIR call strings are translated at the `Abi.callee_symbol` boundary.
+Emitters retain ownership of function-local `.L...` labels only.
+
 `Register.Rax` identifies one physical register. Its width selects `rax`,
 `eax`, `ax`, or `al`; callers never provide independently matched name strings.
 `X86.load` and `X86.store` take typed registers and addresses, keeping memory

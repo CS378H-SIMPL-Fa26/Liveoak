@@ -1,6 +1,7 @@
 module Loir = Liveoak_ir.Loir
 open Register
 module I = Loir.Instr
+module Runtime = Abi.Runtime_symbol
 
 let emit_bytes = X86.bytes
 
@@ -45,7 +46,7 @@ let emit_class b (c : Loir.Class.t) =
 let emit_literal b i bytes =
   X86.align b Abi.slot_size;
   X86.label b (Abi.label_of_string i);
-  X86.quad_symbol b "LO_STRING_CLASS";
+  X86.quad_symbol b Abi.string_class_symbol;
   X86.long b 0;
   X86.long b 0;
   X86.long b (String.length bytes);
@@ -95,51 +96,55 @@ let emit_text b =
   (* Built-in methods have vtable slots but no lowered function bodies.
      Adapt their receiver-first calling convention to the runtime ABI. *)
   List.iter
-    (fun (owner, name, argument) ->
-      X86.label b (Abi.method_symbol owner name);
-      if owner = "Output" then (
-        X86.load b ~width:W32 ~dst:Rax
-          ~src:(X86.Address.base_disp Rdi (Abi.field_offset 0));
-        if argument then (
-          X86.mov b ~width:W64 ~dst:Rdi ~src:Rsi;
-          X86.mov b ~width:W32 ~dst:Rsi ~src:Rax)
-        else X86.mov b ~width:W32 ~dst:Rdi ~src:Rax;
-        X86.jump b (Abi.output_adapter_symbol name))
-      else X86.jump b (Abi.runtime_symbol name))
+    (fun (name, symbol) ->
+      X86.label b (Abi.method_symbol "Input" name);
+      X86.jump b (Runtime.to_string symbol))
     [
-      ("Input", "read_int", false);
-      ("Input", "read_bool", false);
-      ("Input", "read_string", false);
-      ("Input", "eof", false);
-      ("Output", "print_int", true);
-      ("Output", "print_bool", true);
-      ("Output", "print_string", true);
-      ("Output", "println", false);
+      ("read_int", Runtime.Read_int);
+      ("read_bool", Runtime.Read_bool);
+      ("read_string", Runtime.Read_string);
+      ("eof", Runtime.Eof);
     ];
+  let outputs = Runtime.[ Print_int; Print_bool; Print_string; Println ] in
+  List.iter
+    (fun output ->
+      X86.label b (Abi.method_symbol "Output" (Runtime.output_name output));
+      X86.load b ~width:W32 ~dst:Rax
+        ~src:(X86.Address.base_disp Rdi (Abi.field_offset 0));
+      (match output with
+      | Runtime.Print_int | Runtime.Print_bool | Runtime.Print_string ->
+          X86.mov b ~width:W64 ~dst:Rdi ~src:Rsi;
+          X86.mov b ~width:W32 ~dst:Rsi ~src:Rax
+      | Runtime.Println -> X86.mov b ~width:W32 ~dst:Rdi ~src:Rax);
+      X86.jump b (Abi.output_adapter_symbol output))
+    outputs;
   (* Direct preamble calls carry the stream as their final argument.
      Tail calls preserve stack alignment and the runtime's return ABI. *)
   List.iter
-    (fun name ->
-      X86.label b (Abi.output_adapter_symbol name);
-      let stream = if name = "println" then Rdi else Rsi in
+    (fun output ->
+      X86.label b (Abi.output_adapter_symbol output);
+      let stream = if output = Runtime.Println then Rdi else Rsi in
       X86.test b ~width:W32 ~dst:stream ~src:stream;
-      X86.branch b X86.Zero (Abi.runtime_symbol name);
-      (match name with
-      | "print_int" ->
+      X86.branch b X86.Zero (Runtime.to_string (Runtime.Output output));
+      (match output with
+      | Runtime.Print_int ->
           X86.mov b ~width:W32 ~dst:Rdx ~src:Rdi;
-          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_int");
+          X86.lea b ~dst:Rsi
+            ~src:(X86.Address.rip (Abi.support_literal_symbol "int"));
           X86.immediate b ~width:W32 ~dst:Rdi 2L;
           X86.xor b ~width:W32 ~dst:Rax ~src:Rax;
-          X86.jump b "dprintf"
-      | "print_bool" ->
-          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_false");
+          X86.jump b (Abi.Libc_symbol.to_string Dprintf)
+      | Runtime.Print_bool ->
+          X86.lea b ~dst:Rsi
+            ~src:(X86.Address.rip (Abi.support_literal_symbol "false"));
           X86.immediate b ~width:W32 ~dst:Rdx 5L;
           X86.test b ~width:W8 ~dst:Rdi ~src:Rdi;
           X86.branch b X86.Zero ".Lnative_bool_write";
-          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_true");
+          X86.lea b ~dst:Rsi
+            ~src:(X86.Address.rip (Abi.support_literal_symbol "true"));
           X86.immediate b ~width:W32 ~dst:Rdx 4L;
           X86.label b ".Lnative_bool_write"
-      | "print_string" ->
+      | Runtime.Print_string ->
           X86.test b ~width:W64 ~dst:Rdi ~src:Rdi;
           X86.branch b X86.Not_zero ".Lnative_string_write";
           X86.ret b;
@@ -148,26 +153,27 @@ let emit_text b =
             ~src:(X86.Address.base_disp Rdi Abi.string_length_offset);
           X86.lea b ~dst:Rsi
             ~src:(X86.Address.base_disp Rdi Abi.string_data_offset)
-      | _ ->
-          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_newline");
+      | Runtime.Println ->
+          X86.lea b ~dst:Rsi
+            ~src:(X86.Address.rip (Abi.support_literal_symbol "newline"));
           X86.immediate b ~width:W32 ~dst:Rdx 1L);
-      if name <> "print_int" then (
+      if output <> Runtime.Print_int then (
         X86.immediate b ~width:W32 ~dst:Rdi 2L;
-        X86.jump b "write"))
-    [ "print_int"; "print_bool"; "print_string"; "println" ]
+        X86.jump b (Abi.Libc_symbol.to_string Write)))
+    outputs
 
 let emit_entry b =
-  X86.global b "main";
-  X86.function_type b "main";
-  X86.label b "main";
+  X86.global b Abi.entry_symbol;
+  X86.function_type b Abi.entry_symbol;
+  X86.label b Abi.entry_symbol;
   X86.push b Rbp;
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
   X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int Abi.stack_alignment);
-  X86.call b "lo_runtime_init";
-  X86.call b "lo.start";
+  X86.call b (Runtime.to_string Runtime_init);
+  X86.call b Abi.start_symbol;
   X86.store b ~width:W32 ~dst:(X86.Address.base_disp Rbp (-4)) ~src:Rax;
-  X86.call b "lo_runtime_shutdown";
+  X86.call b (Runtime.to_string Runtime_shutdown);
   X86.load b ~width:W32 ~dst:Rax ~src:(X86.Address.base_disp Rbp (-4));
   X86.leave b;
   X86.ret b;
-  X86.function_size b "main"
+  X86.function_size b Abi.entry_symbol

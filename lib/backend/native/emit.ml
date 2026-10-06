@@ -111,13 +111,7 @@ let finish_call b cleanup =
 let emit_call b ctx point literals dest target args =
   save_roots b ctx point;
   let cleanup = emit_call_args b ctx literals args in
-  let target =
-    match target with
-    | "lo_print_int" | "lo_print_bool" | "lo_print_string" | "lo_println" ->
-        "lo.native." ^ target
-    | _ -> target
-  in
-  X86.call b target;
+  X86.call b (Abi.callee_symbol target);
   finish_call b cleanup;
   reload_roots b ctx point;
   Option.iter (fun name -> store_temp b ctx name Rax) dest
@@ -151,8 +145,8 @@ let emit_binary b ctx literals function_id dest op lhs rhs =
       if op = I.Imod then X86.xor b ~width:W32 ~dst:Rax ~src:Rax;
       X86.jump b done_;
       X86.label b divide;
-      X86.cdq b;
-      X86.idiv b Rcx;
+      X86.cdq b ~width:W32;
+      X86.idiv b ~width:W32 Rcx;
       if op = I.Imod then X86.mov b ~width:W32 ~dst:Rax ~src:Rdx;
       X86.label b done_
   | I.Ilt | I.Igt | I.Ieq | I.Req ->
@@ -202,7 +196,9 @@ let emit_instr b ctx point literals method_names function_id null_id = function
       let args =
         [ base; O.Int (Int32.of_int (Abi.offset_bytes offset)); value ]
       in
-      emit_call b ctx point literals None "lo_gc_write_barrier" args;
+      emit_call b ctx point literals None
+        (Abi.Runtime_symbol.to_string Gc_write_barrier)
+        args;
       null_id
   | I.Call { dest; callee; args } ->
       emit_call b ctx point literals dest callee args;
@@ -227,7 +223,7 @@ let emit_instr b ctx point literals method_names function_id null_id = function
         ~src:(X86.Address.rip (Abi.label_of_method method_index));
       X86.immediate b ~width:W32 ~dst:Rsi
         (Int64.of_int (String.length method_name));
-      X86.call b "lo_abort_null_receiver";
+      X86.call b (Abi.Runtime_symbol.to_string Abort_null_receiver);
       X86.ud2 b;
       X86.label b ok;
       id + 1
@@ -305,7 +301,7 @@ let emit_function b literals method_names ordinal prepared ~allocation =
   Option.iter
     (fun base ->
       X86.lea b ~dst:Rdi ~src:(X86.Address.base_disp Rbp (-base));
-      X86.call b "lo_push_frame")
+      X86.call b (Abi.Runtime_symbol.to_string Push_frame))
     (Frame.shadow_base ctx.frame);
   let null_id = ref 0 in
   List.iter
@@ -327,7 +323,9 @@ let emit_function b literals method_names ordinal prepared ~allocation =
       emit_terminator b ctx point literals function_id epilogue block.terminator)
     f.blocks;
   X86.label b epilogue;
-  Option.iter (fun _ -> X86.call b "lo_pop_frame") (Frame.shadow_base ctx.frame);
+  Option.iter
+    (fun _ -> X86.call b (Abi.Runtime_symbol.to_string Pop_frame))
+    (Frame.shadow_base ctx.frame);
   Option.iter
     (fun h -> X86.load b ~width:(width (Frame.ty h)) ~dst:Rax ~src:(address h))
     (Frame.return_home ctx.frame);

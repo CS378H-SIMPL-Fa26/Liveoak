@@ -66,8 +66,18 @@ let jump b target = line b "  jmp %s" target
 let call b target = line b "  call %s" target
 let call_register b target = line b "  call %s" (Register.name W64 target)
 let push b reg = line b "  push %s" (Register.name W64 reg)
-let cdq b = line b "  cdq"
-let idiv b reg = line b "  idiv %s" (Register.name W32 reg)
+
+let cdq b ~width =
+  match width with
+  | W32 -> line b "  cdq"
+  | W64 -> line b "  cqo"
+  | W8 | W16 -> invalid_arg "x86: signed division requires W32 or W64"
+
+let idiv b ~width reg =
+  match width with
+  | W32 | W64 -> line b "  idiv %s" (Register.name width reg)
+  | W8 | W16 -> invalid_arg "x86: signed division requires W32 or W64"
+
 let leave b = line b "  leave"
 let ret b = line b "  ret"
 let ud2 b = line b "  ud2"
