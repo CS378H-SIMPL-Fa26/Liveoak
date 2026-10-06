@@ -148,8 +148,7 @@ them.
 
 ## Verification and references
 
-`test/asm.t` checks representative Wasm assembly. `test/unit/test_native.ml`
-checks register views, address formatting, and stack/root layout invariants. The
+`test/asm.t` checks representative Wasm assembly. The
 [conformance runner](../../test/conformance/README.md) compiles, links, and
 executes programs against the runtime; `test/programs/` includes GC stress cases.
 
