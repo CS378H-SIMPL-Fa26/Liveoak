@@ -1,0 +1,21 @@
+(** Whole-function locations, independent of stack layout. *)
+
+module Vreg = Liveoak_ir.Loir_liveness.Vreg
+
+type location = Register of Register.t | Stack
+type t
+
+val spill_everything : Liveoak_ir.Loir.Func.t -> t
+val location : t -> Vreg.t -> location
+val type_of_vreg : t -> Vreg.t -> Liveoak_ir.Loir.ty
+
+val assign : t -> Vreg.t -> Register.t -> t
+(** rejects unknown virtual registers and reserved[Rsp]/[Rbp]. *)
+
+val spill : t -> Vreg.t -> t
+
+val virtual_registers : t -> (Vreg.t * Liveoak_ir.Loir.ty) list
+(** In [Vreg.compare] order. *)
+
+val used_callee_saved : t -> Register.t list
+(** Unique assigned registers, in ABI order. *)

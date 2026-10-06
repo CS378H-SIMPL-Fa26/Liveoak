@@ -17,3 +17,8 @@
  (name test_liveness)
  (modules test_liveness)
  (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir))
+
+(test
+ (name test_allocation)
+ (modules test_allocation)
+ (libraries liveoak_backend liveoak_ir))

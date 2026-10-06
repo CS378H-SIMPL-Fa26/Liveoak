@@ -1,6 +1,7 @@
 module Register = Register
 module X86 = X86
 module Abi = Abi
+module Allocation = Allocation
 module Frame = Frame
 module Support = Support
 module Emit = Emit
