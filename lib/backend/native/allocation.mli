@@ -9,8 +9,12 @@ val spill_everything : Liveoak_ir.Loir.Func.t -> t
 val location : t -> Vreg.t -> location
 val type_of_vreg : t -> Vreg.t -> Liveoak_ir.Loir.ty
 
+val registers : Register.t list
+(** Scalar allocation pool; excludes emitter scratch registers. *)
+
 val assign : t -> Vreg.t -> Register.t -> t
-(** rejects unknown virtual registers and reserved[Rsp]/[Rbp]. *)
+(** Rejects unknown virtual registers, non-scalars, and registers outside the
+    pool. *)
 
 val spill : t -> Vreg.t -> t
 
@@ -19,3 +23,7 @@ val virtual_registers : t -> (Vreg.t * Liveoak_ir.Loir.ty) list
 
 val used_callee_saved : t -> Register.t list
 (** Unique assigned registers, in ABI order. *)
+
+val validate : t -> Liveoak_ir.Loir.Func.t -> unit
+(** Rejects mismatched declarations. Interference remains the allocator's
+    responsibility. *)

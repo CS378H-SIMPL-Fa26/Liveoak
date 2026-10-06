@@ -34,9 +34,8 @@ let () =
   let allocated = A.assign baseline (A.Vreg.Var "x") R.R12 in
   let allocated = A.assign allocated (A.Vreg.Temp "t") R.R12 in
   let allocated = A.assign allocated (A.Vreg.Var "unused") R.Rbx in
-  let allocated = A.assign allocated (A.Vreg.Temp "x") R.Rax in
   check (A.location baseline (A.Vreg.Var "x") = A.Stack);
-  check (A.location allocated (A.Vreg.Temp "x") = A.Register R.Rax);
+  check (A.location allocated (A.Vreg.Temp "x") = A.Stack);
   check (A.used_callee_saved allocated = R.[ Rbx; R12 ]);
   let spilled = A.spill allocated (A.Vreg.Var "x") in
   check (A.used_callee_saved spilled = R.[ Rbx; R12 ]);
@@ -49,7 +48,9 @@ let () =
   invalid (fun () -> A.spill baseline (A.Vreg.Var "missing"));
   List.iter
     (fun reg -> invalid (fun () -> A.assign baseline (A.Vreg.Var "x") reg))
-    R.[ Rsp; Rbp ];
+    R.[ Rsp; Rbp; Rax; Rdi; R11 ];
+  invalid (fun () -> A.assign baseline (A.Vreg.Temp "x") R.R12);
+  invalid (fun () -> A.assign baseline (A.Vreg.Var "pointer") R.R12);
   invalid (fun () ->
       A.spill_everything { func with locals = [ ("x", Loir.TBool) ] });
   let empty =

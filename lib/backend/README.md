@@ -6,7 +6,7 @@ The compiler has two code generators:
 - The native path lowers the checked AST and class layout into LOIR, then
   `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
-The native backend deliberately starts with a spill-everything allocation:
+The native backend defaults to a spill-everything allocation:
 every LOIR parameter, local, and temporary has an eight-byte stack home.
 Registers are scratch values only, except while satisfying the System V AMD64
 calling convention. Pointer homes are also the inline roots of the function's
@@ -29,7 +29,8 @@ The library uses qualified subdirectories: `Liveoak_backend.Native` and
 | `Native.Register` | Physical register identities and width-dependent names; byte views use low bytes only |
 | `Native.X86` | Typed instructions, memory addresses, labels, and data directives; the only native assembly formatter |
 | `Native.Abi` | System V argument placement and alignment; LiveOak object and shadow-frame offsets and symbols |
-| `Native.Frame` | Pure spill-everything layout: abstract stack homes, root region, return slot, and frame size |
+| `Native.Allocation` | Typed value locations and the permitted scalar register pool |
+| `Native.Frame` | Stack homes, root region, return slot, and callee-saved register slots |
 | `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, and the native entry wrapper |
 | `Native.Emit` | LOIR instruction selection, operand access, calls, and function prologues/epilogues |
 
@@ -46,8 +47,17 @@ the traced root array; `TAddr` values are wide but untraced. Frame initializatio
 and runtime push/pop calls remain in `Emit`, separate from layout calculation.
 The return slot retains the original backend's placement and lifetime.
 
-CFG and liveness analyses remain in `Liveoak_ir`; this backend preserves LOIR
-block order and does not introduce register allocation or change those analyses.
+`Native.program ~allocate` accepts a function-to-allocation callback; the default
+is `Allocation.spill_everything`. `Emit` reads and writes assigned locations,
+and `Frame` only reserves value homes for spilled virtual registers. Allocated
+integers and booleans may use `rbx` and `r12`–`r15`; pointers and addresses stay
+on the stack. Used callee-saved registers get full-width save slots, saved before
+parameter moves and restored after return-value and shadow-frame cleanup.
+
+`Allocation.validate` checks that declarations match the function. The allocator
+must ensure noninterfering lifetimes, including all eager parameter assignments
+at function entry. CFG and liveness analyses remain in `Liveoak_ir`; this change
+preserves block order and does not yet implement the linear scan algorithm.
 
 ## WebAssembly backend
 

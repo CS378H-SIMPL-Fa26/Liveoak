@@ -22,3 +22,8 @@
  (name test_allocation)
  (modules test_allocation)
  (libraries liveoak_backend liveoak_ir))
+
+(test
+ (name test_allocated_emit)
+ (modules test_allocated_emit)
+ (libraries liveoak_backend liveoak_ir))

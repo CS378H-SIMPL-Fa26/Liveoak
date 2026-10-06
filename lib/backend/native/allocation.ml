@@ -44,13 +44,15 @@ let find allocation vreg =
 
 let location allocation vreg = (find allocation vreg).location
 let type_of_vreg allocation vreg = (find allocation vreg).ty
+let registers = Register.[ Rbx; R12; R13; R14; R15 ]
 
 let assign allocation vreg register =
   let assignment = find allocation vreg in
-  (match register with
-  | Register.Rsp | Register.Rbp ->
-      invalid_arg "native allocation: rsp and rbp are reserved"
-  | _ -> ());
+  if not (List.mem register registers) then
+    invalid_arg "native allocation: register is not in the allocation pool";
+  (match assignment.ty with
+  | Loir.TInt | Loir.TBool -> ()
+  | _ -> invalid_arg "native allocation: only scalar values may use registers");
   Vreg_map.add vreg { assignment with location = Register register } allocation
 
 let spill allocation vreg =
@@ -68,3 +70,8 @@ let used_callee_saved allocation =
         (fun _ assignment -> assignment.location = Register reg)
         allocation)
     Abi.callee_saved_registers
+
+let validate allocation func =
+  let expected = spill_everything func in
+  if not (Vreg_map.equal (fun a b -> a.ty = b.ty) allocation expected) then
+    invalid_arg "native allocation: declarations do not match the function"
