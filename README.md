@@ -133,7 +133,7 @@ an accessible course-provided mirror can be selected with
     `Register` and `X86` provide typed register views and assembly emission;
     `Abi` defines native conventions; `Frame` assigns stack homes; `Support`
     emits static data and runtime adapters; `Emit` lowers LOIR functions.
-    Allocation remains spill-everything: pointer homes form the shadow-stack
+    Scalar allocation uses linear scan; pointer homes remain in the shadow-stack
     root array, and calls follow System V AMD64 conventions.
   See `lib/backend/README.md` for module boundaries and runtime contracts.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the

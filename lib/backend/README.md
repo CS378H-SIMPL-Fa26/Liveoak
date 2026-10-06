@@ -6,17 +6,11 @@ The compiler has two code generators:
 - The native path lowers the checked AST and class layout into LOIR, then
   `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
-The native backend defaults to a spill-everything allocation:
-every LOIR parameter, local, and temporary has an eight-byte stack home.
-Registers are scratch values only, except while satisfying the System V AMD64
-calling convention. Pointer homes are also the inline roots of the function's
-shadow-stack frame, so every live reference remains visible at runtime
-safepoints. Calls use the six argument registers and place overflow arguments
-on the machine stack while preserving 16-byte call-site alignment.
-
-This is the correctness baseline for the later linear-scan allocator: replacing
-a stack home with a register must not change instruction selection, frame ABI,
-or call lowering.
+The native backend defaults to whole-interval linear scan for integer and
+boolean values, using `rbx` and `r12`–`r15`. Spilled values have eight-byte stack
+homes. Pointers remain in inline shadow-stack root slots, and addresses also
+remain on the stack. Calls follow System V AMD64 with 16-byte stack alignment.
+The spill-everything allocation remains available as a comparison baseline.
 
 ## Native modules
 
@@ -47,8 +41,10 @@ the traced root array; `TAddr` values are wide but untraced. Frame initializatio
 and runtime push/pop calls remain in `Emit`, separate from layout calculation.
 The return slot retains the original backend's placement and lifetime.
 
-`Native.program ~allocate` accepts a function-to-allocation callback; the default
-is `Allocation.spill_everything`. `Emit` reads and writes assigned locations,
+`Native.program` defaults to `Linear_scan.allocate` and returns assembly or a
+structured error identifying the failing function. An optional `~allocate`
+callback returns a result containing both the function to emit and its allocation;
+this also permits a spill-everything comparison strategy. `Emit` reads and writes assigned locations,
 and `Frame` only reserves value homes for spilled virtual registers. Allocated
 integers and booleans may use `rbx` and `r12`–`r15`; pointers and addresses stay
 on the stack. Used callee-saved registers get full-width save slots, saved before
@@ -57,7 +53,14 @@ parameter moves and restored after return-value and shadow-frame cleanup.
 `Allocation.validate` checks that declarations match the function. The allocator
 must ensure noninterfering lifetimes, including all eager parameter assignments
 at function entry. CFG and liveness analyses remain in `Liveoak_ir`; this change
-preserves block order and does not yet implement the linear scan algorithm.
+preserves block order. `Linear_scan.allocate` prunes unreachable blocks, computes liveness, and runs
+the basic whole-interval scan from Lecture 11. It returns the pruned function
+and allocation together, or a structured error. It derives half-open held spans from the existing live
+intervals, extends final unused writes through the next position, and breaks
+equal-end spill ties by earlier start. Its optional register pool supports the
+lecture's two- and four-register examples. Pointers remain on the stack;
+interval splitting is not implemented. All functions are allocated before emission,
+and support metadata is collected from the returned, pruned functions.
 
 ## WebAssembly backend
 

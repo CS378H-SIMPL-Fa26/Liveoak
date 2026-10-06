@@ -244,7 +244,11 @@ let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
         ^ Liveoak_ir.Lower_error.to_string error)
 
 let native_assembly (ctx : Pass.ctx) (src : string) : string =
-  Liveoak_backend.Native.program (loir ctx src)
+  match Liveoak_backend.Native.program (loir ctx src) with
+  | Ok assembly -> assembly
+  | Error error ->
+      Format.eprintf "%a@." Liveoak_backend.Native.pp_error error;
+      exit 1
 
 let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in

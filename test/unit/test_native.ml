@@ -1,0 +1,81 @@
+module N = Liveoak_backend.Native
+module L = Liveoak_ir.Loir
+
+let check condition message = if not condition then failwith message
+
+let contains text fragment =
+  let rec search i =
+    i + String.length fragment <= String.length text
+    && (String.sub text i (String.length fragment) = fragment || search (i + 1))
+  in
+  search 0
+
+let block label instrs terminator : L.Block.t =
+  { label; hint = None; instrs; terminator }
+
+let func : L.Func.t =
+  {
+    name = "demo";
+    params = [ ("x", L.TInt) ];
+    locals = [];
+    temps = [ ("result", L.TInt) ];
+    ret = L.TInt;
+    blocks =
+      [
+        block "entry"
+          [
+            L.Instr.Unary
+              {
+                dest = "result";
+                op = L.Instr.Ineg;
+                operand = L.Operand.Var "x";
+              };
+          ]
+          (L.Terminator.Ret (Some (L.Operand.Temp "result")));
+        block "dead"
+          [
+            L.Instr.Nullcheck
+              { ptr = L.Operand.Null; method_name = "dead_method" };
+          ]
+          (L.Terminator.Ret (Some (L.Operand.Int 0l)));
+      ];
+  }
+
+let program functions : L.t = { classes = []; literals = []; functions }
+
+let assembly = function
+  | Ok text -> text
+  | Error error -> failwith (Format.asprintf "%a" N.pp_error error)
+
+let () =
+  let text = assembly (N.program (program [ func ])) in
+  check
+    (contains text "mov ebx, edi")
+    "default compiler did not allocate registers";
+  check
+    (contains text "QWORD PTR [rbp-16], rbx")
+    "callee-saved register not saved";
+  check (not (contains text "_dead:")) "original unreachable block emitted";
+  check
+    (not (contains text ".Llo_method_name_0:"))
+    "method pool used unpruned function";
+  let baseline func =
+    Ok N.Linear_scan.{ func; allocation = N.Allocation.spill_everything func }
+  in
+  let spilled = assembly (N.program ~allocate:baseline (program [ func ])) in
+  check
+    (contains spilled "_dead:")
+    "custom allocator's returned function ignored";
+  check
+    (not (contains spilled "mov ebx, edi"))
+    "spill baseline allocated registers";
+  (match N.program (program [ { func with blocks = [] } ]) with
+  | Error { function_name = "demo"; cause = N.Linear_scan.Cfg_errors _ } -> ()
+  | _ -> failwith "allocation failure not propagated");
+  let reject _ = Error N.Linear_scan.Invalid_register_pool in
+  match N.program ~allocate:reject (program [ func ]) with
+  | Error error ->
+      check
+        (contains (Format.asprintf "%a" N.pp_error error) "demo")
+        "diagnostic omitted function"
+  | Ok _ -> failwith "allocator error swallowed"

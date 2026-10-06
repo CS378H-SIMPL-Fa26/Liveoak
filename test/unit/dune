@@ -24,6 +24,11 @@
  (libraries liveoak_backend liveoak_ir))
 
 (test
- (name test_allocated_emit)
- (modules test_allocated_emit)
+ (name test_linear_scan)
+ (modules test_linear_scan)
+ (libraries liveoak_backend liveoak_ir))
+
+(test
+ (name test_native)
+ (modules test_native)
  (libraries liveoak_backend liveoak_ir))
