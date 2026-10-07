@@ -232,7 +232,7 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
 (* The assembly text for a checked program. *)
 let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
-    (Liveoak_backend.Emit.program (checked_program ctx src))
+    (Liveoak_backend.Wasm.Emit.program (checked_program ctx src))
 
 let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
   let program, layout = checked_program ctx src in

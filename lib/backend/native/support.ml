@@ -1,0 +1,173 @@
+module Loir = Liveoak_ir.Loir
+open Register
+module I = Loir.Instr
+
+let emit_bytes = X86.bytes
+
+let pointer_field_indices fields =
+  fields
+  |> List.mapi (fun i (field : Loir.Field.t) ->
+      if Abi.is_ptr field.ty then Some i else None)
+  |> List.filter_map Fun.id
+
+let emit_class b (c : Loir.Class.t) =
+  let ptrs = pointer_field_indices c.fields in
+  X86.align b Abi.slot_size;
+  X86.label b (Abi.class_name_symbol c.name);
+  emit_bytes b (c.name ^ "\000");
+  if ptrs <> [] then (
+    X86.align b 4;
+    X86.label b (Abi.class_ptrs_symbol c.name);
+    List.iter (fun i -> X86.long b (Abi.field_offset i)) ptrs);
+  if c.vtable <> [] then (
+    X86.align b Abi.slot_size;
+    X86.label b (Abi.class_vtable_symbol c.name);
+    List.iter
+      (fun (m : Loir.Method_ref.t) ->
+        X86.quad_symbol b (Abi.method_symbol m.owner m.name))
+      c.vtable);
+  X86.align b Abi.slot_size;
+  X86.global b (Abi.class_symbol c.name);
+  X86.label b (Abi.class_symbol c.name);
+  X86.quad_symbol b (Abi.class_name_symbol c.name);
+  X86.long b (String.length c.name);
+  X86.zero b 4;
+  X86.quad_symbol b
+    (match c.parent with None -> "0" | Some p -> Abi.class_symbol p);
+  X86.long b (Abi.instance_size (List.length c.fields));
+  X86.zero b 4;
+  X86.quad_symbol b (if ptrs = [] then "0" else Abi.class_ptrs_symbol c.name);
+  X86.long b (List.length ptrs);
+  X86.long b (List.length c.vtable);
+  X86.quad_symbol b
+    (if c.vtable = [] then "0" else Abi.class_vtable_symbol c.name)
+
+let emit_literal b i bytes =
+  X86.align b Abi.slot_size;
+  X86.label b (Abi.label_of_string i);
+  X86.quad_symbol b "LO_STRING_CLASS";
+  X86.long b 0;
+  X86.long b 0;
+  X86.long b (String.length bytes);
+  emit_bytes b bytes
+
+let method_names (program : Loir.t) =
+  let add acc name = if List.mem name acc then acc else acc @ [ name ] in
+  List.fold_left
+    (fun acc (f : Loir.Func.t) ->
+      List.fold_left
+        (fun acc (block : Loir.Block.t) ->
+          List.fold_left
+            (fun acc -> function
+              | I.Nullcheck { method_name; _ } -> add acc method_name | _ -> acc)
+            acc block.instrs)
+        acc f.blocks)
+    [] program.functions
+
+let emit_data b (p : Loir.t) names =
+  X86.section b ".rodata";
+  List.iter
+    (fun (name, bytes) ->
+      X86.label b (Abi.support_literal_symbol name);
+      emit_bytes b bytes)
+    [
+      ("int", "%d\000"); ("true", "true"); ("false", "false"); ("newline", "\n");
+    ];
+  List.iter
+    (fun (name, class_name, stream) ->
+      X86.align b Abi.slot_size;
+      X86.label b (Abi.global_symbol name);
+      X86.quad_symbol b (Abi.class_symbol class_name);
+      X86.quad b 0L;
+      X86.quad b (Int64.of_int stream))
+    [ ("in", "Input", 0); ("out", "Output", 0); ("err", "Output", 1) ];
+  List.iteri (emit_literal b) p.literals;
+  List.iter (emit_class b) p.classes;
+  List.iteri
+    (fun i name ->
+      X86.align b 1;
+      X86.label b (Abi.label_of_method i);
+      emit_bytes b name)
+    names
+
+let emit_text b =
+  X86.text b;
+  (* Built-in methods have vtable slots but no lowered function bodies.
+     Adapt their receiver-first calling convention to the runtime ABI. *)
+  List.iter
+    (fun (owner, name, argument) ->
+      X86.label b (Abi.method_symbol owner name);
+      if owner = "Output" then (
+        X86.load b ~width:W32 ~dst:Rax
+          ~src:(X86.Address.base_disp Rdi (Abi.field_offset 0));
+        if argument then (
+          X86.mov b ~width:W64 ~dst:Rdi ~src:Rsi;
+          X86.mov b ~width:W32 ~dst:Rsi ~src:Rax)
+        else X86.mov b ~width:W32 ~dst:Rdi ~src:Rax;
+        X86.jump b (Abi.output_adapter_symbol name))
+      else X86.jump b (Abi.runtime_symbol name))
+    [
+      ("Input", "read_int", false);
+      ("Input", "read_bool", false);
+      ("Input", "read_string", false);
+      ("Input", "eof", false);
+      ("Output", "print_int", true);
+      ("Output", "print_bool", true);
+      ("Output", "print_string", true);
+      ("Output", "println", false);
+    ];
+  (* Direct preamble calls carry the stream as their final argument.
+     Tail calls preserve stack alignment and the runtime's return ABI. *)
+  List.iter
+    (fun name ->
+      X86.label b (Abi.output_adapter_symbol name);
+      let stream = if name = "println" then Rdi else Rsi in
+      X86.test b ~width:W32 ~dst:stream ~src:stream;
+      X86.branch b X86.Zero (Abi.runtime_symbol name);
+      (match name with
+      | "print_int" ->
+          X86.mov b ~width:W32 ~dst:Rdx ~src:Rdi;
+          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_int");
+          X86.immediate b ~width:W32 ~dst:Rdi 2L;
+          X86.xor b ~width:W32 ~dst:Rax ~src:Rax;
+          X86.jump b "dprintf"
+      | "print_bool" ->
+          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_false");
+          X86.immediate b ~width:W32 ~dst:Rdx 5L;
+          X86.test b ~width:W8 ~dst:Rdi ~src:Rdi;
+          X86.branch b X86.Zero ".Lnative_bool_write";
+          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_true");
+          X86.immediate b ~width:W32 ~dst:Rdx 4L;
+          X86.label b ".Lnative_bool_write"
+      | "print_string" ->
+          X86.test b ~width:W64 ~dst:Rdi ~src:Rdi;
+          X86.branch b X86.Not_zero ".Lnative_string_write";
+          X86.ret b;
+          X86.label b ".Lnative_string_write";
+          X86.load b ~width:W32 ~dst:Rdx
+            ~src:(X86.Address.base_disp Rdi Abi.string_length_offset);
+          X86.lea b ~dst:Rsi
+            ~src:(X86.Address.base_disp Rdi Abi.string_data_offset)
+      | _ ->
+          X86.lea b ~dst:Rsi ~src:(X86.Address.rip ".Lnative_newline");
+          X86.immediate b ~width:W32 ~dst:Rdx 1L);
+      if name <> "print_int" then (
+        X86.immediate b ~width:W32 ~dst:Rdi 2L;
+        X86.jump b "write"))
+    [ "print_int"; "print_bool"; "print_string"; "println" ]
+
+let emit_entry b =
+  X86.global b "main";
+  X86.function_type b "main";
+  X86.label b "main";
+  X86.push b Rbp;
+  X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
+  X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int Abi.stack_alignment);
+  X86.call b "lo_runtime_init";
+  X86.call b "lo.start";
+  X86.store b ~width:W32 ~dst:(X86.Address.base_disp Rbp (-4)) ~src:Rax;
+  X86.call b "lo_runtime_shutdown";
+  X86.load b ~width:W32 ~dst:Rax ~src:(X86.Address.base_disp Rbp (-4));
+  X86.leave b;
+  X86.ret b;
+  X86.function_size b "main"

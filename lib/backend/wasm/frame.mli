@@ -14,7 +14,7 @@
     then the result local, then the scalar temporaries. *)
 
 open Liveoak_sema
-open Wasm
+open Assembly
 
 type t
 

@@ -85,15 +85,13 @@ module Decl : sig
   val to_lines : t -> string list
 end
 
-module Assembly : sig
-  (** One relocatable object. *)
+(** One relocatable object. *)
 
-  type t = {
-    declarations : Decl.t list;
-    functions : Func.t list;
-    data : Data.t list;
-  }
+type t = {
+  declarations : Decl.t list;
+  functions : Func.t list;
+  data : Data.t list;
+}
 
-  val to_string : t -> string
-  (** Declarations, then functions, then data, in the order given. *)
-end
+val to_string : t -> string
+(** Declarations, then functions, then data, in the order given. *)

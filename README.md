@@ -124,34 +124,18 @@ an accessible course-provided mirror can be selected with
   with a tree-walking interpreter, using `Layout` for field allocation,
   subtype checks, virtual dispatch, body lookup, and the entry point. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
-- `lib/backend/`: library `liveoak_backend`.
-  - `wasm`: what a program is assembled from, knowing nothing of LO:
-    `Func`, `Data`, `Decl`, and `Assembly` (one relocatable object), each
-    printing itself in LLVM's wasm32 syntax. A function's `Body` is the
-    assembly text, one instruction per line, with combinators only for the
-    brackets of structured control. `lib/backend/README.md` maps every
-    instruction emitted to its production in the WebAssembly specification.
-  - `emit`: `Emit.program` lowers the checked `Typed_ast` and its `Layout`
-    to a `Wasm.Assembly.t`, per the runtime ABI (see below). It has one
-    function per nonterminal of the typed tree, in the tree's order —
-    `expr`, `call`, `stmt`/`block`, `method_`, `constructor`, `class_`,
-    `program` — each returning that level's wasm value. Everything else is
-    a helper they draw on. `frame` assigns variables places numbered by the
-    typed tree's slots and allocates unnamed intermediates as emission
-    advances an immutable count. The final claimed counts size the frame and
-    temporary locals when the prologue and epilogue are added. `literals`
-    is the data section for the strings the tree contains, each at a
-    symbol computed from its bytes. `abi_constants` is the layout
-    and symbols the runtime ABI fixes; `skeleton` is what every object is
-    built on — the helper functions, the pre-bound `in`/`out`/`err`, and
-    the runtime's declarations — as an `Assembly.t` the program's classes
-    are appended to.
-  - The native path lowers the checked AST and class layout into LOIR, then
-    `native` lowers LOIR into Intel-syntax x86-64 assembly. Its initial
-    allocator is a spill-everything correctness baseline: every local and
-    temporary has a stack home, pointer homes form the shadow-stack root array,
-    and calls use the System V AMD64 register and overflow-stack convention.
-  Printing is the model's; the CLI prints and hands the text to clang.
+- `lib/backend/`: library `liveoak_backend`, with qualified target namespaces.
+  - `wasm/`: `Wasm.Emit.program` lowers the checked AST and class layout
+    to `Wasm.Assembly.t`. `Assembly` describes and formats relocatable Wasm
+    objects; `Frame`, `Abi_constants`, and `Skeleton` supply frame handling,
+    runtime layouts, and shared declarations/helpers.
+  - `native/`: `Native.program` lowers LOIR to Intel-syntax x86-64 assembly.
+    `Register` and `X86` provide typed register views and assembly emission;
+    `Abi` defines native conventions; `Frame` assigns stack homes; `Support`
+    emits static data and runtime adapters; `Emit` lowers LOIR functions.
+    Allocation remains spill-everything: pointer homes form the shadow-stack
+    root array, and calls follow System V AMD64 conventions.
+  See `lib/backend/README.md` for module boundaries and runtime contracts.
 - `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
   whole pipeline is assembled. The conformance runner also uses external
   libraries, including Lwt and lambda-term.

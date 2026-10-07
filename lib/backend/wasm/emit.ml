@@ -1,5 +1,5 @@
 open Liveoak_sema
-open Wasm
+open Assembly
 module Layout = Liveoak_ir.Layout
 module Ty = Liveoak_frontend.Ty
 

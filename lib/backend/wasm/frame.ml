@@ -1,5 +1,5 @@
 open Liveoak_sema
-open Wasm
+open Assembly
 module Ty = Liveoak_frontend.Ty
 
 let local_get n = "local.get " ^ Int.to_string n
