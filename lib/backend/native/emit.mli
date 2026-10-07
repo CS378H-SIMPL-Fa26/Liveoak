@@ -3,6 +3,7 @@ val emit_function :
   string list ->
   string list ->
   int ->
-  Liveoak_ir.Loir.Func.t ->
+  Prepared_function.t ->
+  allocation:Allocation.t ->
   unit
-(** Emit one LOIR function using stack homes for all bindings. *)
+(** Emit a function using the supplied whole-function allocation. *)

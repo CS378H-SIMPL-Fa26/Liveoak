@@ -36,8 +36,11 @@ val jump : Buffer.t -> string -> unit
 val call : Buffer.t -> string -> unit
 val call_register : Buffer.t -> Register.t -> unit
 val push : Buffer.t -> Register.t -> unit
-val idiv : Buffer.t -> Register.t -> unit
-val cdq : Buffer.t -> unit
+
+(* Signed-division setup and division. [W32] emits [cdq]/[idiv r32]; [W64]
+   emits [cqo]/[idiv r64]. Other widths are rejected. *)
+val idiv : Buffer.t -> width:Register.width -> Register.t -> unit
+val cdq : Buffer.t -> width:Register.width -> unit
 val leave : Buffer.t -> unit
 val ret : Buffer.t -> unit
 val ud2 : Buffer.t -> unit

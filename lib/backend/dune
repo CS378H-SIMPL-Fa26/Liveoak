@@ -2,4 +2,6 @@
 
 (library
  (name liveoak_backend)
- (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir))
+ (preprocess
+  (pps ppx_let))
+ (libraries core liveoak_support liveoak_frontend liveoak_sema liveoak_ir))

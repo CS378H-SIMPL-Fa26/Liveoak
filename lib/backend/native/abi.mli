@@ -43,12 +43,46 @@ val label_of_string : int -> string
 (** Symbols shared by data emission and instruction selection. *)
 
 val label_of_method : int -> string
+val string_class_symbol : string
 val class_symbol : string -> string
 val class_name_symbol : string -> string
 val class_ptrs_symbol : string -> string
 val class_vtable_symbol : string -> string
 val method_symbol : string -> string -> string
 val global_symbol : string -> string
-val runtime_symbol : string -> string
-val output_adapter_symbol : string -> string
+
+module Runtime_symbol : sig
+  type output = Print_int | Print_bool | Print_string | Println
+
+  type t =
+    | Runtime_init
+    | Runtime_shutdown
+    | Push_frame
+    | Pop_frame
+    | Gc_write_barrier
+    | Abort_null_receiver
+    | Read_int
+    | Read_bool
+    | Read_string
+    | Eof
+    | Output of output
+
+  val output_name : output -> string
+  val to_string : t -> string
+end
+
+val output_adapter_symbol : Runtime_symbol.output -> string
+(** Only output operations have native adapters. *)
+
 val support_literal_symbol : string -> string
+val entry_symbol : string
+val start_symbol : string
+
+module Libc_symbol : sig
+  type t = Dprintf | Write
+
+  val to_string : t -> string
+end
+
+val callee_symbol : string -> string
+(** Maps LOIR direct-call symbols to their emitted ABI target. *)
