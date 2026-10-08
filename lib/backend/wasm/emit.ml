@@ -43,6 +43,10 @@ let prim : Dast.Expr.prim -> Body.t = function
   | Instance_of target ->
       [ address (Abi_constants.class_symbol target); "call lo_instanceof" ]
 
+(* Runs nothing, and no collection can move it. *)
+let constant (e : Dast.Expr.t) =
+  match e.desc with Lit (LInt _ | LBool _) | Null -> true | _ -> false
+
 let rec expr env (e : Dast.Expr.t) : Body.t * env =
   match e.desc with
   | Lit (LInt n) -> ([ "i32.const " ^ Int32.to_string n ], env)
@@ -81,16 +85,16 @@ let rec expr env (e : Dast.Expr.t) : Body.t * env =
       let x, env = expr env x in
       (x @ [ "i32.eqz" ], env)
   | Binary (op, l, r) ->
-      let (stores, loads), env = stage env [ l; r ] in
-      (stores @ loads @ binary op, env)
+      let code, env = operands env [ l; r ] in
+      (code @ binary op, env)
   | Cond (c, yes, no) ->
       let c, env = expr env c in
       let yes, env = expr env yes in
       let no, env = expr env no in
       (c @ Body.if_ ~result:true yes no, env)
   | Prim (p, es) ->
-      let (stores, loads), env = stage env es in
-      (stores @ loads @ prim p, env)
+      let code, env = operands env es in
+      (code @ prim p, env)
 
 (* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
    neither the check nor the vtable. *)
@@ -121,9 +125,26 @@ and call env ({ receiver; target; actuals; dispatch } : Dast.Expr.call) =
           ]),
     env )
 
+(* The operands of an operator or a runtime primitive, which consumes them
+   at once. When at most one runs code, nothing a collection could move waits
+   on the stack while it does, so they are pushed in order. *)
+and operands env (es : Dast.Expr.t list) =
+  if List.length (List.filter (fun e -> not (constant e)) es) <= 1 then
+    let codes, env =
+      List.fold_left
+        (fun (codes, env) e ->
+          let code, env = expr env e in
+          (code :: codes, env))
+        ([], env) es
+    in
+    (List.concat (List.rev codes), env)
+  else
+    let (stores, loads), env = stage env es in
+    (stores @ loads, env)
+
 (* Evaluate the actuals into temporaries, then push them (after the
    receiver, if any): a pointer never waits on the operand stack across a
-   collection. *)
+   collection. A constant needs no temporary, so it is pushed in its place. *)
 and stage ?receiver env (actuals : Dast.Expr.t list) =
   let push_receiver =
     match receiver with Some self -> Frame.read env.frame self | None -> []
@@ -131,11 +152,15 @@ and stage ?receiver env (actuals : Dast.Expr.t list) =
   let stores, loads, env =
     List.fold_left
       (fun (stores, loads, env) (e : Dast.Expr.t) ->
-        let held, env = temporary env e.ty in
-        let value, env = expr env e in
-        ( Frame.write env.frame held value :: stores,
-          Frame.read env.frame held :: loads,
-          env ))
+        if constant e then
+          let value, env = expr env e in
+          (stores, value :: loads, env)
+        else
+          let held, env = temporary env e.ty in
+          let value, env = expr env e in
+          ( Frame.write env.frame held value :: stores,
+            Frame.read env.frame held :: loads,
+            env ))
       ([], [], env) actuals
   in
   ( (List.concat (List.rev stores), push_receiver @ List.concat (List.rev loads)),

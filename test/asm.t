@@ -103,7 +103,7 @@ pushed after the frame is released.
     i32.store 16
     local.get 2
     i32.load 16
-    local.get 4
+    i32.const 41
     call lo.ctor.Counter.1
     local.get 2
     i32.load 16
