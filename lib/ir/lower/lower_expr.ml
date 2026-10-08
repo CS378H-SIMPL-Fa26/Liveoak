@@ -5,7 +5,7 @@ open Instr
 open Terminator
 open Loir_builder
 open Core.Result.Let_syntax
-module T = Liveoak_sema.Typed_ast
+module T = Dast
 
 let rec lower builder (e : T.Expr.t) =
   let open T.Expr in
@@ -23,10 +23,9 @@ let rec lower builder (e : T.Expr.t) =
   | Unary (op, operand) -> lower_unary builder op operand
   | Binary (op, lhs, rhs) -> lower_binary builder e op lhs rhs
   | Cond (condition, yes, no) -> lower_cond builder e.ty condition yes no
-  | Cast (kind, operand) -> lower_cast builder e.ty kind operand
-  | InstanceOf (operand, target) ->
-      let%bind builder, operand = lower builder operand in
-      Runtime.instance_of builder operand ~target
+  | Prim (prim, operands) ->
+      let%bind builder, operands = lower_list builder operands in
+      Runtime.prim builder prim operands
 
 and lower_list builder exprs =
   let%bind builder, operands_rev =
@@ -73,77 +72,42 @@ and lower_new builder target actuals =
 
 and lower_unary builder op operand =
   let%bind builder, operand = lower builder operand in
-  match op with
-  | T.Expr.Ineg ->
-      let builder, dest = fresh_temp builder TInt in
-      let%bind builder = emit builder (Unary { dest; op = Ineg; operand }) in
-      Ok (builder, Temp dest)
-  | Not ->
-      let builder, dest = fresh_temp builder TBool in
-      let%bind builder = emit builder (Unary { dest; op = Not; operand }) in
-      Ok (builder, Temp dest)
-  | Srev -> Runtime.string_reverse builder operand
+  let op, ty =
+    match op with T.Expr.Ineg -> (Instr.Ineg, TInt) | Not -> (Not, TBool)
+  in
+  let builder, dest = fresh_temp builder ty in
+  let%bind builder = emit builder (Unary { dest; op; operand }) in
+  Ok (builder, Temp dest)
 
 and lower_binary builder expression op lhs rhs =
   let%bind builder, lhs = lower builder lhs in
   let%bind builder, rhs = lower builder rhs in
-  let primitive op =
-    let builder, dest = fresh_temp builder (lower_ty expression.ty) in
-    let%bind builder = emit builder (Binary { dest; op; lhs; rhs }) in
-    Ok (builder, Temp dest)
+  let op : Instr.binop =
+    match op with
+    | T.Expr.Iadd -> Iadd
+    | Isub -> Isub
+    | Imul -> Imul
+    | Idiv -> Idiv
+    | Imod -> Imod
+    | Ilt -> Ilt
+    | Igt -> Igt
+    | Ieq -> Ieq
+    | Req -> Req
   in
-  (* The runtime reports string order as an int to be compared against zero. *)
-  let compare_strings op =
-    let%bind builder, order = Runtime.string_compare builder lhs rhs in
-    let builder, dest = fresh_temp builder TBool in
-    let%bind builder =
-      emit builder (Binary { dest; op; lhs = order; rhs = Int 0l })
-    in
-    Ok (builder, Temp dest)
-  in
-  match op with
-  | T.Expr.Sconcat -> Runtime.string_concat builder lhs rhs
-  | Srepeat -> Runtime.string_repeat builder lhs rhs
-  | Slt -> compare_strings Ilt
-  | Sgt -> compare_strings Igt
-  | Seq -> compare_strings Ieq
-  | Iadd -> primitive Iadd
-  | Isub -> primitive Isub
-  | Imul -> primitive Imul
-  | Idiv -> primitive Idiv
-  | Imod -> primitive Imod
-  | Ilt -> primitive Ilt
-  | Igt -> primitive Igt
-  | Ieq -> primitive Ieq
-  | Req -> primitive Req
-
-and lower_cast builder ty kind operand =
-  match kind with
-  | T.Expr.Upcast -> lower builder operand
-  | Downcast -> (
-      match ty with
-      | Ty.Class target ->
-          let%bind builder, operand = lower builder operand in
-          Runtime.cast_check builder operand ~target
-      | _ -> Error Lower_error.Downcast_to_non_class)
+  let builder, dest = fresh_temp builder (lower_ty expression.ty) in
+  let%bind builder = emit builder (Binary { dest; op; lhs; rhs }) in
+  Ok (builder, Temp dest)
 
 and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
-  match receiver.desc with
-  | T.Expr.Var (T.Binding.Global global) ->
-      let%bind builder, args = lower_list builder actuals in
-      Runtime.preamble_call builder global ~name:target.name
-        ~ret:(lower_ty target.ret) ~args
-  | _ ->
-      let receiver_class =
-        match receiver.ty with
-        | Ty.Class name -> name
-        | Ty.Null -> target.owner
-        | Ty.Int | Ty.Bool | Ty.String | Ty.Void -> target.owner
-      in
-      let%bind builder, receiver = lower builder receiver in
-      let%bind builder, actuals = lower_list builder actuals in
-      lower_instance_call builder receiver receiver_class target actuals
-        dispatch
+  let receiver_class =
+    match receiver.ty with
+    | Ty.Class name -> name
+    | Ty.Null -> target.owner
+    | Ty.Int | Ty.Bool | Ty.String | Ty.Void -> target.owner
+  in
+  let%bind builder, receiver = lower builder receiver in
+  let%bind builder, actuals = lower_list builder actuals in
+  lower_instance_call builder receiver receiver_class target actuals dispatch
 
 and lower_instance_call builder receiver receiver_class target actuals dispatch
     =

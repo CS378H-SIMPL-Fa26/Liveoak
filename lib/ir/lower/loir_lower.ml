@@ -4,7 +4,7 @@ open Instr
 open Terminator
 open Loir_builder
 open Core.Result.Let_syntax
-module T = Liveoak_sema.Typed_ast
+module T = Dast
 
 let lower_vars = List.map (fun (v : T.Var.t) -> (v.name, lower_ty v.ty))
 

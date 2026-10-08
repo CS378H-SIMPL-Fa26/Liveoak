@@ -240,16 +240,17 @@ let test_call_graph () =
 
 let lower_source source =
   let ctx = Pass.default_ctx in
-  let typed, layout =
+  let program, layout =
     Lexer.of_string source |> Pass.apply ctx Parser.pass
     |> Pass.apply ctx Wellformed.pass
     |> Pass.apply ctx Inherit.pass
     |> Pass.apply ctx Resolve.pass
     |> Pass.apply ctx Typecheck.pass
     |> Pass.apply ctx Entrypoint.pass
+    |> Pass.apply ctx Desugar.pass
     |> Pass.apply ctx Layout.pass
   in
-  match Loir_lower.lower typed layout with Ok program -> program | Error _ -> assert false
+  match Loir_lower.lower program layout with Ok program -> program | Error _ -> assert false
 
 let test_lowered_virtual_metadata () =
   let program =

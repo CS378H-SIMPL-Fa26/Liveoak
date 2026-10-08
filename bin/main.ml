@@ -2,6 +2,7 @@ open Liveoak_support
 open Liveoak_frontend
 open Liveoak_sema
 module Layout = Liveoak_ir.Layout
+module Dast = Liveoak_ir.Dast
 open Liveoak_interp
 module Command = Core.Command
 
@@ -214,19 +215,20 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
     stop_after;
   }
 
-let checked_program (ctx : Pass.ctx) (src : string) : Typed_ast.t * Layout.t =
+let checked_program (ctx : Pass.ctx) (src : string) : Dast.t * Layout.t =
   Lexer.of_string src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Inherit.pass
   |> Pass.apply ctx Resolve.pass
   |> Pass.apply ctx Typecheck.pass
   |> Pass.apply ctx Entrypoint.pass
+  |> Pass.apply ctx Liveoak_ir.Desugar.pass
   |> Pass.apply ctx Layout.pass
 
 let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try ignore (checked_program ctx src : Typed_ast.t * Layout.t)
+      try ignore (checked_program ctx src : Dast.t * Layout.t)
       with Pass.Stop -> ())
 
 (* The assembly text for a checked program. *)

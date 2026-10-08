@@ -5,7 +5,7 @@ open Instr
 open Terminator
 open Loir_builder
 open Core.Result.Let_syntax
-module T = Liveoak_sema.Typed_ast
+module T = Dast
 
 (* Storing a reference into a field goes through the collector's barrier. *)
 let is_pointer_ty : Ty.t -> bool = function

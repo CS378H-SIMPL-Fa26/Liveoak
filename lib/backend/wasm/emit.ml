@@ -1,4 +1,4 @@
-open Liveoak_sema
+module Dast = Liveoak_ir.Dast
 open Assembly
 module Layout = Liveoak_ir.Layout
 module Ty = Liveoak_frontend.Ty
@@ -23,7 +23,7 @@ let address symbol = "i32.const " ^ symbol
 let load offset = "i32.load " ^ Int.to_string offset
 let store offset = "i32.store " ^ Int.to_string offset
 
-let binary : Typed_ast.Expr.binop -> Body.t = function
+let binary : Dast.Expr.binop -> Body.t = function
   | Iadd -> [ "i32.add" ]
   | Isub -> [ "i32.sub" ]
   | Imul -> [ "i32.mul" ]
@@ -32,13 +32,18 @@ let binary : Typed_ast.Expr.binop -> Body.t = function
   | Ilt -> [ "i32.lt_s" ]
   | Igt -> [ "i32.gt_s" ]
   | Ieq | Req -> [ "i32.eq" ]
-  | Sconcat -> [ "call lo_string_concat" ]
-  | Srepeat -> [ "call lo_string_repeat" ]
-  | Seq -> [ "call lo_string_compare"; "i32.eqz" ]
-  | Slt -> [ "call lo_string_compare"; i32 0; "i32.lt_s" ]
-  | Sgt -> [ "call lo_string_compare"; i32 0; "i32.gt_s" ]
 
-let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
+let prim : Dast.Expr.prim -> Body.t = function
+  | String_concat -> [ "call lo_string_concat" ]
+  | String_repeat -> [ "call lo_string_repeat" ]
+  | String_compare -> [ "call lo_string_compare" ]
+  | String_reverse -> [ "call lo_string_reverse" ]
+  | Cast_check target ->
+      [ address (Abi_constants.class_symbol target); "call lo_cast_check" ]
+  | Instance_of target ->
+      [ address (Abi_constants.class_symbol target); "call lo_instanceof" ]
+
+let rec expr env (e : Dast.Expr.t) : Body.t * env =
   match e.desc with
   | Lit (LInt n) -> ([ "i32.const " ^ Int32.to_string n ], env)
   | Lit (LBool b) -> ([ i32 (if b then 1 else 0) ], env)
@@ -75,9 +80,6 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
   | Unary (Not, x) ->
       let x, env = expr env x in
       (x @ [ "i32.eqz" ], env)
-  | Unary (Srev, x) ->
-      let x, env = expr env x in
-      (x @ [ "call lo_string_reverse" ], env)
   | Binary (op, l, r) ->
       let (stores, loads), env = stage env [ l; r ] in
       (stores @ loads @ binary op, env)
@@ -86,26 +88,13 @@ let rec expr env (e : Typed_ast.Expr.t) : Body.t * env =
       let yes, env = expr env yes in
       let no, env = expr env no in
       (c @ Body.if_ ~result:true yes no, env)
-  | Cast (Upcast, operand) -> expr env operand
-  | Cast (Downcast, operand) ->
-      let target =
-        match e.ty with
-        | Ty.Class name -> name
-        | _ -> invalid_arg "Emit.expr: cast result is not a class"
-      in
-      let operand, env = expr env operand in
-      ( operand
-        @ [ address (Abi_constants.class_symbol target); "call lo_cast_check" ],
-        env )
-  | InstanceOf (operand, target) ->
-      let operand, env = expr env operand in
-      ( operand
-        @ [ address (Abi_constants.class_symbol target); "call lo_instanceof" ],
-        env )
+  | Prim (p, es) ->
+      let (stores, loads), env = stage env es in
+      (stores @ loads @ prim p, env)
 
 (* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
    neither the check nor the vtable. *)
-and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
+and call env ({ receiver; target; actuals; dispatch } : Dast.Expr.call) =
   let self, env = temporary env receiver.ty in
   let receiver, env = expr env receiver in
   let receiver = Frame.write env.frame self receiver in
@@ -135,13 +124,13 @@ and call env ({ receiver; target; actuals; dispatch } : Typed_ast.Expr.call) =
 (* Evaluate the actuals into temporaries, then push them (after the
    receiver, if any): a pointer never waits on the operand stack across a
    collection. *)
-and stage ?receiver env (actuals : Typed_ast.Expr.t list) =
+and stage ?receiver env (actuals : Dast.Expr.t list) =
   let push_receiver =
     match receiver with Some self -> Frame.read env.frame self | None -> []
   in
   let stores, loads, env =
     List.fold_left
-      (fun (stores, loads, env) (e : Typed_ast.Expr.t) ->
+      (fun (stores, loads, env) (e : Dast.Expr.t) ->
         let held, env = temporary env e.ty in
         let value, env = expr env e in
         ( Frame.write env.frame held value :: stores,
@@ -165,7 +154,7 @@ let branch control index = [ "br " ^ Int.to_string (control.depth - 1 - index) ]
 let return_ env value =
   Frame.write env.frame (Frame.result env.frame) value @ branch body 0
 
-let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t * env =
+let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
   match s.desc with
   | Assign (Local v, e) ->
       let value, env = expr env e in
@@ -212,10 +201,10 @@ let rec stmt env control (s : Typed_ast.Stmt.t) : Body.t * env =
       (Frame.write env.frame (Frame.result env.frame) e @ branch control 0, env)
   | Skip -> ([], env)
 
-and block env control (b : Typed_ast.Stmt.block) =
+and block env control (b : Dast.Stmt.block) =
   stmts env control (Liveoak_support.Nonempty.to_list b)
 
-and stmts env control (ss : Typed_ast.Stmt.t list) =
+and stmts env control (ss : Dast.Stmt.t list) =
   let chunks, env =
     List.fold_left
       (fun (chunks, env) s ->
@@ -233,11 +222,9 @@ let block env b = block env body b
 (* The preamble's bodies: Input reads through the runtime. Output passes the
    receiver's stream selector to the runtime, so dynamically held [Output]
    values preserve whether they denote [out] or [err]. *)
-let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
+let intrinsic env : Dast.Method.intrinsic -> Body.t =
   let stream = [ "local.get 0"; load Abi_constants.stream_offset ] in
-  let print argument callee =
-    argument @ stream @ [ "call " ^ callee ]
-  in
+  let print argument callee = argument @ stream @ [ "call " ^ callee ] in
   function
   | Read_int -> return_ env [ "call lo_read_int" ]
   | Read_bool -> return_ env [ "call lo_read_bool" ]
@@ -248,7 +235,7 @@ let intrinsic env : Typed_ast.Method.intrinsic -> Body.t =
   | Print_string -> print [ "local.get 1" ] "lo_print_string"
   | Println -> print [] "lo_println"
 
-let method_ layout (m : Typed_ast.Method.t) =
+let method_ layout (m : Dast.Method.t) =
   let env =
     { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
   in
@@ -262,7 +249,7 @@ let method_ layout (m : Typed_ast.Method.t) =
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
 
-let delegation env (d : Typed_ast.Constructor.delegation) =
+let delegation env (d : Dast.Constructor.delegation) =
   let self, env = temporary env (Ty.Class d.target.owner) in
   let (stores, loads), env = stage ~receiver:self env d.actuals in
   ( Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
@@ -276,11 +263,11 @@ let delegation env (d : Typed_ast.Constructor.delegation) =
 
 (* String fields default to "" (lo_alloc zero-fills), then the delegation,
    then the body. *)
-let constructor layout (c : Typed_ast.Constructor.t) =
+let constructor layout (c : Dast.Constructor.t) =
   let env =
     { layout; frame = Frame.of_constructor c; claimed = Frame.none_claimed }
   in
-  let empty_string (f : Typed_ast.Field.t) =
+  let empty_string (f : Dast.Field.t) =
     Frame.read env.frame (Frame.self env.frame)
     @ [
         address Abi_constants.empty_string;
@@ -299,10 +286,10 @@ let constructor layout (c : Typed_ast.Constructor.t) =
 (* ------------------------------------------------------------------------ *)
 (* Class                                                                     *)
 
-let class_ layout (c : Typed_ast.Class.t) =
+let class_ layout (c : Dast.Class.t) =
   let vtable =
     List.map
-      (fun (target : Typed_ast.Method_ref.t) ->
+      (fun (target : Dast.Method_ref.t) ->
         Abi_constants.method_symbol ~owner:target.owner target.name)
       (Layout.vtable layout c.name)
   in
@@ -340,7 +327,7 @@ let class_ layout (c : Typed_ast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-let program (Typed_ast.Program classes, layout) : Assembly.t =
+let program (Dast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in

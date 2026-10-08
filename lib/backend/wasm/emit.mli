@@ -4,9 +4,9 @@
     and runtime calls. Expressions and statements become instructions; methods
     and constructors become functions. *)
 
-open Liveoak_sema
+module Dast = Liveoak_ir.Dast
 open Assembly
 
-val program : Typed_ast.t * Liveoak_ir.Layout.t -> Assembly.t
+val program : Dast.t * Liveoak_ir.Layout.t -> Assembly.t
 (** Emit runtime declarations and helpers, class functions and data, the entry
     point, built-in I/O objects, and pooled literals. *)

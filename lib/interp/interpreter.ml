@@ -1,6 +1,7 @@
 open Liveoak_frontend
 open Liveoak_sema
 module Layout = Liveoak_ir.Layout
+module Dast = Liveoak_ir.Dast
 
 type flow = Normal | Return of Value.t | Break
 type frame = { this : Value.object_; slots : Value.t array }
@@ -27,7 +28,7 @@ let default_value : Ty.t -> Value.t = function
   | Ty.Class _ | Ty.Null -> Value.Null
   | Ty.Void -> invariantf "void type has no default value"
 
-let get_binding fr : Typed_ast.Binding.t -> Value.t = function
+let get_binding fr : Dast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
   | Field f -> fr.this.fields.(f.index)
   | Global In -> Input
@@ -36,7 +37,7 @@ let get_binding fr : Typed_ast.Binding.t -> Value.t = function
 
 let set_target fr target value =
   match target with
-  | Typed_ast.Target.Local v -> fr.slots.(v.slot) <- value
+  | Dast.Target.Local v -> fr.slots.(v.slot) <- value
   | Field f -> fr.this.fields.(f.index) <- value
 
 let reverse_utf8 s =
@@ -66,12 +67,11 @@ let repeat_string s count =
 
 let apply_unary op operand =
   match op with
-  | Typed_ast.Expr.Ineg -> Value.Int (Integer.neg (int_value operand))
-  | Srev -> String (reverse_utf8 (string_value operand))
+  | Dast.Expr.Ineg -> Value.Int (Integer.neg (int_value operand))
   | Not -> Bool (not (bool_value operand))
 
 let apply_binary op left right =
-  let open Typed_ast.Expr in
+  let open Dast.Expr in
   match op with
   | Iadd -> Value.Int (Integer.add (int_value left) (int_value right))
   | Isub -> Int (Integer.sub (int_value left) (int_value right))
@@ -81,11 +81,6 @@ let apply_binary op left right =
   | Ilt -> Bool (Int32.compare (int_value left) (int_value right) < 0)
   | Igt -> Bool (Int32.compare (int_value left) (int_value right) > 0)
   | Ieq -> Bool (int_value left = int_value right)
-  | Sconcat -> String (string_value left ^ string_value right)
-  | Srepeat -> String (repeat_string (string_value left) (int_value right))
-  | Slt -> Bool (String.compare (string_value left) (string_value right) < 0)
-  | Sgt -> Bool (String.compare (string_value left) (string_value right) > 0)
-  | Seq -> Bool (String.equal (string_value left) (string_value right))
   | Req -> (
       match (left, right) with
       | Null, Null -> Bool true
@@ -96,6 +91,39 @@ let apply_binary op left right =
           (Null | Object _ | Input | Output _) ) ->
           Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
+
+(* The runtime class of a reference, or [None] for null. *)
+let runtime_class : Value.t -> string option = function
+  | Null -> None
+  | Object obj -> Some obj.class_name
+  | Input -> Some "Input"
+  | Output _ -> Some "Output"
+  | _ -> invariantf "a non-reference operand reached a class test"
+
+let apply_prim rt (prim : Dast.Expr.prim) operands =
+  match (prim, operands) with
+  | String_concat, [ left; right ] ->
+      Value.String (string_value left ^ string_value right)
+  | String_repeat, [ left; right ] ->
+      String (repeat_string (string_value left) (int_value right))
+  | String_compare, [ left; right ] ->
+      Int
+        (Int32.of_int (String.compare (string_value left) (string_value right)))
+  | String_reverse, [ operand ] -> String (reverse_utf8 (string_value operand))
+  | Cast_check target, [ operand ] -> (
+      match runtime_class operand with
+      | Some runtime_class
+        when not (Layout.subtype rt ~sub:runtime_class ~super:target) ->
+          raise
+            (Runtime_abort
+               (Runtime_error.cast_failure ~runtime_class ~target_class:target))
+      | _ -> operand)
+  | Instance_of target, [ operand ] -> (
+      match runtime_class operand with
+      | Some runtime_class ->
+          Bool (Layout.subtype rt ~sub:runtime_class ~super:target)
+      | None -> Bool false)
+  | _ -> invariantf "a runtime primitive with the wrong number of operands"
 
 (* stdin as a byte stream with one byte of lookahead, mirroring the native
    runtime: [eof] peeks without consuming, token reads skip leading whitespace,
@@ -183,12 +211,12 @@ let allocate rt class_name =
     fields =
       Array.of_list
         (List.map
-           (fun (f : Typed_ast.Field.t) -> default_value f.ty)
+           (fun (f : Dast.Field.t) -> default_value f.ty)
            (Layout.fields rt class_name));
   }
 
-let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
-  let open Typed_ast.Expr in
+let rec eval_expr rt fr (e : Dast.Expr.t) =
+  let open Dast.Expr in
   match e.desc with
   | Lit (LInt n) -> Value.Int n
   | Lit (LBool b) -> Bool b
@@ -209,31 +237,7 @@ let rec eval_expr rt fr (e : Typed_ast.Expr.t) =
   | Cond (condition, yes, no) ->
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
-  | Cast (kind, operand) -> (
-      let value = eval_expr rt fr operand in
-      let target =
-        match e.ty with
-        | Ty.Class name -> name
-        | _ -> invariantf "cast expression has a non-class result type"
-      in
-      match (kind, value) with
-      | Upcast, _ | Downcast, Null -> value
-      | Downcast, Object obj
-        when Layout.subtype rt ~sub:obj.class_name ~super:target ->
-          value
-      | Downcast, Object obj ->
-          raise
-            (Runtime_abort
-               (Runtime_error.cast_failure ~runtime_class:obj.class_name
-                  ~target_class:target))
-      | Downcast, _ -> invariantf "downcast operand is not an object")
-  | InstanceOf (operand, target) -> (
-      match eval_expr rt fr operand with
-      | Null -> Bool false
-      | Object obj -> Bool (Layout.subtype rt ~sub:obj.class_name ~super:target)
-      | Input -> Bool (Layout.subtype rt ~sub:"Input" ~super:target)
-      | Output _ -> Bool (Layout.subtype rt ~sub:"Output" ~super:target)
-      | _ -> invariantf "instanceof operand is not an object")
+  | Prim (prim, operands) -> apply_prim rt prim (eval_exprs rt fr operands)
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function
@@ -242,7 +246,7 @@ and eval_exprs rt fr = function
       let value = eval_expr rt fr expr in
       value :: eval_exprs rt fr rest
 
-and invoke rt fr (call : Typed_ast.Expr.call) =
+and invoke rt fr (call : Dast.Expr.call) =
   let receiver = eval_expr rt fr call.receiver in
   let actuals = eval_exprs rt fr call.actuals in
   (match receiver with
@@ -267,14 +271,14 @@ and make_frame this formals locals actuals =
   in
   let fr = { this; slots } in
   List.iter
-    (fun (v : Typed_ast.Var.t) -> fr.slots.(v.slot) <- default_value v.ty)
+    (fun (v : Dast.Var.t) -> fr.slots.(v.slot) <- default_value v.ty)
     locals;
   List.iter2
-    (fun (v : Typed_ast.Var.t) value -> fr.slots.(v.slot) <- value)
+    (fun (v : Dast.Var.t) value -> fr.slots.(v.slot) <- value)
     formals actuals;
   fr
 
-and call_method rt receiver (meth : Typed_ast.Method.t) actuals =
+and call_method rt receiver (meth : Dast.Method.t) actuals =
   match meth.body with
   | Intrinsic intrinsic -> call_intrinsic receiver intrinsic actuals
   | Source body -> (
@@ -288,7 +292,7 @@ and call_method rt receiver (meth : Typed_ast.Method.t) actuals =
       | Break -> invariantf "method '%s' leaked break" meth.target.name)
 
 and call_intrinsic receiver intrinsic actuals =
-  let open Typed_ast.Method in
+  let open Dast.Method in
   match (intrinsic, receiver, actuals) with
   | Read_int, Input, [] -> (
       match next_token () with
@@ -328,8 +332,8 @@ and output channel text =
   Out_channel.output_string oc text;
   Out_channel.flush oc
 
-and exec_stmt rt fr (s : Typed_ast.Stmt.t) =
-  let open Typed_ast.Stmt in
+and exec_stmt rt fr (s : Dast.Stmt.t) =
+  let open Dast.Stmt in
   match s.desc with
   | Assign (target, expr) ->
       set_target fr target (eval_expr rt fr expr);
@@ -368,7 +372,7 @@ and call_constructor rt obj target actuals =
   let ctor = Layout.constructor_body rt target in
   let fr = make_frame obj ctor.formals ctor.locals actuals in
   Option.iter
-    (fun (d : Typed_ast.Constructor.delegation) ->
+    (fun (d : Dast.Constructor.delegation) ->
       call_constructor rt obj d.target (eval_exprs rt fr d.actuals))
     ctor.delegate;
   List.iter

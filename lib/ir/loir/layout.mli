@@ -5,7 +5,7 @@
     and vtable slots are logical; byte offsets are defined by the backend ABI.
 *)
 
-module T := Liveoak_sema.Typed_ast
+module T := Dast
 
 type t
 

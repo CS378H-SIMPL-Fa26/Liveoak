@@ -7,7 +7,7 @@
 val lower_list :
   Loir_builder.t ->
   Loir.label option ->
-  Liveoak_sema.Typed_ast.Stmt.t list ->
+  Dast.Stmt.t list ->
   (Loir_builder.t, Lower_error.t) result
 (** Statements after one that terminated the block are unreachable and are not
     lowered. *)
@@ -15,5 +15,5 @@ val lower_list :
 val block :
   Loir_builder.t ->
   Loir.label option ->
-  Liveoak_sema.Typed_ast.Stmt.t Liveoak_support.Nonempty.t ->
+  Dast.Stmt.t Liveoak_support.Nonempty.t ->
   (Loir_builder.t, Lower_error.t) result

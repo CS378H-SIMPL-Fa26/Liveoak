@@ -13,7 +13,7 @@
     formals are the parameters, then the hoisted locals, then the frame address,
     then the result local, then the scalar temporaries. *)
 
-open Liveoak_sema
+module Dast = Liveoak_ir.Dast
 open Assembly
 
 type t
@@ -30,9 +30,9 @@ type t
 
 (** {1 Laying out a function} *)
 
-val of_method : Typed_ast.Method.t -> t
+val of_method : Dast.Method.t -> t
 
-val of_constructor : Typed_ast.Constructor.t -> t
+val of_constructor : Dast.Constructor.t -> t
 (** Named and typed after their targets. *)
 
 val of_entry : unit -> t
@@ -43,7 +43,7 @@ val of_entry : unit -> t
 
 type place
 
-val place : t -> Typed_ast.Var.t -> place
+val place : t -> Dast.Var.t -> place
 val self : t -> place
 
 val result : t -> place

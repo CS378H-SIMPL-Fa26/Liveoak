@@ -1,5 +1,5 @@
 val lower :
-  Liveoak_sema.Typed_ast.t -> Layout.t -> (Loir.t, Lower_error.t) result
+  Dast.t -> Layout.t -> (Loir.t, Lower_error.t) result
 (** Lowers source methods, constructors, and the entry function. Preamble
     intrinsics are supplied by the backend. An error reports a broken invariant
     rather than a fault in the program being compiled; see [Lower_error]. *)
