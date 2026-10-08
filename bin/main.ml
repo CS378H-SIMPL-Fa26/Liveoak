@@ -258,6 +258,21 @@ let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
       try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx src)
       with Pass.Stop -> ())
 
+let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) : unit =
+  let name, src = read_input file in
+  with_diagnostics ~file:name (fun () ->
+      try
+        match Liveoak_backend.Native.select (loir ctx src) with
+        | Ok functions ->
+            List.iter
+              (Format.printf "%a@.@." Liveoak_backend.Native.Mir.pp_func)
+              functions
+        | Error error ->
+            Format.eprintf "%a@."
+              Liveoak_backend.Native.Prepared_function.pp_error error;
+            exit 1
+      with Pass.Stop -> ())
+
 let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
@@ -389,6 +404,12 @@ let loir_command : Command.t =
     (let%map_open.Command file = file_param and ctx = pipeline_params in
      fun () -> cmd_loir file ~ctx)
 
+let native_mir_command : Command.t =
+  Command.basic
+    ~summary:"select x86-64 instructions and dump them before allocation"
+    (let%map_open.Command file = file_param and ctx = pipeline_params in
+     fun () -> cmd_native_mir file ~ctx)
+
 let native_asm_command : Command.t =
   Command.basic ~summary:"emit x86-64 System V assembly"
     (let%map_open.Command file = file_param and ctx = pipeline_params in
@@ -416,6 +437,7 @@ let command : Command.t =
       ("asm", asm_command);
       ("compile", compile_command);
       ("loir", loir_command);
+      ("native-mir", native_mir_command);
       ("native-asm", native_asm_command);
       ("native-compile", native_compile_command);
     ]

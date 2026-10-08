@@ -7,6 +7,11 @@ module Linear_scan = Linear_scan
 module Frame = Frame
 module Support = Support
 module Emit = Emit
+module Mir = Mir
+module Tree = Tree
+module Tiling = Tiling
+module Catalog = Catalog
+module Select = Select
 
 type error = { function_name : string; cause : Linear_scan.error }
 
@@ -56,3 +61,13 @@ let program ?(allocate = fun func -> Linear_scan.allocate_prepared func)
   Support.emit_entry b;
   X86.non_executable_stack b;
   Ok (Buffer.contents b)
+
+let select (p : Liveoak_ir.Loir.t) =
+  Core.Result.all
+    (List.map
+       (fun func ->
+         Result.map
+           (fun prepared ->
+             Select.func ~literals:p.literals (Prepared_function.func prepared))
+           (Prepared_function.create func))
+       p.functions)

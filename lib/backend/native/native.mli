@@ -7,6 +7,11 @@ module Linear_scan = Linear_scan
 module Frame = Frame
 module Support = Support
 module Emit = Emit
+module Mir = Mir
+module Tree = Tree
+module Tiling = Tiling
+module Catalog = Catalog
+module Select = Select
 
 type error = { function_name : string; cause : Linear_scan.error }
 
@@ -19,3 +24,7 @@ val program :
     Defaults to [Linear_scan.allocate_prepared]. *)
 
 val pp_error : Format.formatter -> error -> unit
+
+val select :
+  Liveoak_ir.Loir.t -> (Mir.func list, Prepared_function.error) result
+(** Every function's selected machine code, its unreachable blocks removed. *)
