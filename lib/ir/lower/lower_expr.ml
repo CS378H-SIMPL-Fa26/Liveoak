@@ -99,19 +99,9 @@ and lower_binary builder expression op lhs rhs =
   Ok (builder, Temp dest)
 
 and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
-  let receiver_class =
-    match receiver.ty with
-    | Ty.Class name -> name
-    | Ty.Null -> target.owner
-    | Ty.Int | Ty.Bool | Ty.String | Ty.Void -> target.owner
-  in
-  let%bind builder, receiver = lower builder receiver in
+  let%bind builder, object_ = lower builder receiver in
   let%bind builder, actuals = lower_list builder actuals in
-  lower_instance_call builder receiver receiver_class target actuals dispatch
-
-and lower_instance_call builder receiver receiver_class target actuals dispatch
-    =
-  let args = receiver :: actuals in
+  let args = object_ :: actuals in
   let builder, dest =
     if Ty.equal target.ret Ty.Void then (builder, None)
     else
@@ -123,18 +113,19 @@ and lower_instance_call builder receiver receiver_class target actuals dispatch
     | T.Expr.Direct ->
         emit builder (Call { dest; callee = Symbols.method_ target; args })
     | Virtual ->
+        (* The receiver's static class bounds the implementations the slot can
+           hold; a receiver typed null has no class, so the target's owner. *)
+        let receiver_class =
+          match receiver.ty with Ty.Class name -> name | _ -> target.owner
+        in
         let%bind builder =
-          emit builder (Nullcheck { ptr = receiver; method_name = target.name })
+          emit builder (Nullcheck { ptr = object_; method_name = target.name })
         in
         let builder, descriptor = fresh_temp builder TAddr in
         let%bind builder =
           emit builder
             (Load
-               {
-                 dest = descriptor;
-                 base = receiver;
-                 offset = Offset.Descriptor;
-               })
+               { dest = descriptor; base = object_; offset = Offset.Descriptor })
         in
         let builder, vtable = fresh_temp builder TAddr in
         let%bind builder =

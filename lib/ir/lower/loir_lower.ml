@@ -61,18 +61,7 @@ let lower_constructor layout (constructor : T.Constructor.t) =
 let lower_start layout =
   let constructor, method_ = Layout.entry layout in
   let builder = create layout ~name:Symbols.start in
-  let%bind builder, object_ =
-    Runtime.Initialize.allocate builder constructor.owner
-  in
-  let%bind builder =
-    emit builder
-      (Call
-         {
-           dest = None;
-           callee = Symbols.constructor constructor;
-           args = [ object_ ];
-         })
-  in
+  let%bind builder, object_ = Lower_expr.lower_new builder constructor [] in
   let builder, result = fresh_temp builder TInt in
   let%bind builder =
     emit builder

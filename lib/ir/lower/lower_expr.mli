@@ -12,6 +12,10 @@ val lower_list :
   (Loir_builder.t * Loir.Operand.t list, Lower_error.t) result
 (** Left to right, which is the order LiveOak evaluates actuals in. *)
 
+val lower_new :
+  Loir_builder.t -> Dast.Constructor_ref.t -> Dast.Expr.t list -> value
+(** A new object: actuals left to right, allocation, then the constructor. *)
+
 val call :
   Loir_builder.t ->
   Dast.Expr.call ->
