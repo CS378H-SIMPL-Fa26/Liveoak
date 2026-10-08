@@ -22,7 +22,7 @@ let rec lower builder (e : T.Expr.t) =
       | None -> Error Lower_error.Void_call_in_expression)
   | Unary (op, operand) -> lower_unary builder op operand
   | Binary (op, lhs, rhs) -> lower_binary builder e op lhs rhs
-  | Cond (condition, yes, no) -> lower_cond builder e.ty condition yes no
+  | Cond (condition, yes, no) -> lower_cond builder e condition yes no
   | Prim (prim, operands) ->
       let%bind builder, operands = lower_list builder operands in
       Runtime.prim builder prim operands
@@ -160,16 +160,24 @@ and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
   in
   Ok (builder, Option.map (fun temp -> Temp temp) dest)
 
-and lower_cond builder ty condition yes no =
-  let builder, result = fresh_local builder (lower_ty ty) in
+and lower_cond builder (e : T.Expr.t) condition yes no =
+  (* A boolean conditional is a branch onto one of two constants, so however
+     deeply [&], [|] and [!] nest in it, they all jump toward the one join. *)
+  let condition, yes, no =
+    if Ty.equal e.ty Ty.Bool then
+      let literal b : T.Expr.t =
+        { desc = Lit (LBool b); ty = Ty.Bool; loc = e.loc }
+      in
+      (e, literal true, literal false)
+    else (condition, yes, no)
+  in
+  let builder, result = fresh_local builder (lower_ty e.ty) in
   let builder, if_true, if_false, join =
     fresh_blocks builder "conditional true" "conditional false"
       "conditional join"
   in
-  let%bind builder, cond = lower builder condition in
   let%bind builder =
-    terminate builder
-      (Cbr { cond; if_true = if_true.label; if_false = if_false.label })
+    branch builder condition ~if_true:if_true.label ~if_false:if_false.label
   in
   (* Both arms assign [result] and fall through, so unlike [lower_if] there is
      no fall-through check and the join is always reached. *)
