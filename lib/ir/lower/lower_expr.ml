@@ -142,9 +142,11 @@ and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
       in
       let%bind builder, receiver = lower builder receiver in
       let%bind builder, actuals = lower_list builder actuals in
-      lower_instance_call builder receiver receiver_class target actuals dispatch
+      lower_instance_call builder receiver receiver_class target actuals
+        dispatch
 
-and lower_instance_call builder receiver receiver_class target actuals dispatch =
+and lower_instance_call builder receiver receiver_class target actuals dispatch
+    =
   let args = receiver :: actuals in
   let builder, dest =
     if Ty.equal target.ret Ty.Void then (builder, None)
@@ -226,3 +228,42 @@ and lower_cond builder ty condition yes no =
   let%bind builder = arm builder if_false no in
   let%bind builder = start_block builder join in
   Ok (builder, Operand.Var result)
+
+(* Closes the open block with a jump to [if_true] or [if_false] on a boolean.
+   [&] and [|] arrive as conditionals with a literal arm, so jumping through a
+   conditional's arms rather than joining their values short-circuits with no
+   result variable; a literal arm, like a literal condition, is a plain jump. *)
+and branch builder (e : T.Expr.t) ~if_true ~if_false =
+  match e.desc with
+  | Lit (LBool b) -> terminate builder (Br (if b then if_true else if_false))
+  | Unary (Not, operand) ->
+      branch builder operand ~if_true:if_false ~if_false:if_true
+  | Cond (condition, yes, no) ->
+      (* Any other arm gets a block of its own to branch from. *)
+      let arm builder hint (arm : T.Expr.t) =
+        match arm.desc with
+        | Lit (LBool b) -> (builder, (if b then if_true else if_false), None)
+        | _ ->
+            let builder, block = fresh_block builder hint in
+            (builder, block.label, Some (block, arm))
+      in
+      let builder, yes_label, yes_arm = arm builder "branch true" yes in
+      let builder, no_label, no_arm = arm builder "branch false" no in
+      let%bind builder =
+        branch builder condition ~if_true:yes_label ~if_false:no_label
+      in
+      let continue builder = function
+        | None -> Ok builder
+        | Some (block, arm) ->
+            let%bind builder = start_block builder block in
+            branch builder arm ~if_true ~if_false
+      in
+      let%bind builder = continue builder yes_arm in
+      continue builder no_arm
+  | _ ->
+      (* Both targets can coincide through a literal arm, as in [(c() | true)];
+         the condition still runs for its effects. *)
+      let%bind builder, cond = lower builder e in
+      terminate builder
+        (if if_true = if_false then Br if_true
+         else Cbr { cond; if_true; if_false })

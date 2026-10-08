@@ -52,10 +52,9 @@ and lower_if builder loop_exit condition yes no =
   let builder, if_true, if_false, join =
     fresh_blocks builder "if true" "if false" "if join"
   in
-  let%bind builder, cond = Lower_expr.lower builder condition in
   let%bind builder =
-    terminate builder
-      (Cbr { cond; if_true = if_true.label; if_false = if_false.label })
+    Lower_expr.branch builder condition ~if_true:if_true.label
+      ~if_false:if_false.label
   in
   let%bind builder = start_block builder if_true in
   let%bind builder = block builder loop_exit yes in
@@ -78,10 +77,9 @@ and lower_while builder condition body =
   in
   let%bind builder = terminate builder (Br condition_block.label) in
   let%bind builder = start_block builder condition_block in
-  let%bind builder, cond = Lower_expr.lower builder condition in
   let%bind builder =
-    terminate builder
-      (Cbr { cond; if_true = body_block.label; if_false = exit_block.label })
+    Lower_expr.branch builder condition ~if_true:body_block.label
+      ~if_false:exit_block.label
   in
   let%bind builder = start_block builder body_block in
   let%bind builder = block builder (Some exit_block.label) body in
