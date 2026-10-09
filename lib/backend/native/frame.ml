@@ -1,89 +1,85 @@
-module Loir = Liveoak_ir.Loir
-
-type stack_slot = { offset : int }
-type home = { offset : int; ty : Loir.ty }
+module Live = Mir_liveness
 
 type t = {
-  homes : (string * home) list;
-  frame_size : int;
-  shadow_base : int option;
-  root_count : int;
-  return_home : home option;
-  saved_registers : (Register.t * stack_slot) list;
+  homes : X86.Address.t Mir.Vreg_map.t;
+  roots : (Mir.Vreg.t * X86.Address.t) list;
+  return_home : X86.Address.t option;
+  saved_registers : (Register.t * X86.Address.t) list;
+  size : int;
+  shadow_frame : X86.Address.t option;
 }
 
-let create (f : Loir.Func.t) ~allocation =
-  Allocation.validate allocation f;
-  let homed prefix constructor declarations =
-    List.filter_map
-      (fun (name, ty) ->
-        match Allocation.location allocation (constructor name) with
-        | Allocation.Stack -> Some (prefix ^ name, ty)
-        | Allocation.Register _ ->
-            if Abi.is_ptr ty then Some (prefix ^ name, ty) else None)
-      declarations
+let below_rbp offset = X86.Address.base_disp Register.Rbp (-offset)
+
+(* Pointers live before some call: the values a collection may see. *)
+let live_at_calls liveness =
+  List.fold_left
+    (fun live (facts : Live.instruction_facts) ->
+      match facts.operation with
+      | Instruction (Mir.Call _) | Terminator (Mir.Abort _) ->
+          Mir.Vreg_set.union live
+            (Mir.Vreg_set.filter
+               (fun (v : Mir.Vreg.t) -> v.ty = TPtr)
+               facts.before)
+      | _ -> live)
+    Mir.Vreg_set.empty
+    (Live.instructions liveness)
+
+let create (f : Mir.func) liveness allocation =
+  let spilled v = Allocation.location allocation v = Allocation.Stack in
+  let live_at_calls = live_at_calls liveness in
+  let rooted, ordinary =
+    List.partition
+      (fun (v : Mir.Vreg.t) ->
+        v.ty = TPtr && (spilled v || Mir.Vreg_set.mem v live_at_calls))
+      f.vregs
   in
-  let bindings =
-    homed "v:" (fun name -> Allocation.Vreg.Var name) (f.params @ f.locals)
-    @ homed "t:" (fun name -> Allocation.Vreg.Temp name) f.temps
-    |> List.fold_left
-         (fun acc ((name, _) as binding) ->
-           if List.mem_assoc name acc then acc else acc @ [ binding ])
-         []
-  in
-  let roots, ordinary =
-    List.partition (fun (_, ty) -> Abi.is_ptr ty) bindings
-  in
-  let ordinary =
-    if f.ret = Loir.TVoid then ordinary else ordinary @ [ ("$return", f.ret) ]
-  in
-  let ordinary_bytes = Abi.slot_size * List.length ordinary in
-  let saved_registers =
-    Allocation.used_callee_saved allocation
-    |> List.mapi (fun i reg ->
-        (reg, { offset = ordinary_bytes + (Abi.slot_size * (i + 1)) }))
-  in
-  let save_bytes = Abi.slot_size * List.length saved_registers in
+  let ordinary = List.filter spilled ordinary in
+  let slot = Abi.slot_size in
+  (* From rbp down: ordinary homes, the return slot, register saves, and the
+     shadow frame, whose roots follow its header. *)
+  let ordinary_count = List.length ordinary + if f.ret = TVoid then 0 else 1 in
+  let saved = Allocation.used_callee_saved allocation in
+  let unshadowed = slot * (ordinary_count + List.length saved) in
   let shadow_bytes =
-    if roots = [] then 0
-    else Abi.shadow_header_size + (Abi.slot_size * List.length roots)
+    if rooted = [] then 0
+    else Abi.shadow_header_size + (slot * List.length rooted)
   in
-  let frame_size =
-    Abi.align (ordinary_bytes + save_bytes + shadow_bytes) Abi.stack_alignment
-  in
-  let ordinary_homes =
+  let size = Abi.align (unshadowed + shadow_bytes) Abi.stack_alignment in
+  let homes = List.mapi (fun i v -> (v, below_rbp (slot * (i + 1)))) ordinary in
+  let roots =
     List.mapi
-      (fun i (name, ty) -> (name, { offset = Abi.slot_size * (i + 1); ty }))
-      ordinary
-  in
-  let shadow_base = if roots = [] then None else Some frame_size in
-  let root_homes =
-    List.mapi
-      (fun i (name, ty) ->
-        (name, { offset = frame_size - Abi.shadow_root_offset i; ty }))
-      roots
+      (fun i v -> (v, below_rbp (size - Abi.shadow_root_offset i)))
+      rooted
   in
   {
-    homes = ordinary_homes @ root_homes;
-    saved_registers;
-    frame_size;
-    shadow_base;
-    root_count = List.length roots;
-    return_home = List.assoc_opt "$return" ordinary_homes;
+    homes =
+      List.fold_left
+        (fun map (v, address) ->
+          if spilled v then Mir.Vreg_map.add v address map else map)
+        Mir.Vreg_map.empty (homes @ roots);
+    roots;
+    return_home =
+      (if f.ret = TVoid then None
+       else Some (below_rbp (slot * (List.length ordinary + 1))));
+    saved_registers =
+      List.mapi
+        (fun i register ->
+          (register, below_rbp (slot * (ordinary_count + i + 1))))
+        saved;
+    size;
+    shadow_frame = (if rooted = [] then None else Some (below_rbp size));
   }
 
-let home frame name =
-  match List.assoc_opt name frame.homes with
-  | Some h -> h
-  | None -> failwith ("native backend: no stack home for " ^ name)
+let home t v =
+  match Mir.Vreg_map.find_opt v t.homes with
+  | Some address -> address
+  | None ->
+      invalid_arg (Format.asprintf "native frame: %a has no home" Mir.pp_vreg v)
 
-let var_home frame name = home frame ("v:" ^ name)
-let temp_home frame name = home frame ("t:" ^ name)
-let offset (h : home) = h.offset
-let ty (h : home) = h.ty
-let size f = f.frame_size
-let shadow_base f = f.shadow_base
-let root_count f = f.root_count
-let return_home f = f.return_home
-let saved_registers f = f.saved_registers
-let slot_offset (slot : stack_slot) = slot.offset
+let roots t = t.roots
+let return_home t = t.return_home
+let saved_registers t = t.saved_registers
+let size t = t.size
+let shadow_frame t = t.shadow_frame
+let root_count t = List.length t.roots

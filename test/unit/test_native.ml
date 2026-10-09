@@ -49,9 +49,13 @@ let assembly = function
 
 let () =
   let text = assembly (N.program (program [ func ])) in
+  (* [-x], returned: x arrives in edi and crosses the prologue's call in a
+     callee-saved register; the negation's result, which crosses nothing,
+     takes a caller-saved one, which the two-address fixup copies x into. *)
   check
-    (contains text "mov ebx, edi")
+    (contains text "mov rbx, rdi")
     "default compiler did not allocate registers";
+  check (contains text "mov ecx, ebx\n  neg ecx") "two-address fixup missing";
   check
     (contains text "QWORD PTR [rbp-16], rbx")
     "callee-saved register not saved";
@@ -60,28 +64,21 @@ let () =
     (not (contains text ".Llo_method_name_0:"))
     "method pool used unpruned function";
   let baseline prepared =
-    Ok (N.Allocation.spill_everything (N.Prepared_function.func prepared))
+    N.Allocation.spill_everything (N.Prepared_function.func prepared)
   in
   let spilled = assembly (N.program ~allocate:baseline (program [ func ])) in
   check
     (not (contains spilled "_dead:"))
     "custom allocator did not receive the pruned function";
   check
-    (not (contains spilled "mov ebx, edi"))
+    (not (contains spilled "mov rbx, rdi"))
     "spill baseline allocated registers";
-  (match N.program (program [ { func with blocks = [] } ]) with
+  check (contains spilled "neg r10d") "spilled negation not through scratch";
+  match N.program (program [ { func with blocks = [] } ]) with
   | Error
-      {
-        function_name = "demo";
-        cause =
-          N.Linear_scan.Preparation_error (N.Prepared_function.Cfg_errors _);
-      } ->
-      ()
-  | _ -> failwith "allocation failure not propagated");
-  let reject _ = Error N.Linear_scan.Invalid_register_pool in
-  match N.program ~allocate:reject (program [ func ]) with
-  | Error error ->
+      ({ function_name = "demo"; cause = N.Prepared_function.Cfg_errors _ } as
+       error) ->
       check
         (contains (Format.asprintf "%a" N.pp_error error) "demo")
         "diagnostic omitted function"
-  | Ok _ -> failwith "allocator error swallowed"
+  | _ -> failwith "preparation failure not propagated"

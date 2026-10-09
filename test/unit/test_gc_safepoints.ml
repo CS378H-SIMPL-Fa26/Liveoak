@@ -1,11 +1,11 @@
-(* Lecture 11, slide 18: the pool contains only callee-saved registers.
-   Slide 19: calls save live roots, clear dead roots, and reload survivors.
-   Synthetic cases cover direct/indirect calls, spills, result register reuse,
-   loop liveness, and pointer arguments passed on the stack. *)
+(* Calls save live roots, clear dead roots, and reload survivors. Synthetic
+   cases cover direct and indirect calls, spills, a result reusing a dying
+   argument's register, liveness around a loop, and pointer arguments passed on
+   the stack. *)
 module N = Liveoak_backend.Native
 module L = Liveoak_ir.Loir
-module V = N.Allocation.Vreg
 module R = N.Register
+module A = N.Allocation
 
 let check condition message = if not condition then failwith message
 
@@ -24,8 +24,45 @@ let contains text fragment =
     true
   with Failure _ -> false
 
+let occurrences text fragment =
+  let rec count i n =
+    match index (String.sub text i (String.length text - i)) fragment with
+    | j -> count (i + j + 1) (n + 1)
+    | exception Failure _ -> n
+  in
+  count 0 0
+
 let block label instrs terminator : L.Block.t =
   { label; hint = None; instrs; terminator }
+
+let prepare func =
+  match N.Prepared_function.create ~literals:[] func with
+  | Ok prepared -> prepared
+  | Error _ -> failwith "preparation failed"
+
+let vreg prepared name =
+  List.find
+    (fun (v : N.Mir.Vreg.t) -> String.equal v.name name)
+    (N.Prepared_function.func prepared).vregs
+
+let emit prepared allocation =
+  let b = Buffer.create 128 in
+  N.Emit.function_ b ~method_names:[] ~ordinal:0
+    (N.Prepared_function.func prepared)
+    (N.Prepared_function.liveness prepared)
+    allocation;
+  Buffer.contents b
+
+let frame prepared allocation =
+  N.Frame.create
+    (N.Prepared_function.func prepared)
+    (N.Prepared_function.liveness prepared)
+    allocation
+
+let linear_scan prepared =
+  N.Linear_scan.allocate
+    (N.Prepared_function.func prepared)
+    (N.Prepared_function.liveness prepared)
 
 let func : L.Func.t =
   {
@@ -69,71 +106,67 @@ let func : L.Func.t =
       ];
   }
 
-let allocation =
-  N.Allocation.spill_everything func |> fun a ->
-  N.Allocation.assign a (V.Var "keep") R.Rbx |> fun a ->
-  N.Allocation.assign a (V.Var "argument") R.R12 |> fun a ->
-  N.Allocation.assign a (V.Temp "result") R.R12
-
-let emit func allocation =
-  let b = Buffer.create 128 in
-  let prepared = Result.get_ok (N.Prepared_function.create func) in
-  N.Emit.emit_function b [] [] 0 prepared ~allocation;
-  Buffer.contents b
-
 let () =
-  let frame = N.Frame.create func ~allocation in
-  check (N.Frame.root_count frame = 5) "allocated pointers lost root homes";
-  let mem vreg =
-    let home =
-      match vreg with
-      | V.Var name -> N.Frame.var_home frame name
-      | V.Temp name -> N.Frame.temp_home frame name
-    in
-    Printf.sprintf "QWORD PTR [rbp-%d]" (N.Frame.offset home)
+  let prepared = prepare func in
+  let v = vreg prepared in
+  let allocation =
+    let a = A.spill_everything (N.Prepared_function.func prepared) in
+    let a = A.assign a (v "keep") R.Rbx in
+    let a = A.assign a (v "argument") R.R12 in
+    A.assign a (v "result") R.R12
   in
-  let text = emit func allocation in
+  let frame = frame prepared allocation in
+  check (N.Frame.root_count frame = 5) "pointers lost their roots";
+  let slot name =
+    "QWORD PTR "
+    ^ N.X86.Address.to_string (List.assq (v name) (N.Frame.roots frame))
+  in
+  let text = emit prepared allocation in
   let first = index text "  call move_heap\n" in
   let second = index text "  call r11\n" in
   let before = String.sub text 0 first in
   let between = String.sub text first (second - first) in
   let after = String.sub text second (String.length text - second) in
-  let save v r = "mov " ^ mem v ^ ", " ^ r in
-  let reload r v = "mov " ^ r ^ ", " ^ mem v in
-  check (contains before (save (V.Var "keep") "rbx")) "live root not saved";
+  let save name source = "mov " ^ slot name ^ ", " ^ source in
+  let reload register name = "mov " ^ register ^ ", " ^ slot name in
+  check (contains before (save "keep" "rbx")) "live root not saved";
+  check (contains before (save "argument" "r12")) "dying argument not rooted";
+  check (contains before (save "dead" "0")) "dead root not cleared";
+  check (contains before (save "result" "0")) "future result rooted prematurely";
   check
-    (contains before (save (V.Var "argument") "r12"))
-    "dying argument not rooted";
-  check (contains before (save (V.Var "dead") "0")) "dead root not cleared";
-  check
-    (contains before (save (V.Temp "result") "0"))
-    "future result rooted prematurely";
-  check
-    (not (contains between (reload "r12" (V.Var "argument"))))
+    (not (contains between (reload "r12" "argument")))
     "dead argument reloaded";
   check
-    (not (contains between (reload "r12" (V.Temp "result"))))
+    (not (contains between (reload "r12" "result")))
     "call result overwritten from old root";
   check
-    (index between (reload "rbx" (V.Var "keep")) < index between "mov r12, rax")
+    (index between (reload "rbx" "keep") < index between "mov r12, rax")
     "result stored before survivor reload";
   check
-    (contains between (save (V.Temp "result") "r12"))
+    (contains between (save "result" "r12"))
     "indirect-call argument not rooted";
   check
-    (contains between (save (V.Var "argument") "0"))
+    (contains between (save "argument" "0"))
     "expired argument root retained";
   check
-    (not (contains between (save (V.Var "spilled") "0")))
+    (not (contains between (save "spilled" "0")))
     "live spilled root cleared";
   check
-    (contains after (reload "rbx" (V.Var "keep")))
+    (contains after (reload "rbx" "keep"))
     "indirect call omitted relocation reload";
   check
-    (not (contains after (reload "r12" (V.Temp "result"))))
+    (not (contains after (reload "r12" "result")))
     "dying indirect argument reloaded";
-  let spilled = N.Allocation.spill_everything func in
-  ignore (emit func spilled)
+  ignore
+    (emit prepared (A.spill_everything (N.Prepared_function.func prepared)));
+  (* Linear scan keeps what crosses a call in a callee-saved register. *)
+  let scanned = linear_scan prepared in
+  match A.location scanned (v "keep") with
+  | A.Register r ->
+      check
+        (List.mem r A.callee_saved)
+        "crossing root in a caller-saved register"
+  | A.Stack -> failwith "crossing root not allocated"
 
 let () =
   let loop : L.Func.t =
@@ -160,66 +193,69 @@ let () =
         ];
     }
   in
-  let allocated =
-    match N.Linear_scan.allocate loop with
-    | Ok value -> value
-    | Error error ->
-        failwith (Format.asprintf "%a" N.Linear_scan.pp_error error)
-  in
+  let prepared = prepare loop in
+  let allocation = linear_scan prepared in
   let register =
-    match N.Allocation.location allocated.allocation (V.Var "p") with
-    | N.Allocation.Register r -> R.name R.W64 r
-    | N.Allocation.Stack -> failwith "loop pointer was not allocated"
+    match A.location allocation (vreg prepared "p") with
+    | A.Register r -> R.name R.W64 r
+    | A.Stack -> failwith "loop pointer was not allocated"
   in
-  let text = emit allocated.func allocated.allocation in
+  let text = emit prepared allocation in
   let call = index text "call lo_gc_collect" in
   let after = String.sub text call (String.length text - call) in
   check
     (contains after ("mov " ^ register ^ ", QWORD PTR"))
-    "pointer live through a loop and successor was not reloaded";
+    "pointer live through a loop and its successor was not reloaded";
+  let params = List.init 8 (fun i -> ("p" ^ string_of_int i, L.TPtr)) in
   let pressure =
-    let params = List.init 8 (fun i -> ("p" ^ string_of_int i, L.TPtr)) in
-    {
-      loop with
-      name = "pointer_pressure";
-      params;
-      blocks =
-        [
-          block "entry"
-            [
-              L.Instr.Call
-                {
-                  dest = None;
-                  callee = "consume_many";
-                  args = List.map (fun (name, _) -> L.Operand.Var name) params;
-                };
-            ]
-            (L.Terminator.Ret (Some (L.Operand.Var "p0")));
-        ];
-    }
+    prepare
+      {
+        loop with
+        name = "pointer_pressure";
+        params;
+        blocks =
+          [
+            block "entry"
+              [
+                L.Instr.Call
+                  {
+                    dest = None;
+                    callee = "consume_many";
+                    args = List.map (fun (name, _) -> L.Operand.Var name) params;
+                  };
+              ]
+              (L.Terminator.Ret (Some (L.Operand.Var "p0")));
+          ];
+      }
   in
-  let result =
-    match N.Linear_scan.allocate pressure with
-    | Ok value -> value
-    | Error _ -> failwith "pointer pressure allocation failed"
-  in
+  let allocation = linear_scan pressure in
   let assigned =
-    N.Allocation.virtual_registers result.allocation
-    |> List.filter (fun (v, _) ->
-        N.Allocation.location result.allocation v <> N.Allocation.Stack)
+    List.filter
+      (fun (name, _) -> A.location allocation (vreg pressure name) <> A.Stack)
+      params
   in
-  check (List.length assigned = 5) "pointer pressure did not fill register pool";
-  let frame = N.Frame.create result.func ~allocation:result.allocation in
   check
-    (N.Frame.root_count frame = 8)
+    (List.length assigned = 5)
+    "pointer pressure did not fill the callee-saved pool";
+  check
+    (N.Frame.root_count (frame pressure allocation) = 8)
     "spilled or allocated argument lost its root";
-  let text = emit result.func result.allocation in
-  check (contains text "push rax") "stack arguments not emitted"
+  let text = emit pressure allocation in
+  (* rbp, then the seventh and eighth arguments. *)
+  check (occurrences text "\n  push " = 3) "stack arguments not pushed"
 
 let () =
-  List.iter
-    (fun register ->
-      check
-        (List.mem register N.Abi.callee_saved_registers)
-        "allocation pool contains a caller-saved register")
-    N.Allocation.registers
+  let disjoint a b = List.for_all (fun r -> not (List.mem r b)) a in
+  check
+    (List.for_all
+       (fun r -> List.mem r N.Abi.callee_saved_registers)
+       A.callee_saved)
+    "callee-saved pool holds a caller-saved register";
+  check
+    (List.for_all
+       (fun r -> List.mem r N.Abi.caller_saved_registers)
+       A.caller_saved)
+    "caller-saved pool holds a callee-saved register";
+  check
+    (disjoint A.registers R.[ Rax; Rdx; R10; R11; Rsp; Rbp ])
+    "the pool holds a reserved register"

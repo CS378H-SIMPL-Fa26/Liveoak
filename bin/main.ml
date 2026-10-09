@@ -268,8 +268,7 @@ let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) : unit =
               (Format.printf "%a@.@." Liveoak_backend.Native.Mir.pp_func)
               functions
         | Error error ->
-            Format.eprintf "%a@."
-              Liveoak_backend.Native.Prepared_function.pp_error error;
+            Format.eprintf "%a@." Liveoak_backend.Native.pp_error error;
             exit 1
       with Pass.Stop -> ())
 

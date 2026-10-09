@@ -46,7 +46,15 @@ let lea b ~dst ~src =
 let zero_extend_byte b ~dst ~src =
   line b "  movzx %s, %s" (Register.name W32 dst) (Register.name W8 src)
 
-type condition = Equal | Not_equal | Zero | Not_zero | Less | Greater
+type condition =
+  | Equal
+  | Not_equal
+  | Zero
+  | Not_zero
+  | Less
+  | Less_equal
+  | Greater
+  | Greater_equal
 
 let condition_suffix = function
   | Equal -> "e"
@@ -54,7 +62,9 @@ let condition_suffix = function
   | Zero -> "z"
   | Not_zero -> "nz"
   | Less -> "l"
+  | Less_equal -> "le"
   | Greater -> "g"
+  | Greater_equal -> "ge"
 
 let set b condition dst =
   line b "  set%s %s" (condition_suffix condition) (Register.name W8 dst)
@@ -105,29 +115,14 @@ let bytes b bytes =
   in
   line b "  .byte %s" (String.concat ", " values)
 
-let add b ~width ~dst ~src =
-  line b "  add %s, %s" (Register.name width dst) (Register.name width src)
-
 let add_immediate b ~width ~dst value =
   line b "  add %s, %Ld" (Register.name width dst) value
-
-let sub b ~width ~dst ~src =
-  line b "  sub %s, %s" (Register.name width dst) (Register.name width src)
 
 let sub_immediate b ~width ~dst value =
   line b "  sub %s, %Ld" (Register.name width dst) value
 
-let imul b ~width ~dst ~src =
-  line b "  imul %s, %s" (Register.name width dst) (Register.name width src)
-
 let xor b ~width ~dst ~src =
   line b "  xor %s, %s" (Register.name width dst) (Register.name width src)
-
-let xor_immediate b ~width ~dst value =
-  line b "  xor %s, %Ld" (Register.name width dst) value
-
-let cmp b ~width ~dst ~src =
-  line b "  cmp %s, %s" (Register.name width dst) (Register.name width src)
 
 let cmp_immediate b ~width ~dst value =
   line b "  cmp %s, %Ld" (Register.name width dst) value
@@ -135,4 +130,45 @@ let cmp_immediate b ~width ~dst value =
 let test b ~width ~dst ~src =
   line b "  test %s, %s" (Register.name width dst) (Register.name width src)
 
-let neg b ~width reg = line b "  neg %s" (Register.name width reg)
+module Operand = struct
+  type t = Register of Register.t | Immediate of int64 | Memory of Address.t
+end
+
+let operand width = function
+  | Operand.Register r -> Register.name width r
+  | Immediate n -> Int64.to_string n
+  | Memory address -> memory width address
+
+let two name ~width ~dst ~src =
+  match (dst, src) with
+  | Operand.Immediate _, _ -> invalid_arg ("x86: " ^ name ^ " into an immediate")
+  | Memory _, Operand.Memory _ ->
+      invalid_arg ("x86: " ^ name ^ " with two memory operands")
+  | _ ->
+      Printf.sprintf "  %s %s, %s" name (operand width dst) (operand width src)
+
+type arithmetic = Add | Sub | Imul | Xor | Cmp | Mov
+
+let arithmetic_name = function
+  | Add -> "add"
+  | Sub -> "sub"
+  | Imul -> "imul"
+  | Xor -> "xor"
+  | Cmp -> "cmp"
+  | Mov -> "mov"
+
+let arithmetic b op ~width ~dst ~src =
+  (match (op, dst) with
+  | Imul, Operand.Register _ | (Add | Sub | Xor | Cmp | Mov), _ -> ()
+  | Imul, _ -> invalid_arg "x86: imul writes a register");
+  line b "%s" (two (arithmetic_name op) ~width ~dst ~src)
+
+let imul_immediate b ~width ~dst ~src value =
+  (match src with
+  | Operand.Immediate _ -> invalid_arg "x86: imul of an immediate"
+  | _ -> ());
+  line b "  imul %s, %s, %Ld" (Register.name width dst) (operand width src)
+    value
+
+let negate b ~width dst = line b "  neg %s" (operand width dst)
+let push_operand b src = line b "  push %s" (operand W64 src)

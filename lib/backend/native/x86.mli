@@ -8,6 +8,7 @@ module Address : sig
   val base : Register.t -> t
   val base_disp : Register.t -> int -> t
   val rip : string -> t
+  val to_string : t -> string
 end
 
 val load :
@@ -28,7 +29,15 @@ val immediate :
 val lea : Buffer.t -> dst:Register.t -> src:Address.t -> unit
 val zero_extend_byte : Buffer.t -> dst:Register.t -> src:Register.t -> unit
 
-type condition = Equal | Not_equal | Zero | Not_zero | Less | Greater
+type condition =
+  | Equal
+  | Not_equal
+  | Zero
+  | Not_zero
+  | Less
+  | Less_equal
+  | Greater
+  | Greater_equal
 
 val set : Buffer.t -> condition -> Register.t -> unit
 val branch : Buffer.t -> condition -> string -> unit
@@ -60,28 +69,13 @@ val long : Buffer.t -> int -> unit
 val zero : Buffer.t -> int -> unit
 val quad : Buffer.t -> int64 -> unit
 
-val add :
-  Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
-
 val add_immediate :
   Buffer.t -> width:Register.width -> dst:Register.t -> int64 -> unit
-
-val sub :
-  Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
 
 val sub_immediate :
   Buffer.t -> width:Register.width -> dst:Register.t -> int64 -> unit
 
-val imul :
-  Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
-
 val xor :
-  Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
-
-val xor_immediate :
-  Buffer.t -> width:Register.width -> dst:Register.t -> int64 -> unit
-
-val cmp :
   Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
 
 val cmp_immediate :
@@ -90,4 +84,32 @@ val cmp_immediate :
 val test :
   Buffer.t -> width:Register.width -> dst:Register.t -> src:Register.t -> unit
 
-val neg : Buffer.t -> width:Register.width -> Register.t -> unit
+(** {1 Instructions over general operands} *)
+
+module Operand : sig
+  type t = Register of Register.t | Immediate of int64 | Memory of Address.t
+end
+
+type arithmetic = Add | Sub | Imul | Xor | Cmp | Mov
+
+val arithmetic :
+  Buffer.t ->
+  arithmetic ->
+  width:Register.width ->
+  dst:Operand.t ->
+  src:Operand.t ->
+  unit
+(** [op dst, src]. Rejects an immediate destination, two memory operands, and an
+    [imul] that does not write a register. *)
+
+val imul_immediate :
+  Buffer.t ->
+  width:Register.width ->
+  dst:Register.t ->
+  src:Operand.t ->
+  int64 ->
+  unit
+(** The three-operand [imul dst, src, imm]. *)
+
+val negate : Buffer.t -> width:Register.width -> Operand.t -> unit
+val push_operand : Buffer.t -> Operand.t -> unit
