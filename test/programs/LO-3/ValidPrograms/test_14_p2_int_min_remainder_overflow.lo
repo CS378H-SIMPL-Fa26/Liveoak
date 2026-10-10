@@ -1,0 +1,22 @@
+// good test case
+// INT_MIN remainder -1 must bypass native idiv overflow; WASM rem_s already returns zero.
+// main method return value: 87
+// Author: RaviTejGuntuku (Fall 2026)
+
+class Remainder() {
+    int remainder(int dividend, int divisor) {
+        return (dividend % divisor);
+    }
+}
+
+class Main() {
+    int main() {
+        Remainder target;
+        int minimum;
+        int result;
+        target = new Remainder();
+        minimum = ((~2147483647) + (~1));
+        result = target.remainder(minimum, (~1));
+        if ((result = 0)) { return 87; } else { return 1; }
+    }
+}

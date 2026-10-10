@@ -1,0 +1,45 @@
+// good test case
+// Integers needed after division must survive cdq/idiv overwriting eax and edx.
+// main method return value: 85
+// Author: RaviTejGuntuku (Fall 2026)
+
+class DivisionClobbers() {
+    int verify(int seed, int dividend, int divisor) {
+        int quotient;
+        int v1;
+        int v2;
+        int v3;
+        int v4;
+        int v5;
+        int v6;
+        int v7;
+        int v8;
+        v1 = (seed + 1);
+        v2 = (seed + 2);
+        v3 = (seed + 3);
+        v4 = (seed + 4);
+        v5 = (seed + 5);
+        v6 = (seed + 6);
+        v7 = (seed + 7);
+        v8 = (seed + 8);
+        quotient = (dividend / divisor);
+        if ((!(quotient = 14))) { return 9; } else { ; }
+        if ((!(v1 = 41))) { return 1; } else { ; }
+        if ((!(v2 = 42))) { return 2; } else { ; }
+        if ((!(v3 = 43))) { return 3; } else { ; }
+        if ((!(v4 = 44))) { return 4; } else { ; }
+        if ((!(v5 = 45))) { return 5; } else { ; }
+        if ((!(v6 = 46))) { return 6; } else { ; }
+        if ((!(v7 = 47))) { return 7; } else { ; }
+        if ((!(v8 = 48))) { return 8; } else { ; }
+        return 85;
+    }
+}
+
+class Main() {
+    int main() {
+        DivisionClobbers target;
+        target = new DivisionClobbers();
+        return target.verify(40, 100, 7);
+    }
+}

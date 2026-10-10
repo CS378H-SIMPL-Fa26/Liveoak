@@ -1,0 +1,21 @@
+// good test case
+// Assigning y - x into x tests operand preservation in destructive native subtraction.
+// main method return value: 88
+// Author: RaviTejGuntuku (Fall 2026)
+
+class Subtraction() {
+    int subtract(int x, int y) {
+        x = (y - x);
+        return x;
+    }
+}
+
+class Main() {
+    int main() {
+        Subtraction target;
+        int result;
+        target = new Subtraction();
+        result = target.subtract(3, 10);
+        if ((result = 7)) { return 88; } else { return 1; }
+    }
+}

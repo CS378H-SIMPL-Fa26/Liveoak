@@ -1,0 +1,23 @@
+// good test case
+// INT_MIN / -1 returns INT_MIN normally; neighboring operands check the native overflow guard.
+// main method return value: 91
+// Author: RaviTejGuntuku (Fall 2026)
+
+class Division() {
+    int divide(int dividend, int divisor) {
+        return (dividend / divisor);
+    }
+}
+
+class Main() {
+    int main() {
+        Division target;
+        int minimum;
+        target = new Division();
+        minimum = ((~2147483647) + (~1));
+        if ((!(target.divide(minimum, (~1)) = minimum))) { return 1; } else { ; }
+        if ((!(target.divide(minimum, 1) = minimum))) { return 2; } else { ; }
+        if ((!(target.divide((minimum + 1), (~1)) = 2147483647))) { return 3; } else { ; }
+        return 91;
+    }
+}

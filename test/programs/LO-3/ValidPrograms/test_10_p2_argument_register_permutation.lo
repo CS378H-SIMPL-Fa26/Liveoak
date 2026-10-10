@@ -1,0 +1,26 @@
+// good test case
+// Reversing five register arguments tests cyclic moves during native call setup.
+// main method return value: 83
+// Author: RaviTejGuntuku (Fall 2026)
+
+class Permutation() {
+    int verify(int a, int b, int c, int d, int e) {
+        if ((!(a = 55))) { return 1; } else { ; }
+        if ((!(b = 44))) { return 2; } else { ; }
+        if ((!(c = 33))) { return 3; } else { ; }
+        if ((!(d = 22))) { return 4; } else { ; }
+        if ((!(e = 11))) { return 5; } else { ; }
+        return 83;
+    }
+    int reverse(int a, int b, int c, int d, int e) {
+        return this.verify(e, d, c, b, a);
+    }
+}
+
+class Main() {
+    int main() {
+        Permutation target;
+        target = new Permutation();
+        return target.reverse(11, 22, 33, 44, 55);
+    }
+}

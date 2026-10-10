@@ -1,0 +1,25 @@
+// good test case
+// A computed integer used after a helper call tests native register preservation.
+// main method return value: 84
+// Author: RaviTejGuntuku (Fall 2026)
+
+class Preservation() {
+    int helper(int a, int b, int c, int d, int e) {
+        return (((a * b) + (c * d)) - e);
+    }
+    int verify(int seed) {
+        int saved;
+        int result;
+        saved = (seed + 17);
+        result = this.helper(3, 4, 5, 6, 7);
+        if ((saved = 22)) { return 84; } else { return 1; }
+    }
+}
+
+class Main() {
+    int main() {
+        Preservation target;
+        target = new Preservation();
+        return target.verify(5);
+    }
+}

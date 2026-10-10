@@ -1,5 +1,8 @@
 # Conformance runner
 
+For the contributed P2 programs and the assembly check that rejects spilling
+every arithmetic intermediate, see [P2 codegen tests](../P2_TESTS.md).
+
 `lo_test_runner` runs the course conformance suite (`lo-testing`) against
 `liveoakc` and reports, test by test and mode by mode, whether the compiler
 did what each test's header demands.
