@@ -11,11 +11,10 @@ type t =
   | Terminate_closed_block
   | Unfinished_block  (** The four above are builder-protocol misuses. *)
   | Void_call_in_expression
-  | Downcast_to_non_class
   | Void_variable
   | Break_outside_loop
   | Non_void_fall_through
-  | Unknown_preamble_method
-      (** The six above are broken typechecker guarantees. *)
+      (** The four above are broken typechecker guarantees. *)
+  | Prim_arity  (** A broken desugarer guarantee. *)
 
 val to_string : t -> string

@@ -181,6 +181,52 @@ The check pipeline: parse then well-formedness checks.
           (locals)
           (block
             (return (typed int (int 0))))))))
+  === after desugar ===
+  (program
+    (class Input
+      (fields)
+      (constructors)
+      (methods
+        (method int read_int (formals)
+          (locals)
+          (intrinsic read_int))
+        (method bool read_bool (formals)
+          (locals)
+          (intrinsic read_bool))
+        (method String read_string (formals)
+          (locals)
+          (intrinsic read_string))
+        (method bool eof (formals)
+          (locals)
+          (intrinsic eof))))
+    (class Output
+      (fields)
+      (constructors)
+      (methods
+        (method void print_int (formals (0 arg0 int))
+          (locals)
+          (intrinsic print_int))
+        (method void print_bool (formals (0 arg0 bool))
+          (locals)
+          (intrinsic print_bool))
+        (method void print_string (formals (0 arg0 String))
+          (locals)
+          (intrinsic print_string))
+        (method void println (formals)
+          (locals)
+          (intrinsic println))))
+    (class Main
+      (fields)
+      (constructors
+        (constructor Main 0
+          (formals)
+          (locals)
+          (body)))
+      (methods
+        (method int main (formals)
+          (locals)
+          (block
+            (return (typed int (int 0))))))))
   === after layout ===
   (layout
     (class Input

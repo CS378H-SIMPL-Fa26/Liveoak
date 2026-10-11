@@ -114,5 +114,6 @@ pipeline.
   === after resolve ===
   === after typecheck ===
   === after entrypoint ===
+  === after desugar ===
   === after layout ===
   $ liveoakc check -stop-after layout examples/lo4/test_1_self_method_call.lo

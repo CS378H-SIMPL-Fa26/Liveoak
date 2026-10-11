@@ -12,28 +12,9 @@ val empty_string : Loir.Operand.t
 val preamble_object : Liveoak_sema.Global.t -> Loir.Operand.t
 (** The [in], [out] or [err] object the preamble provides. *)
 
-val cast_check :
-  Loir_builder.t -> Loir.Operand.t -> target:Loir.class_name -> value
-
-val instance_of :
-  Loir_builder.t -> Loir.Operand.t -> target:Loir.class_name -> value
-
-val string_concat : Loir_builder.t -> Loir.Operand.t -> Loir.Operand.t -> value
-val string_repeat : Loir_builder.t -> Loir.Operand.t -> Loir.Operand.t -> value
-val string_reverse : Loir_builder.t -> Loir.Operand.t -> value
-
-val string_compare : Loir_builder.t -> Loir.Operand.t -> Loir.Operand.t -> value
-(** Negative, zero or positive, as the ordering of the two strings. *)
-
-val preamble_call :
-  Loir_builder.t ->
-  Liveoak_sema.Global.t ->
-  name:Loir.method_name ->
-  ret:Loir.ty ->
-  args:Loir.Operand.t list ->
-  (Loir_builder.t * Loir.Operand.t option, Lower_error.t) result
-(** An [Input] or [Output] method. The stream an [Output] writes to is passed as
-    a trailing argument, so [out] and [err] share one routine. *)
+val prim : Loir_builder.t -> Dast.Expr.prim -> Loir.Operand.t list -> value
+(** The primitive's routine on its operands, or [Prim_arity] when they are not
+    the primitive's own. *)
 
 module Initialize : sig
   (** The values uninitialized data starts out as. LiveOak has no uninitialized
@@ -50,7 +31,7 @@ module Initialize : sig
 
   val locals :
     Loir_builder.t ->
-    Liveoak_sema.Typed_ast.Var.t list ->
+    Dast.Var.t list ->
     (Loir_builder.t, Lower_error.t) result
   (** Every local set to its default, before the body runs. *)
 end

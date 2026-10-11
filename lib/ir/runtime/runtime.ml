@@ -2,7 +2,7 @@ open Liveoak_frontend
 open Loir
 open Loir_builder
 open Core.Result.Let_syntax
-module T = Liveoak_sema.Typed_ast
+module T = Dast
 module Global = Liveoak_sema.Global
 
 let class_descriptor name = Operand.Global ("lo.class." ^ name)
@@ -23,62 +23,17 @@ let call builder ty callee args =
 let alloc builder class_name =
   call builder TPtr "lo_alloc" [ class_descriptor class_name ]
 
-let cast_check builder operand ~target =
-  call builder TPtr "lo_cast_check" [ operand; class_descriptor target ]
-
-let instance_of builder operand ~target =
-  call builder TBool "lo_instanceof" [ operand; class_descriptor target ]
-
-let string_concat builder lhs rhs =
-  call builder TPtr "lo_string_concat" [ lhs; rhs ]
-
-let string_repeat builder lhs rhs =
-  call builder TPtr "lo_string_repeat" [ lhs; rhs ]
-
-let string_compare builder lhs rhs =
-  call builder TInt "lo_string_compare" [ lhs; rhs ]
-
-let string_reverse builder operand =
-  call builder TPtr "lo_string_reverse" [ operand ]
-
-(* [Output] methods take the stream as a trailing argument. *)
-let stream : Global.t -> Operand.t list = function
-  | In -> []
-  | Out -> [ Int 0l ]
-  | Err -> [ Int 1l ]
-
-let routine : Global.t -> method_name -> symbol option = function
-  | In -> (
-      function
-      | "read_int" -> Some "lo_read_int"
-      | "read_bool" -> Some "lo_read_bool"
-      | "read_string" -> Some "lo_read_string"
-      | "eof" -> Some "lo_eof"
-      | _ -> None)
-  | Out | Err -> (
-      function
-      | "print_int" -> Some "lo_print_int"
-      | "print_bool" -> Some "lo_print_bool"
-      | "print_string" -> Some "lo_print_string"
-      | "println" -> Some "lo_println"
-      | _ -> None)
-
-let preamble_call builder global ~name ~ret ~args =
-  let%bind callee =
-    match routine global name with
-    | Some callee -> Ok callee
-    | None -> Error Lower_error.Unknown_preamble_method
-  in
-  let builder, dest =
-    if ret = TVoid then (builder, None)
-    else
-      let builder, temp = fresh_temp builder ret in
-      (builder, Some temp)
-  in
-  let%bind builder =
-    emit builder (Instr.Call { dest; callee; args = args @ stream global })
-  in
-  Ok (builder, Option.map (fun temp -> Operand.Temp temp) dest)
+let prim builder (prim : T.Expr.prim) operands =
+  match (prim, operands) with
+  | String_concat, [ _; _ ] -> call builder TPtr "lo_string_concat" operands
+  | String_repeat, [ _; _ ] -> call builder TPtr "lo_string_repeat" operands
+  | String_compare, [ _; _ ] -> call builder TInt "lo_string_compare" operands
+  | String_reverse, [ _ ] -> call builder TPtr "lo_string_reverse" operands
+  | Cast_check target, [ operand ] ->
+      call builder TPtr "lo_cast_check" [ operand; class_descriptor target ]
+  | Instance_of target, [ operand ] ->
+      call builder TBool "lo_instanceof" [ operand; class_descriptor target ]
+  | _ -> Error Lower_error.Prim_arity
 
 (** Uninitialized data. LiveOak's defaults are a language rule, not something
     the runtime dictates, but every one of them is either the zero fill

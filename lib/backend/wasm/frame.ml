@@ -1,4 +1,4 @@
-open Liveoak_sema
+module Dast = Liveoak_ir.Dast
 open Assembly
 module Ty = Liveoak_frontend.Ty
 
@@ -20,8 +20,8 @@ let i32 n = "i32.const " ^ Int.to_string n
 type t = {
   symbol : string;
   signature : Signature.t;
-  formals : Typed_ast.Var.t list;
-  locals : Typed_ast.Var.t list;
+  formals : Dast.Var.t list;
+  locals : Dast.Var.t list;
 }
 
 type claimed = { slots : int; locals : int }
@@ -34,7 +34,7 @@ let variables frame = List.length frame.formals + List.length frame.locals
 let fp frame = this frame + variables frame
 let result_local frame = fp frame + 1
 
-let of_method (m : Typed_ast.Method.t) =
+let of_method (m : Dast.Method.t) =
   {
     symbol = Abi_constants.method_symbol ~owner:m.target.owner m.target.name;
     signature = Abi_constants.signature_of m.target;
@@ -42,7 +42,7 @@ let of_method (m : Typed_ast.Method.t) =
     locals = m.locals;
   }
 
-let of_constructor (c : Typed_ast.Constructor.t) =
+let of_constructor (c : Dast.Constructor.t) =
   {
     symbol =
       Abi_constants.constructor_symbol ~owner:c.target.owner
@@ -65,7 +65,7 @@ let of_entry () =
 
 type place = Slot of int | Local of int
 
-let place frame (v : Typed_ast.Var.t) =
+let place frame (v : Dast.Var.t) =
   if Abi_constants.is_pointer v.ty then Slot (this frame + v.slot)
   else Local (this frame + v.slot)
 
@@ -104,16 +104,14 @@ let write frame place value =
    string; everything else — class-typed locals, scalars' unused roots,
    temporaries — as null. *)
 let initial_roots frame (claimed : claimed) =
-  let variable (v : Typed_ast.Var.t) =
+  let variable (v : Dast.Var.t) =
     if not (Abi_constants.is_pointer v.ty) then i32 0
     else if v.slot < List.length frame.formals then
       local_get (this frame + v.slot)
     else if Ty.equal v.ty String then "i32.const " ^ Abi_constants.empty_string
     else i32 0
   in
-  let by_slot =
-    List.sort (fun (a : Typed_ast.Var.t) b -> compare a.slot b.slot)
-  in
+  let by_slot = List.sort (fun (a : Dast.Var.t) b -> compare a.slot b.slot) in
   (if has_receiver frame then [ local_get 0 ] else [])
   @ List.map variable (by_slot (frame.formals @ frame.locals))
   @ List.init claimed.slots (fun _ -> i32 0)

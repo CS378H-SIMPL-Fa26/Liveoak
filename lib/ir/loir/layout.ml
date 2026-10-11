@@ -1,6 +1,6 @@
 open Liveoak_support
 open Liveoak_frontend
-module T = Liveoak_sema.Typed_ast
+module T = Dast
 module String_map = Map.Make (String)
 
 type class_ = {
@@ -40,8 +40,9 @@ let rec literals_of_expr (e : T.Expr.t) =
   | New (_, actuals) -> List.concat_map literals_of_expr actuals
   | MethodCall { receiver; target; actuals; _ } ->
       target.name :: List.concat_map literals_of_expr (receiver :: actuals)
-  | Unary (_, x) | Cast (_, x) | InstanceOf (x, _) -> literals_of_expr x
+  | Unary (_, x) -> literals_of_expr x
   | Binary (_, l, r) -> literals_of_expr l @ literals_of_expr r
+  | Prim (_, operands) -> List.concat_map literals_of_expr operands
   | Cond (c, a, b) ->
       literals_of_expr c @ literals_of_expr a @ literals_of_expr b
 

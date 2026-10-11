@@ -217,3 +217,13 @@ end
 type t = Program of Class.t list
 
 val dump : Format.formatter -> t -> unit
+
+(** {1 Printers for the pieces later trees share} *)
+
+val sexp_of_var : Var.t -> Sexp.t
+val sexp_of_field : Field.t -> Sexp.t
+val binding_words : Binding.t -> string list
+val target_words : Target.t -> string list
+val sexp_of_method_ref : Method_ref.t -> Sexp.t
+val sexp_of_constructor_ref : Constructor_ref.t -> Sexp.t
+val string_of_intrinsic : Method.intrinsic -> string

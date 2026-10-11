@@ -4,16 +4,29 @@
 
 type value := (Loir_builder.t * Loir.Operand.t, Lower_error.t) result
 
-val lower : Loir_builder.t -> Liveoak_sema.Typed_ast.Expr.t -> value
+val lower : Loir_builder.t -> Dast.Expr.t -> value
 
 val lower_list :
   Loir_builder.t ->
-  Liveoak_sema.Typed_ast.Expr.t list ->
+  Dast.Expr.t list ->
   (Loir_builder.t * Loir.Operand.t list, Lower_error.t) result
 (** Left to right, which is the order LiveOak evaluates actuals in. *)
 
+val lower_new :
+  Loir_builder.t -> Dast.Constructor_ref.t -> Dast.Expr.t list -> value
+(** A new object: actuals left to right, allocation, then the constructor. *)
+
 val call :
   Loir_builder.t ->
-  Liveoak_sema.Typed_ast.Expr.call ->
+  Dast.Expr.call ->
   (Loir_builder.t * Loir.Operand.t option, Lower_error.t) result
 (** [None] when the callee returns void, so a call statement can discard it. *)
+
+val branch :
+  Loir_builder.t ->
+  Dast.Expr.t ->
+  if_true:Loir.label ->
+  if_false:Loir.label ->
+  (Loir_builder.t, Lower_error.t) result
+(** Closes the open block, jumping to [if_true] or [if_false] on a boolean
+    without materializing it where it can: [&], [|] and [!] become jumps. *)

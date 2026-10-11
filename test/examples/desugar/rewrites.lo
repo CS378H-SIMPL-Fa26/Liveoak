@@ -1,0 +1,20 @@
+// Every rewrite the desugar pass makes, once each.
+
+class Main () {
+    int main() {
+        String s;
+        A a;
+        B b;
+        s = (("ab" + "c") * 2);
+        s = (~ s);
+        if ((((s < "x") | (s > "y")) & (!(s = "z")))) { out.print_string(s); } else { ; }
+        a = ((A) new B());
+        b = ((B) a);
+        if ((a instanceof B)) { out.println(); } else { ; }
+        return 0;
+    }
+}
+
+class A ( ) [ A() { ; } ] { }
+
+class B extends A ( ) [ B() { super(); } ] { }
