@@ -246,9 +246,9 @@ let dump ppf t =
          ]))
 
 (* The pass cannot reject a program; a crash here means the typechecker's
-   output broke a promise, which the type-check sentinel reports. *)
+   output broke a promise, a compiler bug. *)
 let pass : (T.t, T.t * t) Pass.t =
-  Pass.make ~name:"layout" ~sentinel:Error_code.E_TYPE_CHECK_OTHER
+  Pass.make ~name:"layout" ~sentinel:Error_code.E_INTERNAL
     ~pp:(fun ppf (_, layout) -> dump ppf layout)
     ~pp_in:T.dump
     (fun program -> (program, of_program program))

@@ -75,6 +75,7 @@ let code_name : Error_code.t -> string = function
   | E_NO_MAIN_METHOD -> "E_NO_MAIN_METHOD"
   | E_MAIN_METHOD_SIGNATURE -> "E_MAIN_METHOD_SIGNATURE"
   | E_ENTRY_POINT_OTHER -> "E_ENTRY_POINT_OTHER"
+  | E_INTERNAL -> "E_INTERNAL"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit
     =
