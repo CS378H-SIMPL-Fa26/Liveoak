@@ -95,3 +95,30 @@ division, and a compare against a load uses the memory operand.
   .L5:
     ret %$join0.6
   }
+
+Selection and emission are the pipeline's select and x86 passes. The x86 dump
+is the assembly native-asm writes, and -stop-after select writes none:
+
+  $ liveoakc native-asm -dump-after x86 examples/lo0/minimal.lo 2>&1 >/dev/null | sed -n '1p;/^lo.user.Main.main:/,/^.size lo.user.Main.main/p'
+  === after x86 ===
+  lo.user.Main.main:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    lea rax, [rbp-32]
+    mov QWORD PTR [rax], 0
+    mov DWORD PTR [rax+8], 1
+    mov QWORD PTR [rbp-16], 0
+    mov QWORD PTR [rbp-16], rdi
+    lea rdi, [rbp-32]
+    call lo_push_frame
+  .Lf0_lo_user_Main_main_lo_user_Main_main:
+    mov DWORD PTR [rbp-8], 0
+  .Lf0_lo_user_Main_main_epilogue:
+    call lo_pop_frame
+    mov eax, DWORD PTR [rbp-8]
+    leave
+    ret
+  .size lo.user.Main.main, .-lo.user.Main.main
+
+  $ liveoakc native-asm -stop-after select examples/lo0/minimal.lo
