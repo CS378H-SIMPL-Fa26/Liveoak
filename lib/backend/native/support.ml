@@ -52,18 +52,19 @@ let emit_literal b i bytes =
   X86.long b (String.length bytes);
   emit_bytes b bytes
 
-let method_names (program : Loir.t) =
+let method_names (functions : Mir.func list) =
   let add acc name = if List.mem name acc then acc else acc @ [ name ] in
   List.fold_left
-    (fun acc (f : Loir.Func.t) ->
+    (fun acc (f : Mir.func) ->
       List.fold_left
-        (fun acc (block : Loir.Block.t) ->
+        (fun acc (block : Mir.block) ->
           List.fold_left
             (fun acc -> function
-              | I.Nullcheck { method_name; _ } -> add acc method_name | _ -> acc)
+              | Mir.Nullcheck { method_name; _ } -> add acc method_name
+              | _ -> acc)
             acc block.instrs)
         acc f.blocks)
-    [] program.functions
+    [] functions
 
 let emit_data b (p : Loir.t) names =
   X86.section b ".rodata";

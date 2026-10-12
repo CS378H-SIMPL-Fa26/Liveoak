@@ -1,0 +1,29 @@
+// good test case
+// Comparisons both as branch conditions and as boolean values, through nested &, | and !
+// main method return value: 93
+// Author: Liveoak team (Fall 2026)
+
+class Main() {
+    int main() {
+        int i;
+        int n;
+        bool b;
+        bool c;
+        String s;
+        n = 0;
+        i = 0;
+        while ((i < 20)) {
+            b = (((i > 3) & (i < 15)) | (i = 0));
+            c = (! ((i % 3) = 0));
+            if ((b & c)) { n = (n + i); } else { ; }
+            if ((! b)) { n = (n + 100); } else { ; }
+            if ((b | (c & (i > 17)))) { n = (n + 1); } else { ; }
+            i = (i + 1);
+        }
+        s = "m";
+        if (((s < "n") & (! (s > "n")))) { n = (n + 1000); } else { ; }
+        out.print_int(n);
+        out.println();
+        return (n % 256);
+    }
+}

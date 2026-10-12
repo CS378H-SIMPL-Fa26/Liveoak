@@ -1,29 +1,27 @@
-(** Whole-function locations, independent of stack layout. *)
-
-module Vreg = Liveoak_ir.Loir_liveness.Vreg
+(** Where each virtual register lives for the whole function: a machine
+    register, or its stack home. *)
 
 type location = Register of Register.t | Stack
 type t
 
-val spill_everything : Liveoak_ir.Loir.Func.t -> t
-val location : t -> Vreg.t -> location
-val type_of_vreg : t -> Vreg.t -> Liveoak_ir.Loir.ty
+val callee_saved : Register.t list
+(** [rbx], [r12]–[r15]: the registers a value may keep across a call. *)
+
+val caller_saved : Register.t list
+(** [rcx], [rsi], [rdi], [r8], [r9]: free between calls. [rax], [rdx], [r10] and
+    [r11] are never allocated; division, call results and the rewrite's fixups
+    and reloads use them. *)
 
 val registers : Register.t list
-(** Scalar and pointer allocation pool; excludes emitter scratch registers. *)
+(** The whole pool, caller-saved first. *)
 
-val assign : t -> Vreg.t -> Register.t -> t
-(** Rejects unknown virtual registers, unsupported types, and registers outside
-    the pool. *)
+val spill_everything : Mir.func -> t
+val location : t -> Mir.Vreg.t -> location
 
-val spill : t -> Vreg.t -> t
+val assign : t -> Mir.Vreg.t -> Register.t -> t
+(** Rejects an unknown virtual register and a register outside the pool. *)
 
-val virtual_registers : t -> (Vreg.t * Liveoak_ir.Loir.ty) list
-(** In [Vreg.compare] order. *)
+val spill : t -> Mir.Vreg.t -> t
 
 val used_callee_saved : t -> Register.t list
-(** Unique assigned registers, in ABI order. *)
-
-val validate : t -> Liveoak_ir.Loir.Func.t -> unit
-(** Rejects mismatched declarations. Interference remains the allocator's
-    responsibility. *)
+(** Distinct assigned callee-saved registers, in pool order. *)

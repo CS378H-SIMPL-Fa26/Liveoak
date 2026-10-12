@@ -1,4 +1,4 @@
-val method_names : Liveoak_ir.Loir.t -> string list
+val method_names : Mir.func list -> string list
 (** Static objects and executable adapters required by the native runtime. *)
 
 val emit_data : Buffer.t -> Liveoak_ir.Loir.t -> string list -> unit

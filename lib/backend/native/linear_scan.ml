@@ -1,137 +1,96 @@
-module Loir = Liveoak_ir.Loir
-module Liveness = Liveoak_ir.Loir_liveness
+module Live = Mir_liveness
 
-type allocated = { func : Loir.Func.t; allocation : Allocation.t }
-
-type error =
-  | Preparation_error of Prepared_function.error
-  | Invalid_register_pool
-  | Invalid_declarations of string
-
-type interval = { vreg : Allocation.Vreg.t; start : int; end_exclusive : int }
+type interval = {
+  vreg : Mir.Vreg.t;
+  start : int;
+  end_exclusive : int;
+  crosses_call : bool;
+}
 
 let start_order a b =
   let order = Int.compare a.start b.start in
   if order <> 0 then order
   else
     let order = Int.compare a.end_exclusive b.end_exclusive in
-    if order <> 0 then order else Liveness.Vreg.compare a.vreg b.vreg
+    if order <> 0 then order else Mir.Vreg.compare a.vreg b.vreg
 
-let end_order a b =
+(* The interval to spill first: the one that ends last, and of equal ends the
+   one that started earlier, so the register it frees stays free longest. *)
+let spill_order a b =
   let order = Int.compare a.end_exclusive b.end_exclusive in
   if order <> 0 then order
   else
-    (* Prefer spilling the earlier start when ends tie. The final vreg
-       comparison makes both active ordering and victim selection deterministic. *)
     let order = Int.compare b.start a.start in
-    if order <> 0 then order else Liveness.Vreg.compare a.vreg b.vreg
+    if order <> 0 then order else Mir.Vreg.compare a.vreg b.vreg
 
-let allocation_intervals prepared =
-  let liveness = Prepared_function.liveness prepared in
-  let params = (Prepared_function.func prepared).params in
-  Liveness.intervals liveness
-  |> Liveness.Vreg_map.bindings
-  |> List.filter_map (fun (vreg, (live : Liveness.live_interval)) ->
-      match Liveness.type_of_vreg liveness vreg with
-      | Some (Loir.TInt | Loir.TBool | Loir.TPtr) ->
-          let start =
-            match vreg with
-            (* The prologue assigns every parameter before the body runs, so
-               their registers must be distinct even when first uses differ. *)
-            | Allocation.Vreg.Var name when List.mem_assoc name params -> 0
-            | _ -> live.first
-          in
-          let end_exclusive =
-            match Liveness.facts_at_position liveness live.last with
-            (* A final write still executes even when its result is unused.
-               Hold its register until the following position; it must not
-               expire before that write executes. *)
-            | Some facts when Liveness.Vreg_set.mem vreg facts.def ->
-                live.last + 1
-            (* The emitter reads operands before writing the result, allowing
-               a last read to hand its register to that instruction's result. *)
-            | _ -> live.last
-          in
-          Some { vreg; start; end_exclusive }
-      | _ -> None)
+let intervals (f : Mir.func) liveness =
+  let crossing = Live.crosses_call liveness in
+  let is_param v = List.exists (Mir.Vreg.equal v) f.params in
+  Live.intervals liveness |> Mir.Vreg_map.bindings
+  |> List.map (fun (vreg, (live : Live.live_interval)) ->
+      let start = if is_param vreg then 0 else live.first in
+      let end_exclusive =
+        match Live.facts_at_position liveness live.last with
+        | Some facts when Mir.Vreg_set.mem vreg facts.def -> live.last + 1
+        | _ -> live.last
+      in
+      {
+        vreg;
+        start;
+        end_exclusive = max end_exclusive (start + 1);
+        crosses_call = is_param vreg || Mir.Vreg_set.mem vreg crossing;
+      })
   |> List.sort start_order
 
 type active = { interval : interval; register : Register.t }
 
-let activate active interval register =
-  { interval; register } :: active
-  |> List.sort (fun a b -> end_order a.interval b.interval)
+let check_pool name pool default =
+  if
+    List.length (List.sort_uniq compare pool) <> List.length pool
+    || List.exists (fun r -> not (List.mem r default)) pool
+  then invalid_arg ("native allocation: invalid " ^ name ^ " pool")
 
-let scan_intervals registers intervals initial =
+let allocate ?(caller_saved = Allocation.caller_saved)
+    ?(callee_saved = Allocation.callee_saved) f liveness =
+  check_pool "caller-saved" caller_saved Allocation.caller_saved;
+  check_pool "callee-saved" callee_saved Allocation.callee_saved;
+  let allowed interval =
+    if interval.crosses_call then callee_saved else caller_saved @ callee_saved
+  in
   let rec scan allocation active = function
     | [] -> allocation
-    | current :: remaining -> (
+    | current :: rest -> (
+        (* Expire: a span ending at the new start has handed its register on. *)
         let active =
-          List.filter
-            (fun entry -> entry.interval.end_exclusive > current.start)
-            active
+          List.filter (fun a -> a.interval.end_exclusive > current.start) active
         in
-        let free =
-          List.find_opt
-            (fun reg ->
-              not (List.exists (fun entry -> entry.register = reg) active))
-            registers
+        let allowed = allowed current in
+        let held register =
+          List.exists (fun a -> a.register = register) active
         in
-        match free with
+        match List.find_opt (fun r -> not (held r)) allowed with
         | Some register ->
-            let allocation =
-              Allocation.assign allocation current.vreg register
-            in
-            scan allocation (activate active current register) remaining
+            scan
+              (Allocation.assign allocation current.vreg register)
+              ({ interval = current; register } :: active)
+              rest
         | None -> (
-            match List.rev active with
-            | victim :: rest when end_order victim.interval current > 0 ->
-                (* Locations apply to the whole function, and emission happens
-                   after allocation. Eviction makes every access to the victim
-                   use its stack home; no transfer at this position is needed. *)
+            let candidates =
+              List.filter (fun a -> List.mem a.register allowed) active
+              |> List.sort (fun a b -> spill_order b.interval a.interval)
+            in
+            match candidates with
+            | victim :: _ when spill_order victim.interval current > 0 ->
                 let allocation =
-                  Allocation.spill allocation victim.interval.vreg
+                  Allocation.assign
+                    (Allocation.spill allocation victim.interval.vreg)
+                    current.vreg victim.register
                 in
-                let allocation =
-                  Allocation.assign allocation current.vreg victim.register
+                let active =
+                  { interval = current; register = victim.register }
+                  :: List.filter (fun a -> a != victim) active
                 in
-                scan allocation
-                  (activate (List.rev rest) current victim.register)
-                  remaining
-            | _ -> scan allocation active remaining))
+                scan allocation active rest
+            | _ -> scan allocation active rest))
   in
-  scan initial [] intervals
-
-let allocate_prepared ?(registers = Allocation.registers) prepared =
-  let open Core.Result.Let_syntax in
-  let%bind () =
-    if
-      List.length (List.sort_uniq compare registers) <> List.length registers
-      || List.exists
-           (fun reg -> not (List.mem reg Allocation.registers))
-           registers
-    then Error Invalid_register_pool
-    else Ok ()
-  in
-  let%map initial =
-    try Ok (Allocation.spill_everything (Prepared_function.func prepared))
-    with Invalid_argument message -> Error (Invalid_declarations message)
-  in
-  scan_intervals registers (allocation_intervals prepared) initial
-
-let allocate ?registers func =
-  let open Core.Result.Let_syntax in
-  let%bind prepared =
-    Result.map_error
-      (fun error -> Preparation_error error)
-      (Prepared_function.create func)
-  in
-  let%map allocation = allocate_prepared ?registers prepared in
-  { func = Prepared_function.func prepared; allocation }
-
-let pp_error formatter = function
-  | Preparation_error error -> Prepared_function.pp_error formatter error
-  | Invalid_register_pool ->
-      Format.pp_print_string formatter
-        "registers must be a unique subset of the allocation pool"
-  | Invalid_declarations message -> Format.pp_print_string formatter message
+  scan (Allocation.spill_everything f) [] (intervals f liveness)

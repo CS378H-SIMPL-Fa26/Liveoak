@@ -1,14 +1,13 @@
 type t
-(** A validated, reachable function and the analyses of that exact function.
-    Construction validates the original CFG before pruning unreachable blocks.
-*)
+(** A function ready for register allocation: its unreachable blocks removed,
+    its instructions selected, and the liveness of that machine code. *)
 
-type error =
-  | Cfg_errors of Liveoak_ir.Loir_cfg.error list
-  | Liveness_error of Liveoak_ir.Loir_liveness.error
+type error = Cfg_errors of Liveoak_ir.Loir_cfg.error list
 
-val create : Liveoak_ir.Loir.Func.t -> (t, error) result
-val func : t -> Liveoak_ir.Loir.Func.t
+val create : literals:string list -> Liveoak_ir.Loir.Func.t -> (t, error) result
+(** Validates the original control-flow graph before pruning it. *)
+
+val func : t -> Mir.func
 val cfg : t -> Liveoak_ir.Loir_cfg.t
-val liveness : t -> Liveoak_ir.Loir_liveness.t
+val liveness : t -> Mir_liveness.t
 val pp_error : Format.formatter -> error -> unit

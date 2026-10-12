@@ -2,106 +2,84 @@
 
 The compiler has two code generators:
 
-- `Wasm.Emit` lowers the checked AST directly to relocatable WebAssembly.
-- The native path lowers the checked AST and class layout into LOIR, then
+- `Wasm.Emit` lowers the desugared tree directly to relocatable WebAssembly.
+- The native path lowers the desugared tree and class layout into LOIR, then
   `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
 
-The native backend defaults to whole-interval linear scan for integer, boolean, and
-pointer values, using `rbx` and `r12`–`r15`. Spilled values have eight-byte stack
-homes. Pointers also have inline shadow-stack root slots for GC safepoints; raw
-addresses remain on the stack. Calls follow System V AMD64 with 16-byte stack alignment.
-The spill-everything allocation remains available as a comparison baseline.
+## Native backend
 
-## Native modules
+Each function goes through four stages, in this order:
 
-The library uses qualified subdirectories: `Liveoak_backend.Native` and
-`Liveoak_backend.Wasm`. The native entry point remains `Native.program`.
+1. **Trees.** `Tree.build` regrows a LOIR block into expression trees. A
+   temporary defined by an operator or a load and read exactly once becomes an
+   edge, folded into its reader; variables, temporaries read more than once,
+   constants and symbols are leaves. A definition folds only while it is the
+   most recent one pending, so no other code runs between its old place and its
+   new one. Calls, write barriers and null checks keep their operands as leaves.
+2. **Selection.** `Tiling` reduces each tree by maximal munch against the rules
+   in `Catalog`: at each node, the rule whose pattern covers the most nodes,
+   ties going to catalog order, and a template run after the templates of the
+   nodes it exposes. Nonterminals are `Reg`, `Imm`, `Addr`, `Flags` and `Stmt`.
+   `Select` drives this per function and produces `Mir`: x86-64 instructions over
+   unlimited virtual registers, three-address where the machine is two-address.
+   A move derives its value straight into the destination's register, so
+   `n = (n + i)` is a single `add`.
+3. **Allocation.** `Mir_liveness` analyses the machine code on the LOIR
+   control-flow graph, which still describes it: selection keeps every block,
+   label and edge. `Linear_scan` allocates whole intervals, spilling the one
+   that ends last. Values that cross a call, and parameters, which cross the
+   prologue's `lo_push_frame`, may hold only callee-saved registers (`rbx`,
+   `r12`-`r15`); others prefer the caller-saved `rcx`, `rsi`, `rdi`, `r8`, `r9`.
+   `rax`, `rdx`, `r10` and `r11` are never allocated.
+4. **Rewrite.** `Emit` writes each instruction over its locations. Two-address
+   instructions get their fixup: copy the left operand into the destination's
+   register, or, when that register holds the right operand, commute, negate, or
+   go through `r11`. A spilled value is a memory operand where x86 allows one and
+   is reloaded into `r10` or `r11` where it does not. Calls get their argument
+   moves (`Parallel_move`, cycles broken through `rax`), stack arguments with
+   16-byte alignment, and safepoints; division and null checks their fixed
+   sequences; a jump to the next block is dropped.
+
+`native-mir` prints a program's machine code after selection.
+
+### Frames and safepoints
+
+`Frame` lays out, below `rbp`, homes for spilled non-pointers, the return slot,
+saves of the callee-saved registers in use, and the shadow-stack frame. A pointer
+that is spilled, or live before any call, is a root with a slot in the shadow
+frame, which is also its home when it is spilled.
+
+Every call is a safepoint. Before it, `Safepoint` stores each live root held in
+a register into its slot and clears the slot of each dead root; after it, it
+reloads every root live across the call from its slot, before the result is
+stored. Roots in caller-saved registers never live across a call.
+
+### Modules
 
 | Module | Responsibility |
 | --- | --- |
-| `Native` | Coordinate support data, helper functions, and LOIR function emission |
-| `Native.Register` | Physical register identities and width-dependent names; byte views use low bytes only |
-| `Native.X86` | Typed instructions, memory addresses, labels, and data directives; the only native assembly formatter |
-| `Native.Abi` | System V argument placement and alignment; LiveOak object and shadow-frame offsets and symbols |
-| `Native.Prepared_function` | Validate and prune functions, retaining their CFG and liveness for allocation and emission |
-| `Native.Allocation` | Typed value locations and the permitted register pool |
-| `Safepoint` | Save live pointer registers, clear dead roots, and reload relocated survivors at calls |
-| `Native.Frame` | Stack homes, root region, return slot, and callee-saved register slots |
-| `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, and the native entry wrapper |
-| `Native.Emit` | LOIR instruction selection, operand access, calls, and function prologues/epilogues |
-
-`Abi` owns every ABI-visible symbol used by native code generation, including
-runtime entry points, built-in adapters, data symbols, and libc dependencies.
-Runtime and libc calls use the closed `Abi.Runtime_symbol.t` and
-`Abi.Libc_symbol.t` variants, converted to linker names with `to_string`.
-Output adapters accept only `Runtime_symbol.output` operations. Generated
-class, method, and literal symbols remain functions of names or indices;
-LOIR call strings are translated at the `Abi.callee_symbol` boundary.
-Emitters retain ownership of function-local `.L...` labels only.
-
-`Register.Rax` identifies one physical register. Its width selects `rax`,
-`eax`, `ax`, or `al`; callers never provide independently matched name strings.
-`X86.load` and `X86.store` take typed registers and addresses, keeping memory
-operand shape and spelling out of instruction selection. These helpers emit
-directly to a buffer; they do not perform allocation or validate register
-clobbers. Instruction selection still uses the original scratch registers.
-
-`Frame` offsets are positive distances below `rbp`. Every home reserves eight
-bytes, while scalar loads/stores use four bytes. Only `TPtr` homes belong to
-the traced root array; `TAddr` values are wide but untraced. Frame initialization
-and runtime push/pop calls remain in `Emit`, separate from layout calculation.
-The return slot retains the original backend's placement and lifetime.
-
-`Native.program` prepares each function once with `Prepared_function.create`,
-then defaults to `Linear_scan.allocate_prepared`. It returns assembly or a
-structured error identifying the failing function. The optional `~allocate`
-callback receives the prepared function and returns its allocation; all strategies,
-including spill-everything, receive the same validated, pruned representation.
-Support metadata and emission use that prepared function. `Safepoint` reuses its
-liveness rather than rebuilding analyses. The abstract preparation type keeps the
-function, CFG, and liveness together so consumers cannot replace just one of them.
-
-`Emit` reads and writes assigned locations, and `Frame` reserves homes for spilled
-values and all pointers. Allocated integers, booleans, and pointers share `rbx`
-and `r12`–`r15`; raw addresses stay on the stack. Used callee-saved registers get
-full-width save slots, saved before parameter moves and restored after return-value
-and shadow-frame cleanup.
-
-`Allocation.validate` checks that declarations match the function. The allocator
-must ensure noninterfering lifetimes, including all eager parameter assignments
-at function entry. CFG and liveness analyses remain in `Liveoak_ir`; this change
-preserves block order. `Prepared_function.create` validates the original CFG before
-pruning unreachable blocks and computing liveness. `Linear_scan.allocate_prepared`
-runs the basic whole-interval scan from Lecture 11 using those analyses. The
-standalone convenience function `Linear_scan.allocate` prepares a raw function
-and returns its pruned function and allocation together, or a structured error.
-
-Before scanning, eligible intervals are normalized once into a virtual register,
-start, and exclusive end, then sorted by start, end, and virtual-register identity.
-Parameters start at zero because the prologue assigns them all before the body.
-A last read can share its register with that instruction's result because emission
-reads operands before writing the result. A final definition holds its register
-through the next position, even if unused, because its write still executes.
-The scan expires intervals using these boundaries and spills the latest-ending
-interval, preferring the earlier start when ends tie.
-
-Locations apply to the entire function: evicting an interval makes all of its
-accesses use a stack home, so no transfer instructions are needed at eviction.
-The optional register pool supports smaller allocation experiments. Interval
-splitting is not implemented. All functions are allocated before emission, and
-support metadata is collected from the prepared, pruned functions.
-
-Following Lecture 11, slide 18, the register pool is restricted to callee-saved
-registers. Slide 19 supplies the root synchronization rules below.
-Every LOIR call is a GC safepoint. Before argument setup, `Safepoint` stores
-live pointer registers into their roots and clears dead roots, including spilled
-ones. After the call, it reloads pointers live across the call before assigning
-the result. Call results are excluded from reloads. The runtime push/pop helpers
-do not collect; their prologue/epilogue calls need no synchronization.
+| `Native` | Prepare, allocate and emit every function; support data and entry |
+| `Native.Tree` | Low-level trees from LOIR blocks |
+| `Native.Tiling` | Maximal munch: labelling and reduction over a rule catalog |
+| `Native.Catalog` | The x86-64 rules: patterns and templates |
+| `Native.Select` | Selection for a whole function, fixed sequences included |
+| `Native.Mir` | Machine instructions over virtual registers |
+| `Native.Mir_liveness` | Liveness of machine code; what crosses calls |
+| `Native.Prepared_function` | Pruned, selected function with its liveness |
+| `Native.Allocation` | Each virtual register's location; the register pools |
+| `Native.Linear_scan` | Interval construction and the scan |
+| `Native.Frame` | Spill homes, roots, return slot and register saves |
+| `Native.Safepoint` | Root publication and reload around calls |
+| `Native.Parallel_move` | Ordering simultaneous register moves |
+| `Native.Emit` | The final rewrite: fixups, spills, calls, prologue and epilogue |
+| `Native.Support` | Static descriptors, vtables, strings, I/O objects, built-in adapters, entry wrapper |
+| `Native.X86` | Typed instruction and data directive formatting |
+| `Native.Abi` | System V placement; LiveOak object and shadow-frame offsets; symbols |
+| `Native.Register` | Physical registers and width-dependent names |
 
 ## WebAssembly backend
 
-`Wasm.Emit.program` lowers the checked AST and class layout to a
+`Wasm.Emit.program` lowers the desugared tree and class layout to a
 `Wasm.Assembly.t`. `Wasm.Assembly.to_string` produces LLVM WebAssembly
 assembly, which the CLI passes to clang to create a relocatable object.
 The linker combines that object with the course runtime.

@@ -1,38 +1,36 @@
-(* Tests of Linear_scan.allocate, grouped in the order below.
+(* Tests of preparation and Linear_scan.allocate over selected machine code,
+   grouped in the order below.
 
-   Hand-built regression cases (not copied from the lecture):
-   - CFG preparation removes dead blocks/cycles and stale predecessor edges,
-     preserves reachable loops and declarations, and rejects malformed CFGs
-     before pruning. Repeated preparation leaves the function unchanged.
-   - Returned functions support liveness analysis; dead instructions are absent,
-     return operands remain live, and unknown reachable variables produce errors.
-   - Six parameters compete for five registers without sharing at entry;
-     temporary registers are reused deterministically. Live booleans can use
-     registers, along with pointers; addresses and unused values stay on the stack.
-     An emission smoke test checks that the returned allocation is consumable.
+   - Preparation removes dead blocks and cycles and stale predecessor edges,
+     keeps reachable loops, and rejects malformed graphs before pruning.
+   - The prepared code's liveness: dead instructions are absent, return
+     operands stay live, and unused values have no interval.
+   - Six parameters compete for the five callee-saved registers without
+     sharing at entry; registers are reused deterministically; a last read
+     hands its register to the same instruction's result.
+   - Registers across calls: a value live across one takes a callee-saved
+     register, one that is not prefers a caller-saved register.
+   - Nineteen scalar intervals with fixed bounds: at k = 2 exactly s and n
+     spill, with every other assignment fixed; at k = 4 nothing spills.
+   - Equal ends spill the earlier start; a final unused write holds its
+     register until the next position.
+   - Invalid pools are rejected. Safepoints are covered in
+     test_gc_safepoints.ml. *)
 
-   Cases based on Lecture 11 (L11.pdf, "Register Allocation I"):
-   - Slides 3 and 8: a last read hands its register to the same instruction's
-     result; a final unused write holds its register until the next position.
-   - Slide 4 supplies the nineteen Main.main interval bounds. from_ranges builds
-     scalar stand-ins with those bounds, not the original program or its holes.
-   - Slides 6-7: with [rbx; r12], s and n spill and every other assignment matches
-     the trace. Slide 21: four registers suffice without spills.
-   - Slide 8: synthetic equal-end cases spill the earlier start, both between
-     active candidates and between an active and an incoming interval.
-
-   API edge cases cover an empty pool, invalid/duplicate registers, conflicting
-   declarations, and printable errors. Safepoints are covered in
-   test_gc_safepoints.ml; interval splitting is not implemented. *)
-
-module Prepared = Liveoak_backend.Native.Prepared_function
-module Scan = Liveoak_backend.Native.Linear_scan
+module N = Liveoak_backend.Native
+module Prepared = N.Prepared_function
+module Scan = N.Linear_scan
+module A = N.Allocation
+module R = N.Register
+module Mir = N.Mir
+module Live = N.Mir_liveness
 module L = Liveoak_ir.Loir
 module Cfg = Liveoak_ir.Loir_cfg
-module Live = Liveoak_ir.Loir_liveness
 
-let block label terminator : L.Block.t =
-  { label; hint = Some label; instrs = []; terminator }
+let check condition message = if not condition then failwith message
+
+let block ?(instrs = []) label terminator : L.Block.t =
+  { label; hint = Some label; instrs; terminator }
 
 let func blocks : L.Func.t =
   {
@@ -44,23 +42,31 @@ let func blocks : L.Func.t =
     blocks;
   }
 
-let prepare ?registers f =
-  match Scan.allocate ?registers f with
-  | Ok allocated -> allocated
-  | Error error -> failwith (Format.asprintf "%a" Scan.pp_error error)
+let prepare f =
+  match Prepared.create ~literals:[] f with
+  | Ok prepared -> prepared
+  | Error error -> failwith (Format.asprintf "%a" Prepared.pp_error error)
 
-let cfg (allocated : Scan.allocated) =
-  match Cfg.build allocated.func with
-  | Ok cfg -> cfg
-  | Error _ -> failwith "invalid returned function"
+let vreg prepared name =
+  match
+    List.find_opt
+      (fun (v : Mir.Vreg.t) -> String.equal v.name name)
+      (Prepared.func prepared).vregs
+  with
+  | Some v -> v
+  | None -> failwith ("no register named " ^ name)
 
-let liveness allocated =
-  match Live.analyze allocated.Scan.func (cfg allocated) with
-  | Ok liveness -> liveness
-  | Error _ -> failwith "returned function rejected by liveness"
+let allocate ?caller_saved ?callee_saved prepared =
+  Scan.allocate ?caller_saved ?callee_saved (Prepared.func prepared)
+    (Prepared.liveness prepared)
 
-let check condition message = if not condition then failwith message
+let location prepared allocation name =
+  A.location allocation (vreg prepared name)
 
+let labels prepared =
+  List.map (fun (b : Mir.block) -> b.label) (Prepared.func prepared).blocks
+
+(* Preparation. *)
 let () =
   let original =
     func
@@ -79,80 +85,52 @@ let () =
       ]
   in
   let prepared = prepare original in
-  check
-    (Cfg.labels (cfg prepared) = [ "entry"; "exit"; "loop" ])
-    "surviving order changed";
-  check
-    (List.map (fun (b : L.Block.t) -> b.label) prepared.func.blocks
-    = Cfg.labels (cfg prepared))
-    "function and CFG disagree";
-  check (Cfg.entry (cfg prepared) = "entry") "entry changed";
+  let cfg = Prepared.cfg prepared in
+  check (Cfg.labels cfg = [ "entry"; "exit"; "loop" ]) "surviving order changed";
+  check (labels prepared = Cfg.labels cfg) "code and graph disagree";
   check (List.length original.blocks = 5) "input mutated";
-  check
-    (prepared.func.params = original.params
-    && prepared.func.locals = original.locals)
-    "declarations changed";
-  check (Cfg.find_node (cfg prepared) "dead" = None) "dead node retained";
+  check (Cfg.find_node cfg "dead" = None) "dead node retained";
   check
     (List.map
        (fun (edge : Cfg.edge) -> edge.source)
-       (Cfg.predecessors (cfg prepared) "exit")
+       (Cfg.predecessors cfg "exit")
     = [ "loop" ])
     "stale predecessor";
-  check (List.length (Cfg.back_edges (cfg prepared)) = 1) "reachable loop lost";
+  check (List.length (Cfg.back_edges cfg) = 1) "reachable loop lost";
+  let rejects expected f =
+    match Prepared.create ~literals:[] f with
+    | Error (Prepared.Cfg_errors errors) ->
+        check (errors = expected) "wrong error"
+    | Ok _ -> failwith "malformed function accepted"
+  in
+  rejects [ Cfg.Empty_function "test" ] (func []);
+  rejects
+    [ Cfg.Duplicate_label "entry" ]
+    (func
+       [
+         block "entry" (L.Terminator.Ret None);
+         block "entry" (L.Terminator.Ret None);
+       ]);
+  (* Validation precedes pruning, even for malformed dead blocks. *)
+  rejects
+    [ Cfg.Missing_target { source = "dead"; target = "missing" } ]
+    (func
+       [
+         block "entry" (L.Terminator.Ret None);
+         block "dead" (L.Terminator.Br "missing");
+       ]);
   check
-    (List.for_all
-       (fun label -> Cfg.Label_set.mem label (Cfg.reachable (cfg prepared)))
-       (Cfg.labels (cfg prepared)))
-    "unreachable node retained";
-  (match Live.analyze prepared.func (cfg prepared) with
-  | Ok _ -> ()
-  | Error _ -> failwith "prepared CFG rejected by liveness");
-  check
-    ((prepare prepared.func).func = prepared.func)
-    "preparation is not idempotent";
-  let single = func [ block "entry" (L.Terminator.Ret None) ] in
-  check ((prepare single).func = single) "reachable function changed";
-  (match Scan.allocate (func []) with
-  | Error
-      (Scan.Preparation_error
-         (Prepared.Cfg_errors [ Cfg.Empty_function "test" ])) ->
-      ()
-  | _ -> failwith "empty function accepted");
-  (match
-     Scan.allocate
-       (func
-          [
-            block "entry" (L.Terminator.Ret None);
-            block "entry" (L.Terminator.Ret None);
-          ])
-   with
-  | Error
-      (Scan.Preparation_error
-         (Prepared.Cfg_errors [ Cfg.Duplicate_label "entry" ])) ->
-      ()
-  | _ -> failwith "duplicate label accepted");
-  (* Validation must precede pruning, even for malformed dead blocks. *)
-  match
-    Scan.allocate
-      (func
-         [
-           block "entry" (L.Terminator.Ret None);
-           block "dead" (L.Terminator.Br "missing");
-         ])
-  with
-  | Error
-      (Scan.Preparation_error
-         (Prepared.Cfg_errors
-            [ Cfg.Missing_target { source = "dead"; target = "missing" } ])) ->
-      ()
-  | _ -> failwith "malformed unreachable block hidden by pruning"
+    (String.length
+       (Format.asprintf "%a" Prepared.pp_error
+          (Prepared.Cfg_errors [ Cfg.Empty_function "test" ]))
+    > 0)
+    "empty error diagnostic"
 
+(* The prepared code's liveness. *)
 let () =
   let entry =
-    {
-      (block "entry" (L.Terminator.Ret (Some (L.Operand.Temp "sum")))) with
-      instrs =
+    block "entry"
+      ~instrs:
         [
           L.Instr.Binary
             {
@@ -161,168 +139,156 @@ let () =
               lhs = L.Operand.Var "a";
               rhs = L.Operand.Var "b";
             };
-        ];
-    }
+        ]
+      (L.Terminator.Ret (Some (L.Operand.Temp "sum")))
   in
   let dead =
-    {
-      (block "dead" (L.Terminator.Ret None)) with
-      instrs =
-        [ L.Instr.Copy { dest = "unreachable"; src = L.Operand.Var "unknown" } ];
-    }
+    block "dead"
+      ~instrs:
+        [ L.Instr.Copy { dest = "unused"; src = L.Operand.Var "unknown" } ]
+      (L.Terminator.Ret None)
   in
-  let original =
-    {
-      (func [ entry; dead ]) with
-      params = [ ("a", L.TInt); ("b", L.TInt) ];
-      temps = [ ("sum", L.TInt) ];
-      ret = L.TInt;
-    }
+  let prepared =
+    prepare
+      {
+        (func [ entry; dead ]) with
+        params = [ ("a", L.TInt); ("b", L.TInt) ];
+        temps = [ ("sum", L.TInt) ];
+        ret = L.TInt;
+      }
   in
-  let prepared = prepare original in
-  let intervals = Live.Vreg_map.bindings (Live.intervals (liveness prepared)) in
+  let liveness = Prepared.liveness prepared in
+  (* [sum] folds into its one reader, the return. *)
   check
-    (List.length intervals = 3)
+    (Mir.Vreg_map.cardinal (Live.intervals liveness) = 3)
     "unused or unreachable value acquired an interval";
-  let direct =
-    match Live.analyze prepared.func (cfg prepared) with
-    | Ok analysis -> analysis
-    | Error _ -> failwith "unexpected liveness error"
-  in
-  List.iter
-    (fun (vreg, interval) ->
-      check (Live.live_interval direct vreg = Some interval) "interval changed")
-    intervals;
   check
-    (List.map fst intervals
-    = List.sort Live.Vreg.compare
-        [ Live.Vreg.Var "a"; Live.Vreg.Var "b"; Live.Vreg.Temp "sum" ])
-    "equal-start intervals are not deterministic";
-  check
-    (List.for_all
-       (fun (_, (interval : Live.live_interval)) -> interval.first = 1)
-       intervals)
-    "incorrect start position";
-  check
-    ((Option.get
-        (Live.live_interval (liveness prepared) (Live.Vreg.Temp "sum")))
-       .last = 2)
-    "return use missing from interval";
-  check
-    (List.length (Live.instructions (liveness prepared)) = 2)
+    (List.length (Live.instructions liveness) = 2)
     "dead instructions analyzed";
+  let result =
+    match (List.hd (Prepared.func prepared).blocks).terminator with
+    | Ret (Some (Reg v)) -> v
+    | _ -> failwith "return operand lost"
+  in
+  check
+    ((Option.get (Live.live_interval liveness result)).last = 2)
+    "return use missing from interval";
   let unused = prepare (func [ block "entry" (L.Terminator.Ret None) ]) in
   check
-    (Live.Vreg_map.bindings (Live.intervals (liveness unused)) = [])
+    (Mir.Vreg_map.is_empty (Live.intervals (Prepared.liveness unused)))
     "unused declarations should have no intervals";
-  let bad =
-    {
-      entry with
-      instrs =
-        [ L.Instr.Copy { dest = "unused"; src = L.Operand.Var "unknown" } ];
-      terminator = L.Terminator.Ret None;
-    }
-  in
-  match Scan.allocate (func [ bad ]) with
-  | Error
-      (Scan.Preparation_error
-         (Prepared.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "unknown"))))
-    ->
-      ()
-  | _ -> failwith "reachable liveness error not propagated"
+  match
+    Prepared.create ~literals:[]
+      (func
+         [
+           block "entry"
+             ~instrs:
+               [
+                 L.Instr.Copy { dest = "unused"; src = L.Operand.Var "unknown" };
+               ]
+             (L.Terminator.Ret None);
+         ])
+  with
+  | exception Invalid_argument _ -> ()
+  | _ -> failwith "reachable undeclared variable accepted"
 
-let allocation_of func = (prepare func).allocation
-
+(* Each parameter passed to its own call, in [order]. *)
 let pressure order =
-  let params =
-    List.map (fun name -> (name, L.TInt)) [ "a"; "b"; "c"; "d"; "e"; "f" ]
-  in
   let entry =
-    {
-      (block "entry" (L.Terminator.Ret None)) with
-      instrs =
-        List.map
-          (fun name ->
-            L.Instr.Call
-              { dest = None; callee = "consume"; args = [ L.Operand.Var name ] })
-          order;
-    }
+    block "entry"
+      ~instrs:
+        (List.map
+           (fun name ->
+             L.Instr.Call
+               {
+                 dest = None;
+                 callee = "consume";
+                 args = [ L.Operand.Var name ];
+               })
+           order)
+      (L.Terminator.Ret None)
   in
-  { (func [ entry ]) with params }
+  {
+    (func [ entry ]) with
+    params =
+      List.map (fun name -> (name, L.TInt)) [ "a"; "b"; "c"; "d"; "e"; "f" ];
+  }
 
 let () =
-  let module A = Liveoak_backend.Native.Allocation in
-  let sequential = pressure [ "a"; "b"; "c"; "d"; "e"; "f" ] in
-  let allocation = allocation_of sequential in
+  let prepared = prepare (pressure [ "a"; "b"; "c"; "d"; "e"; "f" ]) in
+  let allocation = allocate prepared in
   check
-    (A.location allocation (Live.Vreg.Var "f") = A.Stack)
+    (location prepared allocation "f" = A.Stack)
     "latest-ending current interval was not spilled";
   let assigned =
     List.filter_map
       (fun name ->
-        match A.location allocation (Live.Vreg.Var name) with
-        | A.Register reg -> Some reg
+        match location prepared allocation name with
+        | A.Register r -> Some r
         | A.Stack -> None)
       [ "a"; "b"; "c"; "d"; "e" ]
   in
   check
     (List.length (List.sort_uniq compare assigned) = 5)
     "parameters shared entry registers";
-  let eviction = allocation_of (pressure [ "f"; "a"; "b"; "c"; "d"; "e" ]) in
   check
-    (A.location eviction (Live.Vreg.Var "e") = A.Stack)
+    (List.for_all (fun r -> List.mem r A.callee_saved) assigned)
+    "a parameter took a caller-saved register";
+  let prepared = prepare (pressure [ "f"; "a"; "b"; "c"; "d"; "e" ]) in
+  let eviction = allocate prepared in
+  check
+    (location prepared eviction "e" = A.Stack)
     "latest-ending active interval was not evicted";
   check
-    (A.location eviction (Live.Vreg.Var "f") <> A.Stack)
-    "short interval did not receive victim register";
+    (location prepared eviction "f" <> A.Stack)
+    "short interval did not receive the victim's register"
+
+(* Hand-on and reuse, without calls: each local a copy of the one before,
+   whose last read hands its register on. *)
+let () =
+  let copy dest operand =
+    L.Instr.Copy { dest; src = L.Operand.Var operand }
+  in
   let entry =
-    {
-      (block "entry" (L.Terminator.Ret None)) with
-      instrs =
+    block "entry"
+      ~instrs:
         [
           L.Instr.Unary
-            { dest = "x"; op = L.Instr.Ineg; operand = L.Operand.Int 1l };
-          L.Instr.Unary
-            { dest = "y"; op = L.Instr.Ineg; operand = L.Operand.Temp "x" };
-          L.Instr.Unary
-            { dest = "z"; op = L.Instr.Ineg; operand = L.Operand.Int 2l };
-        ];
-    }
+            { dest = "t"; op = L.Instr.Ineg; operand = L.Operand.Var "p" };
+          L.Instr.Copy { dest = "a"; src = L.Operand.Temp "t" };
+          copy "b" "a";
+          copy "c" "b";
+        ]
+      (L.Terminator.Ret (Some (L.Operand.Var "c")))
   in
-  let sample =
-    {
-      (func [ entry ]) with
-      params = [ ("pointer", L.TPtr); ("address", L.TAddr) ];
-      temps =
-        [ ("x", L.TInt); ("y", L.TInt); ("z", L.TInt); ("unused_temp", L.TInt) ];
-    }
+  let prepared =
+    prepare
+      {
+        (func [ entry ]) with
+        params = [ ("p", L.TInt) ];
+        locals = [ ("a", L.TInt); ("b", L.TInt); ("c", L.TInt) ];
+        temps = [ ("t", L.TInt) ];
+        ret = L.TInt;
+      }
   in
-  let result = allocation_of sample in
-  let x = A.location result (Live.Vreg.Temp "x") in
-  check (x <> A.Stack) "scalar not allocated";
+  let allocation = allocate prepared in
+  let a = location prepared allocation "a" in
+  check (a <> A.Stack) "scalar not allocated";
   check
-    (x = A.location result (Live.Vreg.Temp "y"))
+    (a = location prepared allocation "b"
+    && a = location prepared allocation "c")
     "last read did not hand its register to the result";
-  check
-    (x = A.location result (Live.Vreg.Temp "z"))
-    "expired register not reused";
-  List.iter
-    (fun vreg ->
-      check (A.location result vreg = A.Stack) "noncandidate allocated")
-    Live.Vreg.[ Var "pointer"; Var "address"; Var "unused"; Temp "unused_temp" ];
-  List.iter
-    (fun (vreg, _) ->
-      check
-        (A.location result vreg = A.location (allocation_of sample) vreg)
-        "nondeterministic allocation")
-    (A.virtual_registers result)
+  (match a with
+  | A.Register r -> check (List.mem r A.caller_saved) "callee-saved preferred"
+  | A.Stack -> ());
+  check (allocation = allocate prepared) "nondeterministic allocation"
 
+(* A value live across a call keeps a callee-saved register; a raw address
+   and a boolean may hold registers too. *)
 let () =
-  let module A = Liveoak_backend.Native.Allocation in
   let entry =
-    {
-      (block "entry" (L.Terminator.Br "loop")) with
-      instrs =
+    block "entry"
+      ~instrs:
         [
           L.Instr.Call
             {
@@ -330,45 +296,47 @@ let () =
               callee = "consume";
               args = [ L.Operand.Var "pointer"; L.Operand.Var "address" ];
             };
-        ];
-    }
+        ]
+      (L.Terminator.Br "loop")
   in
-  let original =
-    {
-      (func
-         [
-           entry;
-           block "loop"
-             (L.Terminator.Cbr
-                {
-                  cond = L.Operand.Var "condition";
-                  if_true = "loop";
-                  if_false = "exit";
-                });
-           block "exit" (L.Terminator.Ret None);
-         ])
-      with
-      params =
-        [ ("pointer", L.TPtr); ("address", L.TAddr); ("condition", L.TBool) ];
-    }
+  let prepared =
+    prepare
+      {
+        (func
+           [
+             entry;
+             block "loop"
+               (L.Terminator.Cbr
+                  {
+                    cond = L.Operand.Var "condition";
+                    if_true = "loop";
+                    if_false = "exit";
+                  });
+             block "exit" (L.Terminator.Ret None);
+           ])
+        with
+        params =
+          [ ("pointer", L.TPtr); ("address", L.TAddr); ("condition", L.TBool) ];
+      }
   in
-  let prepared = prepare original in
-  let allocation = prepared.allocation in
-  check
-    (A.location allocation (Live.Vreg.Var "condition") <> A.Stack)
-    "live boolean not allocated";
-  check
-    (A.location allocation (Live.Vreg.Var "pointer") <> A.Stack)
-    "live GC pointer not allocated";
-  check
-    (A.location allocation (Live.Vreg.Var "address") = A.Stack)
-    "live address allocated";
+  let allocation = allocate prepared in
+  List.iter
+    (fun name ->
+      match location prepared allocation name with
+      | A.Register r ->
+          check
+            (List.mem r A.callee_saved)
+            (name ^ " kept a caller-saved register")
+      | A.Stack -> failwith (name ^ " not allocated"))
+    [ "pointer"; "address"; "condition" ];
   let b = Buffer.create 128 in
-  let emission = Result.get_ok (Prepared.create prepared.func) in
-  Liveoak_backend.Native.Emit.emit_function b [] [] 0 emission ~allocation;
+  N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
+    (Prepared.liveness prepared)
+    allocation;
   check (Buffer.length b > 0) "allocation cannot be emitted"
 
-(* Scalar stand-ins with the nineteen interval bounds from L11, slide 4. *)
+(* Calls with the given intervals' bounds: each call defines the register
+   whose interval starts there and reads those whose intervals end there. *)
 let from_ranges ranges =
   let last =
     List.fold_left (fun last (_, _, finish) -> max last finish) 0 ranges
@@ -390,16 +358,15 @@ let from_ranges ranges =
         in
         L.Instr.Call { dest; callee = "step"; args })
   in
-  {
-    (func [ { (block "entry" (L.Terminator.Ret None)) with instrs } ]) with
-    params = [];
-    locals = [];
-    temps = List.map (fun (name, _, _) -> (name, L.TInt)) ranges;
-  }
+  prepare
+    {
+      (func [ block "entry" ~instrs (L.Terminator.Ret None) ]) with
+      params = [];
+      locals = [];
+      temps = List.map (fun (name, _, _) -> (name, L.TInt)) ranges;
+    }
 
 let () =
-  let module A = Liveoak_backend.Native.Allocation in
-  let module R = Liveoak_backend.Native.Register in
   let ranges =
     [
       ("t0", 1, 3);
@@ -423,104 +390,93 @@ let () =
       ("t15", 41, 42);
     ]
   in
-  let prepared = prepare (from_ranges ranges) in
+  let prepared = from_ranges ranges in
   List.iter
     (fun (name, first, last) ->
       let interval =
         Option.get
-          (Live.live_interval (liveness prepared) (Live.Vreg.Temp name))
+          (Live.live_interval (Prepared.liveness prepared) (vreg prepared name))
       in
       check
         (interval.first = first && interval.last = last)
-        "lecture fixture interval mismatch")
+        "fixture interval mismatch")
     ranges;
   let allocation =
-    (prepare ~registers:R.[ Rbx; R12 ] prepared.func).allocation
+    allocate ~caller_saved:[] ~callee_saved:R.[ Rbx; R12 ] prepared
   in
   List.iter
     (fun name ->
-      check
-        (A.location allocation (Live.Vreg.Temp name) = A.Stack)
-        "lecture spill mismatch")
+      check (location prepared allocation name = A.Stack) "spill mismatch")
     [ "s"; "n" ];
   List.iter
     (fun name ->
       check
-        (A.location allocation (Live.Vreg.Temp name) = A.Register R.Rbx)
-        "lecture rbx assignment mismatch")
+        (location prepared allocation name = A.Register R.Rbx)
+        "rbx assignment mismatch")
     [ "t0"; "t2"; "t3"; "t4"; "t6"; "a"; "t11"; "t12"; "t13"; "t14"; "t15" ];
   List.iter
     (fun name ->
       check
-        (A.location allocation (Live.Vreg.Temp name) = A.Register R.R12)
-        "lecture r12 assignment mismatch")
+        (location prepared allocation name = A.Register R.R12)
+        "r12 assignment mismatch")
     [ "t1"; "t5"; "t7"; "t8"; "t9"; "t10" ];
   let four =
-    (prepare ~registers:R.[ Rbx; R12; R13; R14 ] prepared.func).allocation
+    allocate ~caller_saved:[] ~callee_saved:R.[ Rbx; R12; R13; R14 ] prepared
   in
-  check
-    (List.for_all
-       (fun (vreg, _) -> A.location four vreg <> A.Stack)
-       (A.virtual_registers four))
-    "lecture k=4 should not spill";
+  List.iter
+    (fun (name, _, _) ->
+      check (location prepared four name <> A.Stack) "k = 4 should not spill")
+    ranges;
+  let none = allocate ~caller_saved:[] ~callee_saved:[] prepared in
+  List.iter
+    (fun (name, _, _) ->
+      check
+        (location prepared none name = A.Stack)
+        "an empty pool must spill all")
+    ranges
+
+(* Ties and final writes. *)
+let () =
+  let pool = R.[ Rbx; R12 ] in
   let tie =
-    prepare
-      (from_ranges [ ("earlier", 1, 5); ("later", 2, 5); ("short", 3, 4) ])
+    from_ranges [ ("earlier", 1, 5); ("later", 2, 5); ("short", 3, 4) ]
   in
-  let result = (prepare ~registers:R.[ Rbx; R12 ] tie.func).allocation in
+  let result = allocate ~caller_saved:[] ~callee_saved:pool tie in
   check
-    (A.location result (Live.Vreg.Temp "earlier") = A.Stack)
-    "equal ends must spill earlier start";
+    (location tie result "earlier" = A.Stack)
+    "equal ends must spill the earlier start";
   check
-    (A.location result (Live.Vreg.Temp "later") <> A.Stack)
-    "equal ends spilled later start";
-  let tie = prepare (from_ranges [ ("old", 1, 4); ("new", 2, 4) ]) in
-  let result = (prepare ~registers:R.[ Rbx ] tie.func).allocation in
+    (location tie result "later" <> A.Stack)
+    "equal ends spilled the later start";
+  let tie = from_ranges [ ("old", 1, 4); ("new", 2, 4) ] in
+  let result = allocate ~caller_saved:[] ~callee_saved:R.[ Rbx ] tie in
   check
-    (A.location result (Live.Vreg.Temp "old") = A.Stack)
-    "incoming equal-end interval must evict earlier start";
+    (location tie result "old" = A.Stack)
+    "an incoming equal-end interval must evict the earlier start";
   let write =
-    prepare
-      (from_ranges [ ("live", 1, 4); ("dead_write", 2, 2); ("next", 3, 3) ])
+    from_ranges [ ("live", 1, 4); ("dead_write", 2, 2); ("next", 3, 3) ]
   in
-  let result = (prepare ~registers:R.[ Rbx ] write.func).allocation in
+  let result = allocate ~caller_saved:[] ~callee_saved:R.[ Rbx ] write in
   check
-    (A.location result (Live.Vreg.Temp "live") = A.Stack)
-    "dead write still requires a held register";
+    (location write result "live" = A.Stack)
+    "a dead write still needs a register";
   check
-    (A.location result (Live.Vreg.Temp "dead_write") = A.Register R.Rbx)
+    (location write result "dead_write" = A.Register R.Rbx)
     "dead write not allocated";
   check
-    (A.location result (Live.Vreg.Temp "next") = A.Register R.Rbx)
-    "dead write did not expire at last+1";
-  let all_spilled = (prepare ~registers:[] prepared.func).allocation in
-  check
-    (List.for_all
-       (fun (vreg, _) -> A.location all_spilled vreg = A.Stack)
-       (A.virtual_registers all_spilled))
-    "empty pool must spill all"
+    (location write result "next" = A.Register R.Rbx)
+    "dead write did not expire one past its position"
 
+(* Invalid pools. *)
 let () =
-  let module R = Liveoak_backend.Native.Register in
-  let sample = func [ block "entry" (L.Terminator.Ret None) ] in
-  List.iter
-    (fun registers ->
-      match Scan.allocate ~registers sample with
-      | Error Scan.Invalid_register_pool -> ()
-      | _ -> failwith "invalid register pool did not return Error")
-    R.[ [ Rbx; Rbx ]; [ Rax ]; [ Rsp ] ];
-  (match Scan.allocate { sample with locals = [ ("condition", L.TInt) ] } with
-  | Error (Scan.Invalid_declarations _) -> ()
-  | _ -> failwith "conflicting declarations did not return Error");
-  List.iter
-    (fun error ->
-      check
-        (String.length (Format.asprintf "%a" Scan.pp_error error) > 0)
-        "empty error diagnostic")
-    [
-      Scan.Invalid_register_pool;
-      Scan.Invalid_declarations "conflicting types";
-      Scan.Preparation_error (Prepared.Cfg_errors [ Cfg.Empty_function "test" ]);
-      Scan.Preparation_error
-        (Prepared.Liveness_error (Live.Unknown_vreg (Live.Vreg.Var "missing")));
-    ]
+  let prepared = prepare (func [ block "entry" (L.Terminator.Ret None) ]) in
+  let rejects ?caller_saved ?callee_saved () =
+    match allocate ?caller_saved ?callee_saved prepared with
+    | exception Invalid_argument _ -> ()
+    | _ -> failwith "invalid register pool accepted"
+  in
+  rejects ~callee_saved:R.[ Rbx; Rbx ] ();
+  rejects ~callee_saved:R.[ Rax ] ();
+  rejects ~callee_saved:R.[ Rcx ] ();
+  rejects ~caller_saved:R.[ Rbx ] ();
+  rejects ~caller_saved:R.[ Rsp ] ()

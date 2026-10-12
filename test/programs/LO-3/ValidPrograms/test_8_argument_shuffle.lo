@@ -1,0 +1,45 @@
+// good test case
+// Arguments computed just before their calls, in permuted orders and past the sixth, reach the right parameters
+// main method return value: 242
+// Author: Liveoak team (Fall 2026)
+
+class Shuffle() {
+    int pick(int a, int b, int c, int d, int e) {
+        return (((((a * 10000) + (b * 1000)) + (c * 100)) + (d * 10)) + e);
+    }
+    int many(int a, int b, int c, int d, int e, int f, int g, int h) {
+        return (((((((a - b) + c) - d) + e) - f) + g) - h);
+    }
+    String join(String a, String b, String c, String d, String e, String f, String g) {
+        return ((((((a + b) + c) + d) + e) + f) + g);
+    }
+}
+
+class Main() {
+    int main() {
+        Shuffle s;
+        int a;
+        int b;
+        int c;
+        int d;
+        int e;
+        int total;
+        s = new Shuffle();
+        a = 1;
+        b = 2;
+        c = 3;
+        d = 4;
+        e = 5;
+        total = s.pick((e + 0), (d + 0), (c + 0), (b + 0), (a + 0));
+        total = (total + s.pick((b * 1), (a * 1), (d * 1), (c * 1), (e * 1)));
+        total = (total + s.many((a + 1), (b + 1), (c + 1), (d + 1), (e + 1), a, b, (c * 2)));
+        if ((s.join("a", "b", "c", "d", "e", "f", "g") = "abcdefg")) {
+            total = (total + 7);
+        } else {
+            ;
+        }
+        out.print_int(total);
+        out.println();
+        return (total % 256);
+    }
+}

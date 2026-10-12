@@ -1,23 +1,10 @@
-(** Lecture 11, slide 19: synchronize live pointers with shadow roots at calls.
-*)
+(** Keeping the collector's view current around a call. Before it, every root in
+    a register is published to its slot and every dead root's slot is cleared;
+    after it, every live root in a register is re-read, since the collector may
+    have moved its object. A spilled root lives in its slot already. *)
 
-type t
+val save : Buffer.t -> Frame.t -> Allocation.t -> live:Mir.Vreg_set.t -> unit
+(** [live]: the registers live just before the call. *)
 
-val create : Prepared_function.t -> t
-(** Reuse the prepared function's liveness; no analysis is performed here. *)
-
-val save :
-  Buffer.t ->
-  t ->
-  Liveoak_ir.Loir_liveness.point ->
-  Frame.t ->
-  Allocation.t ->
-  unit
-
-val reload :
-  Buffer.t ->
-  t ->
-  Liveoak_ir.Loir_liveness.point ->
-  Frame.t ->
-  Allocation.t ->
-  unit
+val reload : Buffer.t -> Frame.t -> Allocation.t -> live:Mir.Vreg_set.t -> unit
+(** [live]: the registers live just after the call, its result excluded. *)
