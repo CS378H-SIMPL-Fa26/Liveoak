@@ -236,14 +236,10 @@ let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
     (Liveoak_backend.Wasm.Emit.program (checked_program ctx src))
 
+(* Only the native backend consumes LOIR, so lowering stays out of
+   [checked_program]. *)
 let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
-  let program, layout = checked_program ctx src in
-  match Liveoak_ir.Loir_lower.lower program layout with
-  | Ok ir -> ir
-  | Error error ->
-      failwith
-        ("LOIR lowering invariant: "
-        ^ Liveoak_ir.Lower_error.to_string error)
+  checked_program ctx src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
 
 let native_assembly (ctx : Pass.ctx) (src : string) : string =
   match Liveoak_backend.Native.program (loir ctx src) with
