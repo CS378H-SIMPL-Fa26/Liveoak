@@ -111,3 +111,16 @@ let lower (T.Program classes) layout =
       literals = Layout.literals layout;
       functions = List.concat per_class @ [ start ];
     }
+
+(* Every lowering error is a compiler bug, never a fault in the program. *)
+let pass : (Dast.t * Layout.t, Loir.t) Liveoak_support.Pass.t =
+  Liveoak_support.Pass.make ~name:"lower"
+    ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Loir_print.pp
+    ~pp_in:(fun ppf (_, layout) -> Layout.dump ppf layout)
+    (fun (program, layout) ->
+      match lower program layout with
+      | Ok ir -> ir
+      | Error error ->
+          Liveoak_support.Diag.errorf ~code:E_INTERNAL
+            "LOIR lowering invariant: %s"
+            (Lower_error.to_string error))

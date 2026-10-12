@@ -21,8 +21,9 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 
-val select : Liveoak_ir.Loir.t -> (Mir.func list, error) result
-(** Every function's machine code before register allocation. *)
+type selected = Liveoak_ir.Loir.t * Prepared_function.t list
+(** The program alongside every function's machine code before register
+    allocation. *)
 
 val program :
   ?allocate:(Prepared_function.t -> Allocation.t) ->
@@ -32,3 +33,12 @@ val program :
     the same prepared function. *)
 
 val pp_error : Format.formatter -> error -> unit
+
+val pp_selected : Format.formatter -> selected -> unit
+(** Every function's machine code, each followed by a blank line. *)
+
+val select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
+(** Prepares every function; a failure is reported as [E_INTERNAL]. *)
+
+val x86_pass : (selected, string) Liveoak_support.Pass.t
+(** Allocates by linear scan and emits the assembly. *)

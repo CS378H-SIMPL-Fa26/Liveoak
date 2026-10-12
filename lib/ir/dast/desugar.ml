@@ -116,7 +116,7 @@ let class_ (c : T.Class.t) : D.Class.t =
 let program (T.Program classes) = D.Program (List.map class_ classes)
 
 (* Like layout, the pass cannot reject a program: a crash means the
-   typechecker's output broke a promise. *)
+   typechecker's output broke a promise, a compiler bug. *)
 let pass : (T.t, D.t) Pass.t =
-  Pass.make ~name:"desugar" ~sentinel:Error_code.E_TYPE_CHECK_OTHER
+  Pass.make ~name:"desugar" ~sentinel:Error_code.E_INTERNAL
     ~pp:D.dump ~pp_in:T.dump program

@@ -60,3 +60,4 @@ type t =
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE
   | E_ENTRY_POINT_OTHER (* entry-point sentinel *)
+  | E_INTERNAL (* INTERNAL: don't use as a user-facing program error *)

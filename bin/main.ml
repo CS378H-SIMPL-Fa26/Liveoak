@@ -3,6 +3,7 @@ open Liveoak_frontend
 open Liveoak_sema
 module Layout = Liveoak_ir.Layout
 module Dast = Liveoak_ir.Dast
+module Native = Liveoak_backend.Native
 open Liveoak_interp
 module Command = Core.Command
 
@@ -236,21 +237,16 @@ let assembly (ctx : Pass.ctx) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
     (Liveoak_backend.Wasm.Emit.program (checked_program ctx src))
 
+(* Only the native backend consumes LOIR, so lowering stays out of
+   [checked_program]. *)
 let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
-  let program, layout = checked_program ctx src in
-  match Liveoak_ir.Loir_lower.lower program layout with
-  | Ok ir -> ir
-  | Error error ->
-      failwith
-        ("LOIR lowering invariant: "
-        ^ Liveoak_ir.Lower_error.to_string error)
+  checked_program ctx src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+
+let selected (ctx : Pass.ctx) (src : string) : Native.selected =
+  loir ctx src |> Pass.apply ctx Native.select_pass
 
 let native_assembly (ctx : Pass.ctx) (src : string) : string =
-  match Liveoak_backend.Native.program (loir ctx src) with
-  | Ok assembly -> assembly
-  | Error error ->
-      Format.eprintf "%a@." Liveoak_backend.Native.pp_error error;
-      exit 1
+  selected ctx src |> Pass.apply ctx Native.x86_pass
 
 let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
@@ -261,15 +257,7 @@ let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
 let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try
-        match Liveoak_backend.Native.select (loir ctx src) with
-        | Ok functions ->
-            List.iter
-              (Format.printf "%a@.@." Liveoak_backend.Native.Mir.pp_func)
-              functions
-        | Error error ->
-            Format.eprintf "%a@." Liveoak_backend.Native.pp_error error;
-            exit 1
+      try Format.printf "%a" Native.pp_selected (selected ctx src)
       with Pass.Stop -> ())
 
 let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) : unit =
