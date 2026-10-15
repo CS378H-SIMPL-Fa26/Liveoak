@@ -16,13 +16,13 @@ We originally did not have desugaring as an explicit step; however, the resultin
 
 DAST is our attempt at centralizing these cases into one place as opposed to having them be scattered across backends. Everything that needs the runtime becomes a `Prim`: string comparisons turn into `String_compare` against 0, and upcasts are erased.
 
-One might ask why we didn't do this in the typechecker. In all likelihood, we could have; there was already precedent for e.g. converting `&&`/`||` into their if-then forms. However, we didn't want to further disturb the pieces we knew to work and are planning to centralize desugaring into one place down the road anyway. A separate pass seemed like a good step for that.
+One might ask why we didn't do this in the typechecker. In all likelihood, we could have; there was already precedent for, as an example, converting `&&`/`||` into their if-then forms. However, we didn't want to further disturb the pieces we knew to work and are planning to centralize desugaring into one place down the road anyway. A separate pass seemed like a good step for that.
 
 ## LOIR
 
-We chose a typed, three-address IR for LOIR because, we want evaluation order and control flow to be easy to follow. Nested expressions become sequences of simple instructions, instruction selection can still combine those operations later. Functions are divided into basic blocks ending in a branch, return or abort; this gives us a CFG to work with for analyses and, eventually, generator lowering.
+We chose a typed, three-address IR for LOIR because we want evaluation order and control flow to be easy to follow. Nested expressions become sequences of simple instructions; instruction selection can still combine those operations later. Functions are divided into basic blocks ending in a branch, return or abort, which gives us a CFG to work with for analyses and, eventually, generator lowering.
 
-Calls, null checks and GC write barriers also have their own instructions, making it clear where ordering matters. String operations become runtime calls rather than adding more special cases to LOIR. We leave field and vtable offsets as logical indices because WASM and x86 need different byte layouts (since we plan reusing for both). We also distinguish object references (`TPtr`) from raw addresses (`TAddr`), the collector needs to track the former, but should not treat a function or vtable address as an object. LOIR carries the class metadata, vtables and pooled literals alongside the functions, while leaving machine instructions and register constraints to MIR.
+Calls, null checks and GC write barriers also have their own instructions, making it clear where ordering matters. String operations become runtime calls rather than adding more special cases to LOIR. We leave field and vtable offsets as logical indices because WASM and x86 need different byte layouts (since we plan reusing for both). We also distinguish object references (`TPtr`) from raw addresses (`TAddr`): the collector needs to track the former but should not treat a function or vtable address as an object. LOIR carries the class metadata, vtables, and pooled literals alongside the functions while leaving machine instructions and register constraints to MIR.
 
 ## MIR
 
@@ -30,7 +30,7 @@ MIR is x86-64 instructions over unlimited virtual registers, produced from LOIR 
 
 ### Why a separate IR
 
-For P5 we are committed to supporting generators in every mode of execution: interpreter, WASM and x86. The interpreter is easy, since OCaml's effects give us suspension for free. x86 gets them as a transformation on LOIR. WASM is the awkward one: as long as it consumes DAST, we would have to write the same transformation twice, once on the tree and once on LOIR. So WASM moves onto LOIR as well. WASM is a stack machine; if LOIR carried virtual registers and x86 instructions, WASM would have to undo all of that before it could emit anything. Keeping LOIR machine-neutral and putting everything register-shaped in MIR leaves LOIR usable by both.
+For P5 we are committed to supporting generators in every mode of execution: interpreter, WASM, and x86. The interpreter is easy, since OCaml's effects give us suspension for free. x86 gets them as a transformation on LOIR. WASM is the awkward one: as long as it consumes DAST, we would have to write the same transformation twice, once on the tree and once on LOIR. So WASM moves onto LOIR as well. WASM is a stack machine: if LOIR carried virtual registers and x86 instructions, WASM would have to undo these transformations before code emission. Keeping LOIR machine-neutral and putting everything register-shaped in MIR leaves LOIR usable by both.
 
 ### Instruction selection
 
@@ -50,7 +50,7 @@ A piece that crosses a call may only hold a callee-saved register, so we never e
 
 ### GC roots
 
-As per usual, we need to address the shadow stack. WASM keeps every pointer in its slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies, after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, that keeps dead slots null without any further analysis.
+As per usual, we need to address the shadow stack. WASM keeps every pointer in its slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, it is guaranteed that dead slots are null without any further analysis.
 
 ### Emission
 
