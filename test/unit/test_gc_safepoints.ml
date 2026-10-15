@@ -1,7 +1,7 @@
 (* Calls save live roots, clear dead roots, and reload survivors. Synthetic
    cases cover direct and indirect calls, spills, a result reusing a dying
-   argument's register, liveness around a loop, and pointer arguments passed on
-   the stack. *)
+   argument's register, a pointer never read, liveness around a loop, and
+   pointer arguments passed on the stack. *)
 module N = Liveoak_backend.Native
 module L = Liveoak_ir.Loir
 module R = N.Register
@@ -59,6 +59,26 @@ let frame prepared allocation =
     (N.Prepared_function.liveness prepared)
     allocation
 
+(* Each named register in its machine register, everything else in its stack
+   home, at every sub-point. *)
+let everywhere prepared registers =
+  A.make
+    (List.map
+       (fun (v : N.Mir.Vreg.t) ->
+         let location =
+           match List.assoc_opt v.name registers with
+           | Some r -> A.Register r
+           | None -> A.Stack
+         in
+         ( v,
+           [
+             {
+               A.ranges = [ { N.Mir_liveness.from = 0; until = max_int } ];
+               location;
+             };
+           ] ))
+       (N.Prepared_function.func prepared).vregs)
+
 let linear_scan prepared =
   N.Linear_scan.allocate
     (N.Prepared_function.func prepared)
@@ -110,13 +130,13 @@ let () =
   let prepared = prepare func in
   let v = vreg prepared in
   let allocation =
-    let a = A.spill_everything (N.Prepared_function.func prepared) in
-    let a = A.assign a (v "keep") R.Rbx in
-    let a = A.assign a (v "argument") R.R12 in
-    A.assign a (v "result") R.R12
+    everywhere prepared R.[ ("keep", Rbx); ("argument", R12); ("result", R12) ]
   in
   let frame = frame prepared allocation in
-  check (N.Frame.root_count frame = 5) "pointers lost their roots";
+  check (N.Frame.root_count frame = 4) "pointers lost their roots";
+  check
+    (not (List.mem_assq (v "dead") (N.Frame.roots frame)))
+    "a pointer never live at a call was rooted";
   let slot name =
     "QWORD PTR "
     ^ N.X86.Address.to_string (List.assq (v name) (N.Frame.roots frame))
@@ -131,7 +151,6 @@ let () =
   let reload register name = "mov " ^ register ^ ", " ^ slot name in
   check (contains before (save "keep" "rbx")) "live root not saved";
   check (contains before (save "argument" "r12")) "dying argument not rooted";
-  check (contains before (save "dead" "0")) "dead root not cleared";
   check (contains before (save "result" "0")) "future result rooted prematurely";
   check
     (not (contains between (reload "r12" "argument")))
@@ -161,12 +180,12 @@ let () =
     (emit prepared (A.spill_everything (N.Prepared_function.func prepared)));
   (* Linear scan keeps what crosses a call in a callee-saved register. *)
   let scanned = linear_scan prepared in
-  match A.location scanned (v "keep") with
-  | A.Register r ->
+  match A.pieces scanned (v "keep") with
+  | [ { location = A.Register r; _ } ] ->
       check
         (List.mem r A.callee_saved)
         "crossing root in a caller-saved register"
-  | A.Stack -> failwith "crossing root not allocated"
+  | _ -> failwith "crossing root not kept in one register"
 
 let () =
   let loop : L.Func.t =
@@ -196,9 +215,9 @@ let () =
   let prepared = prepare loop in
   let allocation = linear_scan prepared in
   let register =
-    match A.location allocation (vreg prepared "p") with
-    | A.Register r -> R.name R.W64 r
-    | A.Stack -> failwith "loop pointer was not allocated"
+    match A.pieces allocation (vreg prepared "p") with
+    | [ { location = A.Register r; _ } ] -> R.name R.W64 r
+    | _ -> failwith "loop pointer was not kept in one register"
   in
   let text = emit prepared allocation in
   let call = index text "call lo_gc_collect" in
@@ -231,7 +250,10 @@ let () =
   let allocation = linear_scan pressure in
   let assigned =
     List.filter
-      (fun (name, _) -> A.location allocation (vreg pressure name) <> A.Stack)
+      (fun (name, _) ->
+        List.exists
+          (fun (piece : A.piece) -> piece.location <> A.Stack)
+          (A.pieces allocation (vreg pressure name)))
       params
   in
   check

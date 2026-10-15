@@ -11,34 +11,28 @@ type t = {
 
 let below_rbp offset = X86.Address.base_disp Register.Rbp (-offset)
 
-(* Pointers live before some call: the values a collection may see. *)
-let live_at_calls liveness =
-  List.fold_left
-    (fun live (facts : Live.instruction_facts) ->
-      match facts.operation with
-      | Instruction (Mir.Call _) | Terminator (Mir.Abort _) ->
-          Mir.Vreg_set.union live
-            (Mir.Vreg_set.filter
-               (fun (v : Mir.Vreg.t) -> v.ty = TPtr)
-               facts.before)
-      | _ -> live)
-    Mir.Vreg_set.empty
-    (Live.instructions liveness)
+let rooted (f : Mir.func) liveness =
+  let live = Live.live_at_calls liveness in
+  List.filter
+    (fun (v : Mir.Vreg.t) -> v.ty = TPtr && Mir.Vreg_set.mem v live)
+    f.vregs
 
 let create (f : Mir.func) liveness allocation =
-  let spilled v = Allocation.location allocation v = Allocation.Stack in
-  let live_at_calls = live_at_calls liveness in
-  let rooted, ordinary =
-    List.partition
-      (fun (v : Mir.Vreg.t) ->
-        v.ty = TPtr && (spilled v || Mir.Vreg_set.mem v live_at_calls))
+  let rooted = rooted f liveness in
+  let ordinary =
+    List.filter
+      (fun v ->
+        Allocation.spilled allocation v
+        && not (List.exists (Mir.Vreg.equal v) rooted))
       f.vregs
   in
-  let ordinary = List.filter spilled ordinary in
   let slot = Abi.slot_size in
+  (* The return slot keeps the result while the epilogue pops the shadow
+     frame, a call that may overwrite rax. *)
+  let return_slot = rooted <> [] && f.ret <> TVoid in
   (* From rbp down: ordinary homes, the return slot, register saves, and the
      shadow frame, whose roots follow its header. *)
-  let ordinary_count = List.length ordinary + if f.ret = TVoid then 0 else 1 in
+  let ordinary_count = List.length ordinary + if return_slot then 1 else 0 in
   let saved = Allocation.used_callee_saved allocation in
   let unshadowed = slot * (ordinary_count + List.length saved) in
   let shadow_bytes =
@@ -55,13 +49,12 @@ let create (f : Mir.func) liveness allocation =
   {
     homes =
       List.fold_left
-        (fun map (v, address) ->
-          if spilled v then Mir.Vreg_map.add v address map else map)
+        (fun map (v, address) -> Mir.Vreg_map.add v address map)
         Mir.Vreg_map.empty (homes @ roots);
     roots;
     return_home =
-      (if f.ret = TVoid then None
-       else Some (below_rbp (slot * (List.length ordinary + 1))));
+      (if return_slot then Some (below_rbp (slot * (List.length ordinary + 1)))
+       else None);
     saved_registers =
       List.mapi
         (fun i register ->

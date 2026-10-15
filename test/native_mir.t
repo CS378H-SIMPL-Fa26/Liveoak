@@ -104,19 +104,9 @@ is the assembly native-asm writes, and -stop-after select writes none:
   lo.user.Main.main:
     push rbp
     mov rbp, rsp
-    sub rsp, 32
-    lea rax, [rbp-32]
-    mov QWORD PTR [rax], 0
-    mov DWORD PTR [rax+8], 1
-    mov QWORD PTR [rbp-16], 0
-    mov QWORD PTR [rbp-16], rdi
-    lea rdi, [rbp-32]
-    call lo_push_frame
   .Lf0_lo_user_Main_main_lo_user_Main_main:
-    mov DWORD PTR [rbp-8], 0
+    mov eax, 0
   .Lf0_lo_user_Main_main_epilogue:
-    call lo_pop_frame
-    mov eax, DWORD PTR [rbp-8]
     leave
     ret
   .size lo.user.Main.main, .-lo.user.Main.main

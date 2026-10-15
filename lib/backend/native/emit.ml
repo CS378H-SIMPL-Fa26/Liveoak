@@ -1,5 +1,6 @@
 module Loir = Liveoak_ir.Loir
 module Live = Mir_liveness
+module Label_map = Liveoak_ir.Loir_cfg.Label_map
 open Register
 
 type ctx = {
@@ -9,6 +10,8 @@ type ctx = {
   liveness : Live.t;
   method_names : string list;
   function_id : string;
+  clean : Mir.Vreg_set.t;
+  mutable position : int;
   mutable next_label : int;
 }
 
@@ -36,10 +39,23 @@ let x86_condition : Mir.condition -> X86.condition = function
 
 type place = In of Register.t | At of X86.Address.t
 
-let place ctx v =
-  match Allocation.location ctx.allocation v with
-  | Allocation.Register r -> In r
+let place_of ctx v : Allocation.location -> place = function
+  | Register r -> In r
   | Stack -> At (Frame.home ctx.frame v)
+
+(* Where a value is for the operation at the current position: where it is
+   read, or else where it is written. *)
+let place ctx v =
+  let at = Allocation.location_at ctx.allocation v in
+  match at (Live.input ctx.position) with
+  | Some location -> place_of ctx v location
+  | None -> (
+      match at (Live.output ctx.position) with
+      | Some location -> place_of ctx v location
+      | None ->
+          invalid_arg
+            (Format.asprintf "native emission: %a is nowhere at %d" Mir.pp_vreg
+               v ctx.position))
 
 let of_place : place -> X86.Operand.t = function
   | In r -> Register r
@@ -222,7 +238,8 @@ let facts ctx point =
 
 let call ctx point ~dst ~callee ~args =
   let facts = facts ctx point in
-  Safepoint.save ctx.b ctx.frame ctx.allocation ~live:facts.before;
+  Safepoint.save ctx.b ctx.frame ctx.allocation ~position:facts.position
+    ~live:facts.before;
   let cleanup = push_stack_arguments ctx args in
   let target =
     match callee with
@@ -238,7 +255,7 @@ let call ctx point ~dst ~callee ~args =
   | Indirect _ -> X86.call_register ctx.b R11);
   if cleanup <> 0 then
     X86.add_immediate ctx.b ~width:W64 ~dst:Rsp (Int64.of_int cleanup);
-  Safepoint.reload ctx.b ctx.frame ctx.allocation
+  Safepoint.reload ctx.b ctx.frame ctx.allocation ~position:facts.position
     ~live:(Mir.Vreg_set.diff facts.after facts.def);
   Option.iter
     (fun (v : Mir.Vreg.t) ->
@@ -311,23 +328,117 @@ let instr ctx point = function
   | Nullcheck { ptr; method_name } -> nullcheck ctx ptr method_name
 
 (* ------------------------------------------------------------------------ *)
+(* Moves between pieces                                                      *)
+
+(* What each value in [live] does to get from its place at sub-point [from] to
+   its place at [until]. *)
+let changes ctx live ~from ~until =
+  Mir.Vreg_set.fold
+    (fun v changes ->
+      match
+        ( Allocation.location_at ctx.allocation v from,
+          Allocation.location_at ctx.allocation v until )
+      with
+      | Some before, Some after when before <> after ->
+          (v, before, after) :: changes
+      | _ -> changes)
+    live []
+
+(* Stores first, while every register still holds its old value, then loads
+   and register moves at once; nothing here touches the flags. A value with a
+   single definition went home when it was written, so leaving its register
+   stores nothing. *)
+let transfer ctx changes =
+  List.iter
+    (fun (v, (before : Allocation.location), (after : Allocation.location)) ->
+      match (before, after) with
+      | Register r, Stack when not (Mir.Vreg_set.mem v ctx.clean) ->
+          X86.store ctx.b ~width:(width v) ~dst:(Frame.home ctx.frame v) ~src:r
+      | _ -> ())
+    changes;
+  Parallel_move.emit ctx.b ~scratch:Rax
+    (List.filter_map
+       (fun (v, (before : Allocation.location), (after : Allocation.location))
+          ->
+         match (before, after) with
+         | Stack, Register r ->
+             Some
+               {
+                 Parallel_move.dst = r;
+                 src = Memory (Frame.home ctx.frame v);
+                 width = width v;
+               }
+         | Register source, Register r ->
+             Some
+               { Parallel_move.dst = r; src = Register source; width = width v }
+         | _ -> None)
+       changes)
+
+(* A value with a single definition that ever needs its home goes there as
+   soon as it is written. *)
+let store_definitions ctx (facts : Live.instruction_facts) =
+  Mir.Vreg_set.iter
+    (fun v ->
+      if Mir.Vreg_set.mem v ctx.clean && Allocation.spilled ctx.allocation v
+      then
+        match
+          Allocation.location_at ctx.allocation v (Live.output facts.position)
+        with
+        | Some (Register r) ->
+            X86.store ctx.b ~width:(width v) ~dst:(Frame.home ctx.frame v)
+              ~src:r
+        | Some Stack | None -> ())
+    (Mir.Vreg_set.inter facts.def facts.after)
+
+(* The values written exactly once where they are live afterwards, a
+   parameter counting the prologue's write. *)
+let single_definitions (f : Mir.func) liveness =
+  let count counts v =
+    Mir.Vreg_map.update v (fun n -> Some (1 + Option.value n ~default:0)) counts
+  in
+  let counts =
+    List.fold_left
+      (fun counts (facts : Live.instruction_facts) ->
+        Mir.Vreg_set.fold
+          (fun v counts -> count counts v)
+          (Mir.Vreg_set.inter facts.def facts.after)
+          counts)
+      Mir.Vreg_map.empty
+      (Live.instructions liveness)
+  in
+  let counts =
+    List.fold_left
+      (fun counts v ->
+        match Live.ranges liveness v with
+        | { from = 1; _ } :: _ -> count counts v
+        | _ -> counts)
+      counts f.params
+  in
+  Mir.Vreg_map.fold
+    (fun v n clean -> if n = 1 then Mir.Vreg_set.add v clean else clean)
+    counts Mir.Vreg_set.empty
+
+(* ------------------------------------------------------------------------ *)
 (* Block ends                                                                *)
 
 let jump ctx ~next label =
   if next <> Some label then X86.jump ctx.b (block_label ctx label)
 
-let terminator ctx point ~next ~epilogue ~ret = function
-  | Mir.Jmp label -> jump ctx ~next label
+(* [leave] gives the moves on the edge to a block; [target] where a branch to
+   it goes, the block itself or a stub that makes those moves. *)
+let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
+  | Mir.Jmp label ->
+      transfer ctx (leave label);
+      jump ctx ~next label
   | Jcc { cond; if_true; if_false } ->
-      if next = Some if_false then
-        X86.branch ctx.b (x86_condition cond) (block_label ctx if_true)
-      else if next = Some if_true then
-        X86.branch ctx.b
-          (x86_condition (Mir.negate cond))
-          (block_label ctx if_false)
+      let direct label = target label = block_label ctx label in
+      if next = Some if_false && direct if_false then
+        X86.branch ctx.b (x86_condition cond) (target if_true)
+      else if next = Some if_true && direct if_true then
+        X86.branch ctx.b (x86_condition (Mir.negate cond)) (target if_false)
       else (
-        X86.branch ctx.b (x86_condition cond) (block_label ctx if_true);
-        X86.jump ctx.b (block_label ctx if_false))
+        X86.branch ctx.b (x86_condition cond) (target if_true);
+        X86.jump ctx.b (target if_false))
   | Ret value ->
       (match (value, Frame.return_home ctx.frame) with
       | None, None -> ()
@@ -338,11 +449,16 @@ let terminator ctx point ~next ~epilogue ~ret = function
               arithmetic ctx Mov ~width ~dst:(Register R10) ~src:source;
               X86.store ctx.b ~width ~dst:home ~src:R10
           | source -> arithmetic ctx Mov ~width ~dst:(Memory home) ~src:source)
-      | _ -> invalid_arg "native emission: a return that does not match");
+      | Some value, None ->
+          arithmetic ctx Mov ~width:(width_of ret) ~dst:(Register Rax)
+            ~src:(operand ctx ~scratch:R11 value)
+      | None, Some _ ->
+          invalid_arg "native emission: a return that does not match");
       if next <> None then X86.jump ctx.b epilogue
   | Abort { callee; args } ->
       let facts = facts ctx point in
-      Safepoint.save ctx.b ctx.frame ctx.allocation ~live:facts.before;
+      Safepoint.save ctx.b ctx.frame ctx.allocation ~position:facts.position
+        ~live:facts.before;
       Parallel_move.emit ctx.b ~scratch:Rax (register_arguments ctx args);
       X86.call ctx.b callee;
       X86.ud2 ctx.b
@@ -350,20 +466,28 @@ let terminator ctx point ~next ~epilogue ~ret = function
 (* ------------------------------------------------------------------------ *)
 (* The function                                                              *)
 
-(* Every parameter's incoming value into its place, before anything calls. *)
+(* Every parameter's incoming value into its place, before anything calls. A
+   parameter that is never read has none. *)
 let receive_parameters ctx (f : Mir.func) =
   let incoming i : Parallel_move.source =
     if i < Abi.argument_register_count then Register Abi.argument_registers.(i)
     else Memory (X86.Address.base_disp Rbp (Abi.incoming_argument_offset i))
   in
+  let placed =
+    List.filter_map
+      (fun (i, v) ->
+        Allocation.location_at ctx.allocation v 1
+        |> Option.map (fun location -> (i, v, place_of ctx v location)))
+      (List.mapi (fun i v -> (i, v)) f.params)
+  in
   let homed, held =
     List.partition_map
-      (fun (i, v) ->
-        match place ctx v with
+      (fun (i, v, place) ->
+        match place with
         | At home -> Left (incoming i, home, width v)
         | In r ->
             Right { Parallel_move.dst = r; src = incoming i; width = width v })
-      (List.mapi (fun i v -> (i, v)) f.params)
+      placed
   in
   List.iter
     (fun (source, home, width) ->
@@ -374,7 +498,16 @@ let receive_parameters ctx (f : Mir.func) =
           X86.store ctx.b ~width ~dst:home ~src:R10
       | Immediate _ | Address _ -> assert false)
     homed;
-  Parallel_move.emit ctx.b ~scratch:Rax held
+  Parallel_move.emit ctx.b ~scratch:Rax held;
+  List.iter
+    (fun (_, v, place) ->
+      match place with
+      | In r
+        when Mir.Vreg_set.mem v ctx.clean && Allocation.spilled ctx.allocation v
+        ->
+          X86.store ctx.b ~width:(width v) ~dst:(Frame.home ctx.frame v) ~src:r
+      | In _ | At _ -> ())
+    placed
 
 let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
   let frame = Frame.create f liveness allocation in
@@ -386,10 +519,63 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
       liveness;
       method_names;
       function_id = Printf.sprintf "f%d_%s" ordinal (Abi.sanitize f.name);
+      clean = single_definitions f liveness;
+      position = 0;
       next_label = 0;
     }
   in
   let epilogue = Printf.sprintf ".L%s_epilogue" ctx.function_id in
+  let spans =
+    List.fold_left
+      (fun spans (span : Live.block_span) ->
+        Label_map.add span.label span spans)
+      Label_map.empty (Live.blocks liveness)
+  in
+  let predecessors =
+    List.fold_left
+      (fun predecessors (block : Mir.block) ->
+        List.fold_left
+          (fun predecessors target ->
+            Label_map.update target
+              (fun sources ->
+                Some (block.label :: Option.value sources ~default:[]))
+              predecessors)
+          predecessors
+          (Mir.successors block.terminator))
+      Label_map.empty f.blocks
+  in
+  let terminators =
+    List.fold_left
+      (fun map (block : Mir.block) ->
+        Label_map.add block.label block.terminator map)
+      Label_map.empty f.blocks
+  in
+  let entry = (List.hd f.blocks).label in
+  let live_in label =
+    (facts ctx { block = label; instruction_index = 0 }).before
+  in
+  let edge source target =
+    changes ctx (live_in target)
+      ~from:(Live.output (Label_map.find source spans).last)
+      ~until:(Live.input (Label_map.find target spans).first)
+  in
+  (* The moves on an edge out of a branch go at the start of a target that has
+     no other way in, and otherwise in a stub on the edge alone. *)
+  let only_way_in label =
+    match Label_map.find_opt label predecessors with
+    | Some [ source ] when label <> entry -> Some source
+    | _ -> None
+  in
+  let stubs = ref [] in
+  let target source label =
+    match edge source label with
+    | [] -> block_label ctx label
+    | _ when only_way_in label <> None -> block_label ctx label
+    | changes ->
+        let stub = local_label ctx "edge" in
+        stubs := (stub, label, changes) :: !stubs;
+        stub
+  in
   X86.global b f.name;
   X86.function_type b f.name;
   X86.label b f.name;
@@ -417,6 +603,9 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
       X86.lea b ~dst:Rdi ~src:header;
       X86.call b (Abi.Runtime_symbol.to_string Push_frame))
     (Frame.shadow_frame frame);
+  transfer ctx
+    (changes ctx (live_in entry) ~from:1
+       ~until:(Live.input (Label_map.find entry spans).first));
   let rec blocks = function
     | [] -> ()
     | (block : Mir.block) :: rest ->
@@ -426,13 +615,34 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
           | [] -> None
         in
         X86.label b (block_label ctx block.label);
+        (match only_way_in block.label with
+        | Some source
+          when List.length (Mir.successors (Label_map.find source terminators))
+               > 1 ->
+            transfer ctx (edge source block.label)
+        | Some _ | None -> ());
+        (* Between two operations, the moves where a piece ends and the next
+           begins. *)
+        let at instruction_index =
+          let facts = facts ctx { block = block.label; instruction_index } in
+          if instruction_index > 0 then
+            transfer ctx
+              (changes ctx facts.before
+                 ~from:(Live.input facts.position - 1)
+                 ~until:(Live.input facts.position));
+          ctx.position <- facts.position;
+          facts
+        in
         List.iteri
           (fun instruction_index i ->
-            instr ctx { block = block.label; instruction_index } i)
+            let facts = at instruction_index in
+            instr ctx facts.point i;
+            store_definitions ctx facts)
           block.instrs;
-        terminator ctx
-          { block = block.label; instruction_index = List.length block.instrs }
-          ~next ~epilogue ~ret:f.ret block.terminator;
+        let facts = at (List.length block.instrs) in
+        terminator ctx facts.point ~next ~epilogue ~ret:f.ret
+          ~leave:(edge block.label) ~target:(target block.label)
+          block.terminator;
         blocks rest
   in
   blocks f.blocks;
@@ -448,5 +658,11 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
     (Frame.saved_registers frame);
   X86.leave b;
   X86.ret b;
+  List.iter
+    (fun (stub, label, changes) ->
+      X86.label b stub;
+      transfer ctx changes;
+      X86.jump b (block_label ctx label))
+    (List.rev !stubs);
   X86.function_size b f.name;
   X86.blank b
