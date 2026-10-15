@@ -7,8 +7,7 @@ let save b frame allocation ~position ~live =
         with
         | Some (Allocation.Register src) ->
             X86.store b ~width:W64 ~dst:slot ~src
-        | Some Stack | None -> ()
-      else X86.store_immediate b ~width:W64 ~dst:slot 0)
+        | Some Stack | None -> ())
     (Frame.roots frame)
 
 let reload b frame allocation ~position ~live =

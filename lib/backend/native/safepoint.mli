@@ -1,7 +1,8 @@
-(** Keeping the collector's view current around a call. Before it, every root in
-    a register is published to its slot and every dead root's slot is cleared;
-    after it, every live root in a register is re-read, since the collector may
-    have moved its object. A root in its stack home is in its slot already. *)
+(** Keeping the collector's view current around a call. Before it, every live
+    root in a register is published to its slot; after it, every live root in a
+    register is re-read, since the collector may have moved its object. A root
+    in its stack home is in its slot already, and a dead root's slot is null
+    already: the rewrite clears it where the root dies. *)
 
 val save :
   Buffer.t ->

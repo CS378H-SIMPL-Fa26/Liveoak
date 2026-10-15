@@ -64,9 +64,11 @@ the shadow frame, which is also its home. A function with no roots pushes no
 shadow frame, and then needs no return slot: its result goes straight to `rax`.
 
 Every call is a safepoint. Before it, `Safepoint` stores each live root held in
-a register into its slot and clears the slot of each dead root; after it, it
-reloads every root live across the call from its slot, before the result is
-stored. Roots in caller-saved registers never live across a call.
+a register into its slot; after it, it reloads every root live across the call
+from its slot, before the result is stored. Roots in caller-saved registers
+never live across a call. A dead root's slot holds null at every call: the
+prologue clears every slot, a slot is written only while its value is live, and
+`Emit` clears it again where the value dies, after an operation or on an edge.
 
 ### Modules
 

@@ -11,6 +11,7 @@ type ctx = {
   method_names : string list;
   function_id : string;
   clean : Mir.Vreg_set.t;
+  roots : Mir.Vreg_set.t;
   mutable position : int;
   mutable next_label : int;
 }
@@ -374,6 +375,34 @@ let transfer ctx changes =
          | _ -> None)
        changes)
 
+(* Every dead root's slot holds null, as the collector requires at each call:
+   the prologue clears every slot, a slot is written only while its value is
+   live, and it is cleared again where the value dies. *)
+let clear ctx dying =
+  List.iter
+    (fun v ->
+      X86.store_immediate ctx.b ~width:W64 ~dst:(Frame.home ctx.frame v) 0)
+    dying
+
+(* The roots that die at an operation: live before it but not after, or
+   written into their slot by it and never read. *)
+let dying ctx (facts : Live.instruction_facts) =
+  Mir.Vreg_set.elements
+    (Mir.Vreg_set.filter
+       (fun v ->
+         Mir.Vreg_set.mem v ctx.roots
+         && (not (Mir.Vreg_set.mem v facts.after))
+         && (Mir.Vreg_set.mem v facts.before
+            || Allocation.location_at ctx.allocation v
+                 (Live.output facts.position)
+               = Some Stack))
+       (Mir.Vreg_set.union facts.before facts.def))
+
+(* An edge's moves, then its dying roots' slots cleared. *)
+let cross ctx (changes, dying) =
+  transfer ctx changes;
+  clear ctx dying
+
 (* A value with a single definition that ever needs its home goes there as
    soon as it is written. *)
 let store_definitions ctx (facts : Live.instruction_facts) =
@@ -424,11 +453,11 @@ let single_definitions (f : Mir.func) liveness =
 let jump ctx ~next label =
   if next <> Some label then X86.jump ctx.b (block_label ctx label)
 
-(* [leave] gives the moves on the edge to a block; [target] where a branch to
-   it goes, the block itself or a stub that makes those moves. *)
+(* [leave] gives the work on the edge to a block; [target] where a branch to
+   it goes, the block itself or a stub that does that work. *)
 let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
   | Mir.Jmp label ->
-      transfer ctx (leave label);
+      cross ctx (leave label);
       jump ctx ~next label
   | Jcc { cond; if_true; if_false } ->
       let direct label = target label = block_label ctx label in
@@ -520,6 +549,7 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
       method_names;
       function_id = Printf.sprintf "f%d_%s" ordinal (Abi.sanitize f.name);
       clean = single_definitions f liveness;
+      roots = Mir.Vreg_set.of_list (List.map fst (Frame.roots frame));
       position = 0;
       next_label = 0;
     }
@@ -554,13 +584,22 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
   let live_in label =
     (facts ctx { block = label; instruction_index = 0 }).before
   in
-  let edge source target =
-    changes ctx (live_in target)
-      ~from:(Live.output (Label_map.find source spans).last)
-      ~until:(Live.input (Label_map.find target spans).first)
+  let live_out label =
+    let span = Label_map.find label spans in
+    (facts ctx { block = label; instruction_index = span.last - span.first })
+      .after
   in
-  (* The moves on an edge out of a branch go at the start of a target that has
-     no other way in, and otherwise in a stub on the edge alone. *)
+  (* The moves on an edge, and the roots that die on it. *)
+  let edge source target =
+    ( changes ctx (live_in target)
+        ~from:(Live.output (Label_map.find source spans).last)
+        ~until:(Live.input (Label_map.find target spans).first),
+      Mir.Vreg_set.elements
+        (Mir.Vreg_set.inter ctx.roots
+           (Mir.Vreg_set.diff (live_out source) (live_in target))) )
+  in
+  (* The work on an edge out of a branch goes at the start of a target that
+     has no other way in, and otherwise in a stub on the edge alone. *)
   let only_way_in label =
     match Label_map.find_opt label predecessors with
     | Some [ source ] when label <> entry -> Some source
@@ -569,11 +608,11 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
   let stubs = ref [] in
   let target source label =
     match edge source label with
-    | [] -> block_label ctx label
+    | [], [] -> block_label ctx label
     | _ when only_way_in label <> None -> block_label ctx label
-    | changes ->
+    | work ->
         let stub = local_label ctx "edge" in
-        stubs := (stub, label, changes) :: !stubs;
+        stubs := (stub, label, work) :: !stubs;
         stub
   in
   X86.global b f.name;
@@ -619,7 +658,7 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
         | Some source
           when List.length (Mir.successors (Label_map.find source terminators))
                > 1 ->
-            transfer ctx (edge source block.label)
+            cross ctx (edge source block.label)
         | Some _ | None -> ());
         (* Between two operations, the moves where a piece ends and the next
            begins. *)
@@ -637,7 +676,8 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
           (fun instruction_index i ->
             let facts = at instruction_index in
             instr ctx facts.point i;
-            store_definitions ctx facts)
+            store_definitions ctx facts;
+            clear ctx (dying ctx facts))
           block.instrs;
         let facts = at (List.length block.instrs) in
         terminator ctx facts.point ~next ~epilogue ~ret:f.ret
@@ -659,9 +699,9 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
   X86.leave b;
   X86.ret b;
   List.iter
-    (fun (stub, label, changes) ->
+    (fun (stub, label, work) ->
       X86.label b stub;
-      transfer ctx changes;
+      cross ctx work;
       X86.jump b (block_label ctx label))
     (List.rev !stubs);
   X86.function_size b f.name;
