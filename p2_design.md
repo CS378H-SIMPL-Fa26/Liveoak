@@ -38,20 +38,25 @@ We select by maximal munch: LOIR blocks are regrown into expression trees, and a
 
 ### Liveness
 
-Liveness runs on MIR because the register allocator allocates MIR's vregs, not LOIR's names. It reuses the LOIR CFG, since selection keeps every block, label and edge. We originally had liveness on LOIR and deleted it once allocation moved to MIR, as we had a difficult time reconciling LOIR's temps with MIR's vregs: a folded temp never gets a register, and a tile's intermediates have no LOIR name. We expect a form of liveness on LOIR to return for P5, if perhaps with different use/def sets.
+Liveness runs on MIR because the register allocator allocates MIR's vregs, not LOIR's names. It reuses the LOIR CFG, since selection keeps every block, label and edge. We originally had liveness on LOIR and deleted it once allocation moved to MIR, as we had a difficult time reconciling LOIR's temps with MIR's vregs: a folded temp never gets a register, and a tile's intermediates have no LOIR name. We expect a form of liveness on LOIR to return for P5, if perhaps with different use/def sets. Live ranges keep their holes, at the granularity of an operation's reads and writes, so that a register can be handed on within one instruction.
 
 ### Register allocation
 
-We use Poletto-Sarkar linear scan over positions numbered in RPO, without splitting; holes in live ranges are ignored. There are two modifications. First, an interval that crosses a call may only hold a callee-saved register, so we never emit caller-save code. Parameters count as crossing one, since the prologue calls the runtime. Second, `rax`, `rdx`, `r10` and `r11` are never allocated: `rax`/`rdx` are left to division, returns and the call sequence's parallel moves, and `r10`/`r11` serve as scratch for spilled operands within a single instruction, so a spill never needs another round of allocation.
+We originally implemented classic Poletto-Sarkar: whole intervals over positions in RPO, holes ignored, spilling the interval that ends last. Two contributed spill tests failed it. In `loop_carried_20_1`, every loop-carried value is live up to the back edge, so all intervals end at the same position and the furthest-end rule falls to its tie-break, which spilled `i`, the most-read value. In `pending_call_results_1`, the traffic was mostly call overhead rather than allocation: an unused `this` was given a root slot, which forced a shadow frame, and with it a return slot, onto the callee `id`.
+
+We now use linear scan with interval splitting, following the splitting rules discussed in lecture. Positions follow block layout rather than RPO: RPO placed a loop's exit before its body, so a value read after the loop looked nearer than the loop's next iteration and won its register. A value with a single definition is stored to its slot at that definition, so leaving its register later costs nothing; every other value is treated as dirty, which spares us a forward analysis of which slots are current.
+
+A piece that crosses a call may only hold a callee-saved register, so we never emit caller-save code; a parameter counts as crossing one when the prologue pushes a shadow frame. `rax`, `rdx`, `r10` and `r11` are never allocated: `rax`/`rdx` are left to division, returns and the parallel moves of calls and splits, and `r10`/`r11` serve as scratch for operands in memory within a single instruction, so a spill never needs another round of allocation.
 
 ### GC roots
 
-Both backends share the shadow stack. WASM keeps every pointer in its slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those that are spilled or live at some call get a slot at all. Slots are synced only at calls: live roots are stored before, dead roots' slots are cleared, and live roots are reloaded after. A spilled root uses its slot as its home, so it is always current.
+As per usual, we need to address the shadow stack. WASM keeps every pointer in its slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies, after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, that keeps dead slots null without any further analysis.
 
 ### Emission
 
 This is perhaps the least interesting of all the transformations on MIR:
 
 - To keep division total, x86 inlines the guards around `idiv` where WASM calls `lo.idiv`.
-- A runtime bool comes back in al with the rest of rax undefined, so it is zero-extended before use.                
+- A runtime bool comes back in al with the rest of rax undefined, so it is zero-extended before use.
+- Null checks on `this` are dropped, as the receiver of the running method is never null.                
 
