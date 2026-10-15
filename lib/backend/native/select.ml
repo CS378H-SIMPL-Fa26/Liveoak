@@ -132,6 +132,8 @@ let fixed ~literals registers code instr =
                  operand value;
                ];
            })
+  (* The receiver of the running method or constructor is never null. *)
+  | Nullcheck { ptr = Var "this"; _ } -> ()
   | Nullcheck { ptr; method_name } ->
       emit
         (Nullcheck

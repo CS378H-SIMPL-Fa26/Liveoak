@@ -26,33 +26,49 @@ Each function goes through four stages, in this order:
    `n = (n + i)` is a single `add`.
 3. **Allocation.** `Mir_liveness` analyses the machine code on the LOIR
    control-flow graph, which still describes it: selection keeps every block,
-   label and edge. `Linear_scan` allocates whole intervals, spilling the one
-   that ends last. Values that cross a call, and parameters, which cross the
-   prologue's `lo_push_frame`, may hold only callee-saved registers (`rbx`,
-   `r12`-`r15`); others prefer the caller-saved `rcx`, `rsi`, `rdi`, `r8`, `r9`.
-   `rax`, `rdx`, `r10` and `r11` are never allocated.
-4. **Rewrite.** `Emit` writes each instruction over its locations. Two-address
-   instructions get their fixup: copy the left operand into the destination's
-   register, or, when that register holds the right operand, commute, negate, or
-   go through `r11`. A spilled value is a memory operand where x86 allows one and
-   is reloaded into `r10` or `r11` where it does not. Calls get their argument
-   moves (`Parallel_move`, cycles broken through `rax`), stack arguments with
-   16-byte alignment, and safepoints; division and null checks their fixed
-   sequences; a jump to the next block is dropped.
+   label and edge. Positions follow the block layout; each operation reads at
+   one sub-point and writes at the next, and a value's live ranges, holes
+   included, are runs of sub-points. `Linear_scan` allocates them with interval
+   splitting: a piece takes a register free over its whole span, or else the
+   register whose holders are next used furthest away, and a holder that gives
+   it up is cut, at the shallowest block boundary in reach, and waits in its
+   stack home until just before its next read that needs a register (a call's
+   operands need none). A piece that crosses a call, or holds a parameter while
+   the prologue pushes the shadow frame, may hold only a callee-saved register
+   (`rbx`, `r12`-`r15`); others prefer the caller-saved `rcx`, `rsi`, `rdi`,
+   `r8`, `r9`. `rax`, `rdx`, `r10` and `r11` are never allocated.
+4. **Rewrite.** `Emit` writes each instruction over its locations at that
+   position. Two-address instructions get their fixup: copy the left operand
+   into the destination's register, or, when that register holds the right
+   operand, commute, negate, or go through `r11`. A value at home is a memory
+   operand where x86 allows one and is reloaded into `r10` or `r11` where it
+   does not. Where a value's piece changes between two operations, moves go
+   between them; where it differs across a control-flow edge, they go at the
+   end of the source, at the start of a target with no other way in, or in a
+   stub on a critical edge. Stores come first, then loads and register moves at
+   once. A value with a single definition is stored home when written, if it
+   ever needs its home, so leaving a register costs nothing for it. Calls get
+   their argument moves (`Parallel_move`, cycles broken through `rax`), stack
+   arguments with 16-byte alignment, and safepoints; division and null checks
+   their fixed sequences, except a null check on `this`, which is never null; a
+   jump to the next block is dropped.
 
 `native-mir` prints a program's machine code after selection.
 
 ### Frames and safepoints
 
-`Frame` lays out, below `rbp`, homes for spilled non-pointers, the return slot,
-saves of the callee-saved registers in use, and the shadow-stack frame. A pointer
-that is spilled, or live before any call, is a root with a slot in the shadow
-frame, which is also its home when it is spilled.
+`Frame` lays out, below `rbp`, homes for non-pointers and for pointers live
+at no call, the return slot, saves of the callee-saved registers in use, and the
+shadow-stack frame. A pointer live before some call is a root with a slot in
+the shadow frame, which is also its home. A function with no roots pushes no
+shadow frame, and then needs no return slot: its result goes straight to `rax`.
 
 Every call is a safepoint. Before it, `Safepoint` stores each live root held in
-a register into its slot and clears the slot of each dead root; after it, it
-reloads every root live across the call from its slot, before the result is
-stored. Roots in caller-saved registers never live across a call.
+a register into its slot; after it, it reloads every root live across the call
+from its slot, before the result is stored. Roots in caller-saved registers
+never live across a call. A dead root's slot holds null at every call: the
+prologue clears every slot, a slot is written only while its value is live, and
+`Emit` clears it again where the value dies, after an operation or on an edge.
 
 ### Modules
 

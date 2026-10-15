@@ -4,8 +4,6 @@ module Label_map = Cfg.Label_map
 module Label_set = Cfg.Label_set
 module Vreg_set = Mir.Vreg_set
 module Vreg_map = Mir.Vreg_map
-module Position_set = Set.Make (Int)
-module Position_map = Map.Make (Int)
 
 type point = { block : Loir.label; instruction_index : int }
 
@@ -34,13 +32,18 @@ type instruction_facts = {
   after : Vreg_set.t;
 }
 
-type live_interval = { first : int; last : int; holes : Position_set.t }
+type range = { from : int; until : int }
+type block_span = { label : Loir.label; first : int; last : int }
+
+let input position = 2 * position
+let output position = (2 * position) + 1
 
 type t = {
   instructions : instruction_facts list;
   by_point : instruction_facts Point_map.t;
-  by_position : instruction_facts Position_map.t;
-  intervals : live_interval Vreg_map.t;
+  blocks : block_span list;
+  ranges : range list Vreg_map.t;
+  back_edges : (Loir.label * Loir.label) list;
 }
 
 let use_def = function
@@ -107,7 +110,7 @@ let solve_blocks cfg summaries =
     summaries
 
 (* Walk each block backward from its live-out set; number forward. *)
-let instruction_liveness cfg code blocks =
+let instruction_liveness (f : Mir.func) code blocks =
   let next = ref 1 in
   List.concat_map
     (fun label ->
@@ -128,42 +131,68 @@ let instruction_liveness cfg code blocks =
           live := before;
           { point; position; operation; use; def; before; after } :: facts)
         [] (List.rev positioned))
-    (Cfg.reverse_postorder cfg)
+    (List.map (fun (block : Mir.block) -> block.label) f.blocks)
 
-(* Where a register is read, written, or live straight through. *)
-let build_ranges vregs instructions =
-  let empty =
-    List.fold_left
-      (fun ranges vreg -> Vreg_map.add vreg Position_set.empty ranges)
-      Vreg_map.empty vregs
+(* The sub-points a register occupies, merged into maximal runs. *)
+let build_ranges (f : Mir.func) instructions =
+  let add vreg point occupied =
+    Vreg_map.update vreg
+      (fun points -> Some (point :: Option.value points ~default:[]))
+      occupied
   in
-  List.fold_left
-    (fun ranges (facts : instruction_facts) ->
-      let through = Vreg_set.inter facts.before facts.after in
-      Vreg_set.fold
-        (fun vreg ranges ->
-          Vreg_map.update vreg
-            (fun positions ->
-              Some
-                (Position_set.add facts.position
-                   (Option.value positions ~default:Position_set.empty)))
-            ranges)
-        (Vreg_set.union facts.use (Vreg_set.union facts.def through))
-        ranges)
-    empty instructions
+  let occupied =
+    List.fold_left
+      (fun occupied (facts : instruction_facts) ->
+        let occupied =
+          Vreg_set.fold
+            (fun vreg -> add vreg (input facts.position))
+            facts.before occupied
+        in
+        Vreg_set.fold
+          (fun vreg -> add vreg (output facts.position))
+          (Vreg_set.union facts.after facts.def)
+          occupied)
+      Vreg_map.empty instructions
+  in
+  (* The prologue writes the parameters the entry block reads. *)
+  let occupied =
+    match instructions with
+    | entry :: _ ->
+        List.fold_left
+          (fun occupied param ->
+            if Vreg_set.mem param entry.before then add param 1 occupied
+            else occupied)
+          occupied f.params
+    | [] -> occupied
+  in
+  Vreg_map.map
+    (fun points ->
+      List.fold_left
+        (fun ranges point ->
+          match ranges with
+          | { from; until } :: rest when until = point ->
+              { from; until = point + 1 } :: rest
+          | ranges -> { from = point; until = point + 1 } :: ranges)
+        []
+        (List.sort_uniq Int.compare points)
+      |> List.rev)
+    occupied
 
-let interval_of_range range =
-  if Position_set.is_empty range then None
-  else
-    let first = Position_set.min_elt range in
-    let last = Position_set.max_elt range in
-    let holes =
-      Seq.ints first
-      |> Seq.take (last - first + 1)
-      |> Seq.filter (fun position -> not (Position_set.mem position range))
-      |> Position_set.of_seq
-    in
-    Some { first; last; holes }
+let block_spans instructions =
+  List.fold_left
+    (fun spans (facts : instruction_facts) ->
+      match spans with
+      | span :: rest when span.label = facts.point.block ->
+          { span with last = facts.position } :: rest
+      | spans ->
+          {
+            label = facts.point.block;
+            first = facts.position;
+            last = facts.position;
+          }
+          :: spans)
+    [] instructions
+  |> List.rev
 
 let analyze cfg (f : Mir.func) =
   let code =
@@ -176,31 +205,35 @@ let analyze cfg (f : Mir.func) =
     <> List.sort compare (List.map fst (Label_map.bindings code))
   then invalid_arg ("machine code does not match the graph of " ^ f.name);
   let blocks = solve_blocks cfg (Label_map.map summarize code) in
-  let instructions = instruction_liveness cfg code blocks in
-  let by_point, by_position =
+  let instructions = instruction_liveness f code blocks in
+  let by_point =
     List.fold_left
-      (fun (by_point, by_position) (facts : instruction_facts) ->
-        ( Point_map.add facts.point facts by_point,
-          Position_map.add facts.position facts by_position ))
-      (Point_map.empty, Position_map.empty)
-      instructions
+      (fun by_point (facts : instruction_facts) ->
+        Point_map.add facts.point facts by_point)
+      Point_map.empty instructions
   in
-  let ranges = build_ranges f.vregs instructions in
-  let intervals = Vreg_map.filter_map (fun _ -> interval_of_range) ranges in
-  { instructions; by_point; by_position; intervals }
+  {
+    instructions;
+    by_point;
+    blocks = block_spans instructions;
+    ranges = build_ranges f instructions;
+    back_edges =
+      List.map
+        (fun (edge : Cfg.edge) -> (edge.source, edge.target))
+        (Cfg.back_edges cfg);
+  }
 
 let instructions t = t.instructions
 let instruction_facts t point = Point_map.find_opt point t.by_point
-let facts_at_position t position = Position_map.find_opt position t.by_position
-let live_interval t vreg = Vreg_map.find_opt vreg t.intervals
-let intervals t = t.intervals
+let blocks t = t.blocks
+let back_edges t = t.back_edges
+let ranges t vreg = Option.value (Vreg_map.find_opt vreg t.ranges) ~default:[]
 
-let crosses_call t =
+let live_at_calls t =
   List.fold_left
-    (fun crossing facts ->
+    (fun live facts ->
       match facts.operation with
-      | Instruction (Mir.Call _) ->
-          Vreg_set.union crossing
-            (Vreg_set.diff (Vreg_set.inter facts.before facts.after) facts.def)
-      | _ -> crossing)
+      | Instruction (Mir.Call _) | Terminator (Mir.Abort _) ->
+          Vreg_set.union live facts.before
+      | _ -> live)
     Vreg_set.empty t.instructions

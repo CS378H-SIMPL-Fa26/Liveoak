@@ -4,19 +4,17 @@
    - Preparation removes dead blocks and cycles and stale predecessor edges,
      keeps reachable loops, and rejects malformed graphs before pruning.
    - The prepared code's liveness: dead instructions are absent, return
-     operands stay live, and unused values have no interval.
-   - Six parameters compete for the five callee-saved registers without
-     sharing at entry; registers are reused deterministically; a last read
-     hands its register to the same instruction's result.
-   - Registers across calls: a value live across one takes a callee-saved
-     register, one that is not prefers a caller-saved register.
-   - Nineteen scalar intervals with fixed bounds: at k = 2 exactly s and n
-     spill, with every other assignment fixed; at k = 4 nothing spills.
-   - Equal ends spill the earlier start; a final unused write holds its
-     register until the next position.
-   - Invalid pools are rejected. Safepoints are covered in
-     test_gc_safepoints.ml. *)
-
+     operands and parameters have their ranges, and unused values have none.
+   - Every allocation is checked: a register holds one value at a time, and
+     nothing crosses a call in a caller-saved one.
+   - Six parameters compete for the five callee-saved registers; a last read
+     hands its register on; what crosses a call is callee-saved.
+   - The register goes to the value read soonest: one read on every step
+     keeps it, one read last waits in its home and is reloaded before its read.
+   - A value in a hole leaves its register to another; a cut leaves a loop for
+     the block boundary in front of it.
+   - An empty pool keeps everything home. Invalid pools are rejected.
+     Safepoints are covered in test_gc_safepoints.ml. *)
 module N = Liveoak_backend.Native
 module Prepared = N.Prepared_function
 module Scan = N.Linear_scan
@@ -56,15 +54,78 @@ let vreg prepared name =
   | Some v -> v
   | None -> failwith ("no register named " ^ name)
 
-let allocate ?caller_saved ?callee_saved prepared =
-  Scan.allocate ?caller_saved ?callee_saved (Prepared.func prepared)
-    (Prepared.liveness prepared)
+let ranges prepared name =
+  Live.ranges (Prepared.liveness prepared) (vreg prepared name)
 
-let location prepared allocation name =
-  A.location allocation (vreg prepared name)
+let locations prepared allocation name =
+  List.map
+    (fun (piece : A.piece) -> piece.location)
+    (A.pieces allocation (vreg prepared name))
+
+(* The one location of a value that is never split. *)
+let only prepared allocation name =
+  match locations prepared allocation name with
+  | [ location ] -> location
+  | _ -> failwith (name ^ " was split")
+
+let at prepared allocation name point =
+  A.location_at allocation (vreg prepared name) point
 
 let labels prepared =
   List.map (fun (b : Mir.block) -> b.label) (Prepared.func prepared).blocks
+
+(* Wherever a value is live or written it has a place; no machine register
+   holds two values at one sub-point; and a value live across a call is in a
+   callee-saved register or at home there. *)
+let valid prepared allocation =
+  let f = Prepared.func prepared in
+  let liveness = Prepared.liveness prepared in
+  let last = 2 * (List.length (Live.instructions liveness) + 1) in
+  for point = 0 to last do
+    let held =
+      List.filter_map
+        (fun v ->
+          if
+            List.exists
+              (fun { Live.from; until } -> from <= point && point < until)
+              (Live.ranges liveness v)
+          then
+            match A.location_at allocation v point with
+            | Some (A.Register r) -> Some r
+            | Some A.Stack -> None
+            | None -> failwith "a live value is nowhere"
+          else None)
+        f.vregs
+    in
+    check
+      (List.length (List.sort_uniq compare held) = List.length held)
+      "a register holds two values at once"
+  done;
+  List.iter
+    (fun (facts : Live.instruction_facts) ->
+      match facts.operation with
+      | Instruction (Mir.Call _) ->
+          Mir.Vreg_set.iter
+            (fun v ->
+              match A.location_at allocation v (Live.input facts.position) with
+              | Some (A.Register r) ->
+                  check
+                    (List.mem r A.callee_saved)
+                    "a caller-saved register crosses a call"
+              | _ -> ())
+            (Mir.Vreg_set.diff
+               (Mir.Vreg_set.inter facts.before facts.after)
+               facts.def)
+      | _ -> ())
+    (Live.instructions liveness)
+
+let allocate ?caller_saved ?callee_saved prepared =
+  let allocation =
+    Scan.allocate ?caller_saved ?callee_saved (Prepared.func prepared)
+      (Prepared.liveness prepared)
+  in
+  valid prepared allocation;
+  allocation
 
 (* Preparation. *)
 let () =
@@ -158,25 +219,38 @@ let () =
       }
   in
   let liveness = Prepared.liveness prepared in
+  let f = Prepared.func prepared in
   (* [sum] folds into its one reader, the return. *)
   check
-    (Mir.Vreg_map.cardinal (Live.intervals liveness) = 3)
-    "unused or unreachable value acquired an interval";
+    (List.length (List.filter (fun v -> Live.ranges liveness v <> []) f.vregs)
+    = 3)
+    "unused or unreachable value acquired a range";
   check
     (List.length (Live.instructions liveness) = 2)
     "dead instructions analyzed";
   let result =
-    match (List.hd (Prepared.func prepared).blocks).terminator with
+    match (List.hd f.blocks).terminator with
     | Ret (Some (Reg v)) -> v
     | _ -> failwith "return operand lost"
   in
+  (* Written by the addition at 1, read by the return at 2. *)
   check
-    ((Option.get (Live.live_interval liveness result)).last = 2)
-    "return use missing from interval";
+    (Live.ranges liveness result
+    = [ { from = Live.output 1; until = Live.input 2 + 1 } ])
+    "return use missing from the range";
+  (* The prologue writes both parameters; the addition reads them. *)
+  check
+    (ranges prepared "a" = [ { from = 1; until = Live.input 1 + 1 } ])
+    "parameter range does not start at the prologue";
+  check
+    (Live.blocks liveness = [ { label = "entry"; first = 1; last = 2 } ])
+    "block span mismatch";
   let unused = prepare (func [ block "entry" (L.Terminator.Ret None) ]) in
   check
-    (Mir.Vreg_map.is_empty (Live.intervals (Prepared.liveness unused)))
-    "unused declarations should have no intervals";
+    (List.for_all
+       (fun v -> Live.ranges (Prepared.liveness unused) v = [])
+       (Prepared.func unused).vregs)
+    "unused declarations should have no ranges";
   match
     Prepared.create ~literals:[]
       (func
@@ -214,41 +288,46 @@ let pressure order =
       List.map (fun name -> (name, L.TInt)) [ "a"; "b"; "c"; "d"; "e"; "f" ];
   }
 
+(* Each parameter but [a] crosses a call before its own, so needs a
+   callee-saved register; [a] dies at its call and takes a caller-saved one.
+   Without caller-saved registers, one of the six waits at home: a call's
+   operand needs no register. *)
 let () =
   let prepared = prepare (pressure [ "a"; "b"; "c"; "d"; "e"; "f" ]) in
+  let names = [ "a"; "b"; "c"; "d"; "e"; "f" ] in
+  let registers allocation names =
+    List.map
+      (fun name ->
+        match only prepared allocation name with
+        | A.Register r -> r
+        | A.Stack -> failwith (name ^ " waits at home"))
+      names
+  in
   let allocation = allocate prepared in
   check
-    (location prepared allocation "f" = A.Stack)
-    "latest-ending current interval was not spilled";
-  let assigned =
-    List.filter_map
-      (fun name ->
-        match location prepared allocation name with
-        | A.Register r -> Some r
-        | A.Stack -> None)
-      [ "a"; "b"; "c"; "d"; "e" ]
+    (List.for_all
+       (fun r -> List.mem r A.caller_saved)
+       (registers allocation [ "a" ]))
+    "a value that crosses no call took a callee-saved register";
+  let crossing = registers allocation [ "b"; "c"; "d"; "e"; "f" ] in
+  check
+    (List.sort compare crossing = List.sort compare A.callee_saved)
+    "crossing parameters did not fill the callee-saved registers";
+  let allocation = allocate ~caller_saved:[] prepared in
+  let home, held =
+    List.partition
+      (fun name -> locations prepared allocation name = [ A.Stack ])
+      names
   in
+  check (List.length home = 1) "not exactly one parameter waits at home";
   check
-    (List.length (List.sort_uniq compare assigned) = 5)
-    "parameters shared entry registers";
-  check
-    (List.for_all (fun r -> List.mem r A.callee_saved) assigned)
-    "a parameter took a caller-saved register";
-  let prepared = prepare (pressure [ "f"; "a"; "b"; "c"; "d"; "e" ]) in
-  let eviction = allocate prepared in
-  check
-    (location prepared eviction "e" = A.Stack)
-    "latest-ending active interval was not evicted";
-  check
-    (location prepared eviction "f" <> A.Stack)
-    "short interval did not receive the victim's register"
+    (List.length (List.sort_uniq compare (registers allocation held)) = 5)
+    "parameters shared registers"
 
 (* Hand-on and reuse, without calls: each local a copy of the one before,
    whose last read hands its register on. *)
 let () =
-  let copy dest operand =
-    L.Instr.Copy { dest; src = L.Operand.Var operand }
-  in
+  let copy dest operand = L.Instr.Copy { dest; src = L.Operand.Var operand } in
   let entry =
     block "entry"
       ~instrs:
@@ -272,11 +351,10 @@ let () =
       }
   in
   let allocation = allocate prepared in
-  let a = location prepared allocation "a" in
+  let a = only prepared allocation "a" in
   check (a <> A.Stack) "scalar not allocated";
   check
-    (a = location prepared allocation "b"
-    && a = location prepared allocation "c")
+    (a = only prepared allocation "b" && a = only prepared allocation "c")
     "last read did not hand its register to the result";
   (match a with
   | A.Register r -> check (List.mem r A.caller_saved) "callee-saved preferred"
@@ -284,7 +362,8 @@ let () =
   check (allocation = allocate prepared) "nondeterministic allocation"
 
 (* A value live across a call keeps a callee-saved register; a raw address
-   and a boolean may hold registers too. *)
+   and a boolean may hold registers too. A pointer read by a call makes the
+   prologue push a shadow frame, which every parameter crosses. *)
 let () =
   let entry =
     block "entry"
@@ -322,7 +401,7 @@ let () =
   let allocation = allocate prepared in
   List.iter
     (fun name ->
-      match location prepared allocation name with
+      match only prepared allocation name with
       | A.Register r ->
           check
             (List.mem r A.callee_saved)
@@ -335,137 +414,166 @@ let () =
     allocation;
   check (Buffer.length b > 0) "allocation cannot be emitted"
 
-(* Calls with the given intervals' bounds: each call defines the register
-   whose interval starts there and reads those whose intervals end there. *)
-let from_ranges ranges =
-  let last =
-    List.fold_left (fun last (_, _, finish) -> max last finish) 0 ranges
-  in
-  let instrs =
-    List.init last (fun i ->
-        let position = i + 1 in
-        let dest =
-          List.find_opt (fun (_, first, _) -> first = position) ranges
-          |> Option.map (fun (name, _, _) -> name)
-        in
-        let args =
-          List.filter_map
-            (fun (name, first, finish) ->
-              if finish = position && first <> finish then
-                Some (L.Operand.Temp name)
-              else None)
-            ranges
-        in
-        L.Instr.Call { dest; callee = "step"; args })
-  in
-  prepare
-    {
-      (func [ block "entry" ~instrs (L.Terminator.Ret None) ]) with
-      params = [];
-      locals = [];
-      temps = List.map (fun (name, _, _) -> (name, L.TInt)) ranges;
-    }
+(* [dest = lhs op rhs] into a local, through a temporary that folds into the
+   copy. *)
+let assign ?(op = L.Instr.Iadd) dest lhs rhs =
+  [
+    L.Instr.Binary { dest = dest ^ "'"; op; lhs; rhs };
+    L.Instr.Copy { dest; src = L.Operand.Temp (dest ^ "'") };
+  ]
 
+let sum dest lhs rhs = assign dest (L.Operand.Var lhs) (L.Operand.Var rhs)
+let temps names = List.map (fun name -> (name ^ "'", L.TInt)) names
+
+(* With two registers, [hot] is read by every addition and [cold] only by the
+   last: [cold] makes way at the first addition, waits at home, and comes back
+   just before its read. *)
 let () =
-  let ranges =
-    [
-      ("t0", 1, 3);
-      ("s", 3, 41);
-      ("t1", 4, 5);
-      ("n", 5, 36);
-      ("t2", 8, 9);
-      ("t3", 10, 11);
-      ("t4", 11, 12);
-      ("t6", 13, 16);
-      ("a", 16, 31);
-      ("t5", 18, 21);
-      ("t7", 25, 26);
-      ("t8", 26, 27);
-      ("t9", 29, 30);
-      ("t10", 30, 31);
-      ("t11", 31, 32);
-      ("t12", 34, 35);
-      ("t13", 39, 40);
-      ("t14", 40, 41);
-      ("t15", 41, 42);
-    ]
+  let names = [ "t1"; "t2"; "t3"; "t4" ] in
+  let entry =
+    block "entry"
+      ~instrs:
+        (List.concat
+           [
+             sum "t1" "hot" "hot";
+             sum "t2" "hot" "t1";
+             sum "t3" "hot" "t2";
+             sum "t4" "hot" "t3";
+             sum "r" "cold" "t4";
+           ])
+      (L.Terminator.Ret (Some (L.Operand.Var "r")))
   in
-  let prepared = from_ranges ranges in
-  List.iter
-    (fun (name, first, last) ->
-      let interval =
-        Option.get
-          (Live.live_interval (Prepared.liveness prepared) (vreg prepared name))
-      in
-      check
-        (interval.first = first && interval.last = last)
-        "fixture interval mismatch")
-    ranges;
+  let prepared =
+    prepare
+      {
+        (func [ entry ]) with
+        params = [ ("hot", L.TInt); ("cold", L.TInt) ];
+        locals = List.map (fun name -> (name, L.TInt)) ("r" :: names);
+        temps = temps ("r" :: names);
+        ret = L.TInt;
+      }
+  in
   let allocation =
     allocate ~caller_saved:[] ~callee_saved:R.[ Rbx; R12 ] prepared
   in
-  List.iter
-    (fun name ->
-      check (location prepared allocation name = A.Stack) "spill mismatch")
-    [ "s"; "n" ];
-  List.iter
-    (fun name ->
-      check
-        (location prepared allocation name = A.Register R.Rbx)
-        "rbx assignment mismatch")
-    [ "t0"; "t2"; "t3"; "t4"; "t6"; "a"; "t11"; "t12"; "t13"; "t14"; "t15" ];
-  List.iter
-    (fun name ->
-      check
-        (location prepared allocation name = A.Register R.R12)
-        "r12 assignment mismatch")
-    [ "t1"; "t5"; "t7"; "t8"; "t9"; "t10" ];
-  let four =
-    allocate ~caller_saved:[] ~callee_saved:R.[ Rbx; R12; R13; R14 ] prepared
+  (match only prepared allocation "hot" with
+  | A.Register _ -> ()
+  | A.Stack -> failwith "the value read on every step lost its register");
+  check
+    (match locations prepared allocation "cold" with
+    | [ A.Register _; A.Stack; A.Register _ ] -> true
+    | _ -> false)
+    "the value read last was not cut and reloaded";
+  (* Cut before the first addition, reloaded before the last. *)
+  check
+    (at prepared allocation "cold" (Live.input 1) = Some A.Stack)
+    "cut after the first addition";
+  check
+    (at prepared allocation "cold" (Live.input 5) <> Some A.Stack)
+    "not reloaded for its read"
+
+(* [x] is dead between its read and its second write; [y] lives only there
+   and takes [x]'s register without either being cut. *)
+let () =
+  let entry =
+    block "entry"
+      ~instrs:
+        (L.Instr.Copy { dest = "x"; src = L.Operand.Int 1l }
+        :: (assign "y" (L.Operand.Var "x") (L.Operand.Int 2l)
+           @ assign "x" (L.Operand.Var "y") (L.Operand.Int 3l)))
+      (L.Terminator.Ret (Some (L.Operand.Var "x")))
   in
+  let prepared =
+    prepare
+      {
+        (func [ entry ]) with
+        params = [];
+        locals = [ ("x", L.TInt); ("y", L.TInt) ];
+        temps = temps [ "x"; "y" ];
+        ret = L.TInt;
+      }
+  in
+  check (List.length (ranges prepared "x") = 2) "x has no hole";
+  let allocation = allocate ~caller_saved:[] ~callee_saved:R.[ Rbx ] prepared in
+  check
+    (only prepared allocation "x" = A.Register R.Rbx
+    && only prepared allocation "y" = A.Register R.Rbx)
+    "the hole was not lent"
+
+(* [far] is written before a loop and read after it; inside the loop, [i] and
+   [n] need both registers. [far] leaves its register at the boundary in front
+   of the loop, not inside it, and nothing moves on the back edge. *)
+let () =
+  let loop_body = assign "i" (L.Operand.Var "i") (L.Operand.Int 1l) in
+  let prepared =
+    prepare
+      {
+        (func
+           [
+             block "entry"
+               ~instrs:
+                 [
+                   L.Instr.Copy { dest = "i"; src = L.Operand.Int 0l };
+                   L.Instr.Copy { dest = "far"; src = L.Operand.Int 7l };
+                 ]
+               (L.Terminator.Br "head");
+             block "head"
+               ~instrs:
+                 [
+                   L.Instr.Binary
+                     {
+                       dest = "c";
+                       op = L.Instr.Ilt;
+                       lhs = L.Operand.Var "i";
+                       rhs = L.Operand.Var "n";
+                     };
+                 ]
+               (L.Terminator.Cbr
+                  {
+                    cond = L.Operand.Temp "c";
+                    if_true = "body";
+                    if_false = "exit";
+                  });
+             block "body" ~instrs:loop_body (L.Terminator.Br "head");
+             block "exit" ~instrs:(sum "r" "far" "i")
+               (L.Terminator.Ret (Some (L.Operand.Var "r")));
+           ])
+        with
+        params = [ ("n", L.TInt) ];
+        locals = [ ("i", L.TInt); ("far", L.TInt); ("r", L.TInt) ];
+        temps = ("c", L.TBool) :: temps [ "i"; "r" ];
+        ret = L.TInt;
+      }
+  in
+  let allocation =
+    allocate ~caller_saved:[] ~callee_saved:R.[ Rbx; R12 ] prepared
+  in
+  let spans = Live.blocks (Prepared.liveness prepared) in
+  let span label =
+    List.find (fun (s : Live.block_span) -> s.label = label) spans
+  in
+  let head = span "head" and body = span "body" in
+  check
+    (at prepared allocation "far" (Live.input head.first) = Some A.Stack)
+    "far still holds a register on entering the loop";
   List.iter
-    (fun (name, _, _) ->
-      check (location prepared four name <> A.Stack) "k = 4 should not spill")
-    ranges;
+    (fun name ->
+      check
+        (at prepared allocation name (Live.output body.last)
+        = at prepared allocation name (Live.input head.first))
+        (name ^ " moves on the back edge"))
+    [ "i"; "n"; "far" ]
+
+(* An empty pool keeps everything home. *)
+let () =
+  let prepared = prepare (pressure [ "a"; "b"; "c"; "d"; "e"; "f" ]) in
   let none = allocate ~caller_saved:[] ~callee_saved:[] prepared in
   List.iter
-    (fun (name, _, _) ->
+    (fun name ->
       check
-        (location prepared none name = A.Stack)
-        "an empty pool must spill all")
-    ranges
-
-(* Ties and final writes. *)
-let () =
-  let pool = R.[ Rbx; R12 ] in
-  let tie =
-    from_ranges [ ("earlier", 1, 5); ("later", 2, 5); ("short", 3, 4) ]
-  in
-  let result = allocate ~caller_saved:[] ~callee_saved:pool tie in
-  check
-    (location tie result "earlier" = A.Stack)
-    "equal ends must spill the earlier start";
-  check
-    (location tie result "later" <> A.Stack)
-    "equal ends spilled the later start";
-  let tie = from_ranges [ ("old", 1, 4); ("new", 2, 4) ] in
-  let result = allocate ~caller_saved:[] ~callee_saved:R.[ Rbx ] tie in
-  check
-    (location tie result "old" = A.Stack)
-    "an incoming equal-end interval must evict the earlier start";
-  let write =
-    from_ranges [ ("live", 1, 4); ("dead_write", 2, 2); ("next", 3, 3) ]
-  in
-  let result = allocate ~caller_saved:[] ~callee_saved:R.[ Rbx ] write in
-  check
-    (location write result "live" = A.Stack)
-    "a dead write still needs a register";
-  check
-    (location write result "dead_write" = A.Register R.Rbx)
-    "dead write not allocated";
-  check
-    (location write result "next" = A.Register R.Rbx)
-    "dead write did not expire one past its position"
+        (locations prepared none name = [ A.Stack ])
+        "an empty pool must keep all home")
+    [ "a"; "b"; "c"; "d"; "e"; "f" ]
 
 (* Invalid pools. *)
 let () =

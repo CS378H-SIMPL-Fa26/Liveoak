@@ -2,16 +2,21 @@
     slot, saves of the callee-saved registers it uses, and its shadow-stack
     frame for the collector.
 
-    A pointer that is live at some call, or spilled, is a root: it has a slot in
-    the shadow frame, which is also its home when it is spilled. Any other
-    spilled value has an ordinary home. *)
+    A pointer that is live just before some call is a root: it has a slot in the
+    shadow frame, which is also its stack home. Any other value that is ever in
+    its stack home has an ordinary one. The function has a shadow frame exactly
+    when it has roots, and a return slot when it also returns a value, which
+    must outlive the call that pops the shadow frame. *)
 
 type t
+
+val rooted : Mir.func -> Mir_liveness.t -> Mir.Vreg.t list
+(** The roots, in the function's register order. *)
 
 val create : Mir.func -> Mir_liveness.t -> Allocation.t -> t
 
 val home : t -> Mir.Vreg.t -> X86.Address.t
-(** A spilled value's home. Raises [Invalid_argument] for one in a register. *)
+(** A value's stack home. Raises [Invalid_argument] for one that has none. *)
 
 val roots : t -> (Mir.Vreg.t * X86.Address.t) list
 (** Every root with its slot. *)

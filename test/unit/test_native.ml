@@ -24,6 +24,7 @@ let func : L.Func.t =
       [
         block "entry"
           [
+            L.Instr.Call { dest = None; callee = "effect"; args = [] };
             L.Instr.Unary
               {
                 dest = "result";
@@ -49,16 +50,19 @@ let assembly = function
 
 let () =
   let text = assembly (N.program (program [ func ])) in
-  (* [-x], returned: x arrives in edi and crosses the prologue's call in a
-     callee-saved register; the negation's result, which crosses nothing,
-     takes a caller-saved one, which the two-address fixup copies x into. *)
+  (* [-x], returned: x arrives in edi and crosses the call in a callee-saved
+     register; the negation's result, which crosses nothing, takes a
+     caller-saved one, which the two-address fixup copies x into. With no roots
+     there is no shadow frame, and the result goes straight to eax. *)
   check
     (contains text "mov rbx, rdi")
     "default compiler did not allocate registers";
   check (contains text "mov ecx, ebx\n  neg ecx") "two-address fixup missing";
   check
-    (contains text "QWORD PTR [rbp-16], rbx")
+    (contains text "QWORD PTR [rbp-8], rbx")
     "callee-saved register not saved";
+  check (contains text "mov eax, ecx") "result not returned in eax";
+  check (not (contains text "lo_push_frame")) "rootless function pushed a frame";
   check (not (contains text "_dead:")) "original unreachable block emitted";
   check
     (not (contains text ".Llo_method_name_0:"))
