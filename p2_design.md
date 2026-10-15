@@ -20,7 +20,9 @@ One might ask why we didn't do this in the typechecker. In all likelihood, we co
 
 ## LOIR
 
-<fill in>
+We chose a typed, three-address IR for LOIR because, we want evaluation order and control flow to be easy to follow. Nested expressions become sequences of simple instructions, instruction selection can still combine those operations later. Functions are divided into basic blocks ending in a branch, return or abort; this gives us a CFG to work with for analyses and, eventually, generator lowering.
+
+Calls, null checks and GC write barriers also have their own instructions, making it clear where ordering matters. String operations become runtime calls rather than adding more special cases to LOIR. We leave field and vtable offsets as logical indices because WASM and x86 need different byte layouts (since we plan reusing for both). We also distinguish object references (`TPtr`) from raw addresses (`TAddr`), the collector needs to track the former, but should not treat a function or vtable address as an object. LOIR carries the class metadata, vtables and pooled literals alongside the functions, while leaving machine instructions and register constraints to MIR.
 
 ## MIR
 
