@@ -48,7 +48,7 @@ Each function goes through four stages, in this order:
    stub on a critical edge. Stores come first, then loads and register moves at
    once. A value with a single definition is stored home when written, if it
    ever needs its home, so leaving a register costs nothing for it. Calls get
-   their argument moves (`Parallel_move`, cycles broken through `rax`), stack
+   their argument moves (`Parallel_move`, cycles broken through `r10`), stack
    arguments with 16-byte alignment, and safepoints; division and null checks
    their fixed sequences, except a null check on `this`, which is never null; a
    jump to the next block is dropped.

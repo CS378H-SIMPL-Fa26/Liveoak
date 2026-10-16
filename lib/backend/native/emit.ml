@@ -250,7 +250,7 @@ let call ctx point ~dst ~callee ~args =
           { Parallel_move.dst = R11; src = source_of ctx (Reg v); width = W64 };
         ]
   in
-  Parallel_move.emit ctx.b ~scratch:Rax (target @ register_arguments ctx args);
+  Parallel_move.emit ctx.b ~scratch:R10 (target @ register_arguments ctx args);
   (match callee with
   | Direct symbol -> X86.call ctx.b (Abi.callee_symbol symbol)
   | Indirect _ -> X86.call_register ctx.b R11);
@@ -357,7 +357,7 @@ let transfer ctx changes =
           X86.store ctx.b ~width:(width v) ~dst:(Frame.home ctx.frame v) ~src:r
       | _ -> ())
     changes;
-  Parallel_move.emit ctx.b ~scratch:Rax
+  Parallel_move.emit ctx.b ~scratch:R10
     (List.filter_map
        (fun (v, (before : Allocation.location), (after : Allocation.location))
           ->
@@ -488,7 +488,7 @@ let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
       let facts = facts ctx point in
       Safepoint.save ctx.b ctx.frame ctx.allocation ~position:facts.position
         ~live:facts.before;
-      Parallel_move.emit ctx.b ~scratch:Rax (register_arguments ctx args);
+      Parallel_move.emit ctx.b ~scratch:R10 (register_arguments ctx args);
       X86.call ctx.b callee;
       X86.ud2 ctx.b
 
@@ -527,7 +527,7 @@ let receive_parameters ctx (f : Mir.func) =
           X86.store ctx.b ~width ~dst:home ~src:R10
       | Immediate _ | Address _ -> assert false)
     homed;
-  Parallel_move.emit ctx.b ~scratch:Rax held;
+  Parallel_move.emit ctx.b ~scratch:R10 held;
   List.iter
     (fun (_, v, place) ->
       match place with
