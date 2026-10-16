@@ -2,12 +2,12 @@
 
 ## Contributions
 
-Oleg Pittman - 
-Arnav Jain - 
-Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
-Emily Liang - 
-Noah Schell - 
-Abhinav Peri - 
+ - Oleg Pittman - 
+ - Arnav Jain - LOIR design + implementation 
+ - Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
+ - Emily Liang - 
+ - Noah Schell - 
+ - Abhinav Peri - LOIR design + implementation 
 
 ## Brief architecture recap
 
@@ -69,4 +69,3 @@ WASM keeps every pointer in its shadow-stack slot for its whole life, since anyt
 
 - A runtime bool comes back in `al` with the rest of `rax` undefined, so it is zero-extended before use.
 - Null checks on `this` are dropped, as the receiver of the running method is never null.
-
