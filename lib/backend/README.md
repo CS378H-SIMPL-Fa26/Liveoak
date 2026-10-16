@@ -68,8 +68,11 @@ Every call is a safepoint. Before it, `Safepoint` stores each live root held in
 a register into its slot; after it, it reloads every root live across the call
 from its slot, before the result is stored. Roots in caller-saved registers
 never live across a call. A dead root's slot holds null at every call: the
-prologue clears every slot, a slot is written only while its value is live, and
-`Emit` clears it again where the value dies, after an operation or on an edge.
+prologue clears every slot a call could find unwritten, a slot is written only
+while its value is live, and `Emit` clears it again where the value dies, after
+an operation or on an edge. A root live at every call, and written on every
+path before the first, is in its slot at each of them, so the prologue skips
+it.
 
 ### Modules
 

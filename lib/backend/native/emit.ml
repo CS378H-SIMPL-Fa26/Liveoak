@@ -376,8 +376,9 @@ let transfer ctx changes =
        changes)
 
 (* Every dead root's slot holds null, as the collector requires at each call:
-   the prologue clears every slot, a slot is written only while its value is
-   live, and it is cleared again where the value dies. *)
+   the prologue clears every slot a call could find unwritten, a slot is
+   written only while its value is live, and it is cleared again where the
+   value dies. *)
 let clear ctx dying =
   List.iter
     (fun v ->
@@ -617,6 +618,27 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
   in
   X86.global b f.name;
   X86.function_type b f.name;
+  (* A root live at every call, and written on every path before the first,
+     needs no null: each call finds its value in the slot, stored by the save
+     or already there as its home. *)
+  let unwritten =
+    let calls =
+      List.filter_map
+        (fun (facts : Live.instruction_facts) ->
+          match facts.operation with
+          | Instruction (Mir.Call _) | Terminator (Mir.Abort _) ->
+              Some facts.before
+          | _ -> None)
+        (Live.instructions liveness)
+    in
+    let written v =
+      List.exists (Mir.Vreg.equal v) f.params
+      || not (Mir.Vreg_set.mem v (live_in entry))
+    in
+    List.filter
+      (fun (v, _) -> not (List.for_all (Mir.Vreg_set.mem v) calls && written v))
+      (Frame.roots frame)
+  in
   X86.label b f.name;
   X86.push b Rbp;
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
@@ -634,7 +656,7 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
         (Frame.root_count frame);
       List.iter
         (fun (_, slot) -> X86.store_immediate b ~width:W64 ~dst:slot 0)
-        (Frame.roots frame))
+        unwritten)
     (Frame.shadow_frame frame);
   receive_parameters ctx f;
   Option.iter

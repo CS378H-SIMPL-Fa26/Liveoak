@@ -63,7 +63,7 @@ A piece that crosses a call may only hold a callee-saved register, so we never e
 
 ### GC roots
 
-WASM keeps every pointer in its shadow-stack slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, dead slots are null without any further analysis.
+WASM keeps every pointer in its shadow-stack slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, dead slots are null without any further analysis. The prologue skips a root that is live at every call and written on every path before the first: each call finds its value in the slot, so a null there would only be overwritten.
 
 ### Emission
 

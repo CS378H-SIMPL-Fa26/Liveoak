@@ -1,7 +1,8 @@
-(* Calls save live roots, clear dead roots, and reload survivors. Synthetic
-   cases cover direct and indirect calls, spills, a result reusing a dying
-   argument's register, a pointer never read, liveness around a loop, and
-   pointer arguments passed on the stack. *)
+(* Calls save live roots, clear dead roots, and reload survivors, and the
+   prologue nulls only the slots a call could find unwritten. Synthetic cases
+   cover direct and indirect calls, spills, a result reusing a dying argument's
+   register, a pointer never read, liveness around a loop, and pointer
+   arguments passed on the stack. *)
 module N = Liveoak_backend.Native
 module L = Liveoak_ir.Loir
 module R = N.Register
@@ -152,6 +153,17 @@ let () =
   check (contains before (save "keep" "rbx")) "live root not saved";
   check (contains before (save "argument" "r12")) "dying argument not rooted";
   check (contains before (save "result" "0")) "future result rooted prematurely";
+  (* [keep] and [spilled] are live at both calls, which find them in their
+     slots; [argument] is dead at the second. *)
+  check
+    (not (contains before (save "keep" "0")))
+    "prologue nulled a root live at every call";
+  check
+    (not (contains before (save "spilled" "0")))
+    "prologue nulled a spilled root live at every call";
+  check
+    (contains before (save "argument" "0"))
+    "prologue skipped a root dead at a later call";
   check
     (not (contains between (reload "r12" "argument")))
     "dead argument reloaded";
