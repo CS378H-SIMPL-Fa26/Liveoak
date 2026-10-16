@@ -2,10 +2,10 @@
 
 ## Contributions
 
- - Oleg Pittman - 
+ - Oleg Pittman - MIR; register spilling/redundant null checks optimization
  - Arnav Jain - LOIR design + implementation 
  - Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
- - Emily Liang - 
+ - Emily Liang - Initial spill-everything codegen
  - Noah Schell - register allocation and backend/native module design
  - Abhinav Peri - LOIR design + implementation 
 
