@@ -1,5 +1,14 @@
 # P2: x86 Codegen and IR Design
 
+## Contributions
+
+Oleg Pittman - 
+Arnav Jain - 
+Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
+Emily Liang - 
+Noah Schell - 
+Abhinav Peri - 
+
 ## Brief architecture recap
 
 In P1 the pipeline was AST -> typed AST -> (WASM | interpreter); for P2 it is:
