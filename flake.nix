@@ -22,7 +22,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # The course runtime repository, for wasmrun, the host harness that runs
-    # a linked module. (The runtime crate itself is vendored at runtime/rust.)
+    # a linked module. (The runtime crate itself is the submodule at runtime.)
     lo-runtime = {
       url = "git+ssh://git@github.com/CS378H-SIMPL-Fa26/lo-runtime.git";
       inputs.nixpkgs.follows = "nixpkgs";
