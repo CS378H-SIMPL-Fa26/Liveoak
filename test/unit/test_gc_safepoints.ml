@@ -279,5 +279,5 @@ let () =
        A.caller_saved)
     "caller-saved pool holds a callee-saved register";
   check
-    (disjoint A.registers R.[ Rax; Rdx; R10; R11; Rsp; Rbp ])
+    (disjoint A.registers R.[ R10; R11; Rsp; Rbp ])
     "the pool holds a reserved register"

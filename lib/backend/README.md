@@ -36,7 +36,8 @@ Each function goes through four stages, in this order:
    operands need none). A piece that crosses a call, or holds a parameter while
    the prologue pushes the shadow frame, may hold only a callee-saved register
    (`rbx`, `r12`-`r15`); others prefer the caller-saved `rcx`, `rsi`, `rdi`,
-   `r8`, `r9`. `rax`, `rdx`, `r10` and `r11` are never allocated.
+   `r8`, `r9`, `rdx`, `rax`. A piece that crosses a division, or holds its
+   divisor, may not hold `rax` or `rdx`. `r10` and `r11` are never allocated.
 4. **Rewrite.** `Emit` writes each instruction over its locations at that
    position. Two-address instructions get their fixup: copy the left operand
    into the destination's register, or, when that register holds the right

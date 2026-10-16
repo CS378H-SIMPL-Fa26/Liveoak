@@ -169,6 +169,15 @@ let allocate ?(caller_saved = Allocation.caller_saved)
         | _ -> None)
       facts
   in
+  let divisions =
+    List.filter_map
+      (fun (facts : Live.instruction_facts) ->
+        match facts.operation with
+        | Instruction (Mir.Div { rhs; _ }) ->
+            Some (facts.position, facts.def, rhs)
+        | _ -> None)
+      facts
+  in
   let shadow_frame = Frame.rooted f liveness <> [] in
   let crosses_call piece =
     (shadow_frame && covers piece 1)
@@ -178,6 +187,17 @@ let allocate ?(caller_saved = Allocation.caller_saved)
            && covers piece (Live.output position)
            && not (Mir.Vreg_set.mem piece.vreg def))
          calls
+  in
+  (* A division computes in rax and rdx after loading the dividend into rax,
+     so its divisor may be in neither. *)
+  let crosses_division piece =
+    List.exists
+      (fun (position, def, divisor) ->
+        covers piece (Live.input position)
+        && (Mir.Vreg.equal piece.vreg divisor
+           || covers piece (Live.output position)
+              && not (Mir.Vreg_set.mem piece.vreg def)))
+      divisions
   in
   let spans = Live.blocks liveness in
   let depths = loop_depths f liveness in
@@ -260,6 +280,11 @@ let allocate ?(caller_saved = Allocation.caller_saved)
         inactive := now_inactive @ still_inactive;
         let allowed =
           if crosses_call current then callee_saved
+          else if crosses_division current then
+            List.filter
+              (fun r -> not (List.mem r Register.[ Rax; Rdx ]))
+              caller_saved
+            @ callee_saved
           else caller_saved @ callee_saved
         in
         let holders register =

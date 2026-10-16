@@ -11,9 +11,10 @@ val callee_saved : Register.t list
 (** [rbx], [r12]–[r15]: the registers a value may keep across a call. *)
 
 val caller_saved : Register.t list
-(** [rcx], [rsi], [rdi], [r8], [r9]: free between calls. [rax], [rdx], [r10] and
-    [r11] are never allocated; division, call results, moves between pieces and
-    the rewrite's fixups and reloads use them. *)
+(** [rcx], [rsi], [rdi], [r8], [r9], [rdx], [rax]: free between calls; [rdx]
+    and [rax] also between divisions. [r10] and [r11] are never allocated; the
+    rewrite's fixups and reloads, moves between pieces and indirect calls use
+    them. *)
 
 val registers : Register.t list
 (** The whole pool, caller-saved first. *)
