@@ -6,7 +6,7 @@
  - Arnav Jain - LOIR design + implementation 
  - Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
  - Emily Liang - 
- - Noah Schell - 
+ - Noah Schell - register allocation and backend/native module design
  - Abhinav Peri - LOIR design + implementation 
 
 ## Brief architecture recap
