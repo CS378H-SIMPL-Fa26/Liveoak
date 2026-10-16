@@ -1,17 +1,17 @@
-(** The desugared tree: the typed tree with its sugar spelled out, and what every
-    later stage reads — the interpreter, the wasm emitter and LOIR lowering.
-    Each construct it no longer has is one those stages would otherwise
-    special-case:
+(** The desugared tree: the typed tree with its sugar spelled out, and what
+    every later stage reads — the interpreter, the wasm emitter and LOIR
+    lowering. Each construct it no longer has is one those stages would
+    otherwise special-case:
 
     - string operators and comparisons, casts and [instanceof] are runtime
       primitives ([Prim]), so [binop] and [unop] are exactly the machine
       operators;
+    - [&] and [|], which short-circuit, are conditionals ([Cond]);
     - an upcast, the identity on values, is gone;
     - a call on a pre-bound object ([in], [out], [err]) is [Direct], since the
       object's class is exact.
 
-    [&] and [|] were already conditionals in the typed tree. Variables, fields
-    and call targets are the typed tree's own. *)
+    Variables, fields and call targets are the typed tree's own. *)
 
 open Liveoak_support
 open Liveoak_frontend
@@ -36,15 +36,12 @@ module Expr : sig
         (** reference equality -> bool; the operands are related classes, or
             either is null *)
 
-  type unop =
-    | Ineg  (** int -> int *)
-    | Not  (** bool -> bool *)
+  type unop = Ineg  (** int -> int *) | Not  (** bool -> bool *)
 
   (** Operations the runtime implements. *)
   type prim =
     | String_concat  (** String, String -> String *)
-    | String_repeat
-        (** String, int -> String; aborts on a negative count *)
+    | String_repeat  (** String, int -> String; aborts on a negative count *)
     | String_compare
         (** String, String -> int: negative, zero or positive as the first
             orders before, equal to or after the second *)
@@ -90,8 +87,8 @@ module Expr : sig
 
   (** [Virtual]: the receiver's runtime class selects the implementation, which
       may override the target. [Direct]: the implementation is exactly the
-      target's, on a receiver known not to be null — [this] for a
-      [super.m(...)] call, or a pre-bound object. *)
+      target's, on a receiver known not to be null — [this] for a [super.m(...)]
+      call, or a pre-bound object. *)
   and dispatch = Liveoak_sema.Typed_ast.Expr.dispatch = Virtual | Direct
 
   val string_of_binop : binop -> string

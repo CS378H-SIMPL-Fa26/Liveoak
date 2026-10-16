@@ -1,8 +1,8 @@
 The desugar pass follows the entry-point check and rewrites the typed tree
 into the one every later stage reads. String operators and comparisons, casts
 and instanceof become runtime primitives (a comparison checks the runtime's
-order against zero), an upcast disappears into the type of its operand, and a
-call on a pre-bound object is direct.
+order against zero), & and | become conditionals, an upcast disappears into the
+type of its operand, and a call on a pre-bound object is direct.
 
   $ liveoakc check -dump-after desugar examples/desugar/rewrites.lo 2>&1 | sed -n '/(method int main/,/(class A$/p'
         (method int main (formals)
