@@ -24,6 +24,10 @@ We chose a typed, three-address IR for LOIR because we want evaluation order and
 
 Calls, null checks and GC write barriers also have their own instructions, making it clear where ordering matters. String operations become runtime calls rather than adding more special cases to LOIR. We leave field and vtable offsets as logical indices because WASM and x86 need different byte layouts (since we plan reusing for both). We also distinguish object references (`TPtr`) from raw addresses (`TAddr`): the collector needs to track the former but should not treat a function or vtable address as an object. LOIR carries the class metadata, vtables, and pooled literals alongside the functions while leaving machine instructions and register constraints to MIR.
 
+We keep integer division and remainder as LOIR binops rather than lowering them to runtime calls. This keeps LOIR independent of how a target implements those operations: WASM uses `lo.idiv`/`lo.imod`, while x86 emits the guarded division sequence inline. Runtime ABI declarations also belong to the backend, which knows the target's calling conventions and declaration requirements.
+
+We chose non-SSA to keep lowering simple. Operations produce fresh temporaries, while local variables can be reassigned. Both arms of a conditional expression write to the same result variable, so we do not need phi nodes or passes to construct and eliminate SSA. The tradeoff is that analyses must handle variables with multiple definitions.
+
 ## MIR
 
 MIR is x86-64 instructions over unlimited virtual registers, produced from LOIR by instruction selection. It is the only IR that knows which machine it targets.
