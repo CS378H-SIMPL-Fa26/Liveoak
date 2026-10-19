@@ -5,7 +5,7 @@ type piece = { ranges : Live.range list; location : location }
 type t = piece list Mir.Vreg_map.t
 
 let callee_saved = Register.[ Rbx; R12; R13; R14; R15 ]
-let caller_saved = Register.[ Rcx; Rsi; Rdi; R8; R9 ]
+let caller_saved = Register.[ Rcx; Rsi; Rdi; R8; R9; Rdx; Rax ]
 let registers = caller_saved @ callee_saved
 
 let first piece =

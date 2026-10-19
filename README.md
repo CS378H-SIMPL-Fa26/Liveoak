@@ -4,7 +4,9 @@ Group 1: Ravi Tej Guntuku, Arnav Jain, Emily Liang, Abhinav Peri, Oleg Pittman, 
 
 ## Install
 
-Run these commands from the repository root in an opam switch using OCaml
+The course runtime is the `lo-runtime` submodule at `runtime`; clone with
+`--recursive`, or run `git submodule update --init` in an existing checkout.
+Then run these commands from the repository root in an opam switch using OCaml
 5.4.0 (the version required by `dune-project`):
 
 ```sh
@@ -202,7 +204,7 @@ object with unresolved references to the runtime's entry points; `clang` (on
 PATH, with the WebAssembly target) does the encoding. The dev shell (`nix
 develop`, or direnv) provides `clang`, `wasm-ld`, `cargo` with the wasm32
 target, and `wasmrun`, the course host harness, built from `lo-runtime`'s
-flake. Build the runtime archive once from the vendored crate:
+flake. Build the runtime archive once from the submodule's crate:
 
 ```sh
 ( cd runtime/rust && cargo build --release --lib --target wasm32-unknown-unknown )
@@ -252,11 +254,6 @@ What the generated code looks like, following the runtime ABI on wasm32:
   `lo_read_*`/`lo_print_*` entry points. Each print passes the receiver's stream
   selector so `out` writes stdout and `err` writes stderr.
 - `&` and `|` short-circuit; `/` and `%` are total, via `lo.idiv`/`lo.imod`.
-
-`runtime/rust` is the course runtime's Rust crate, vendored from `lo-runtime`
-at a0452ad (with the string operations implemented), and `runtime/runtime-abi.md`
-its ABI; `lo-build` in `p1-grading-contract.sh` builds the crate's wasm32
-archive, and `lo-compile` links against it.
 
 ## Developing
 

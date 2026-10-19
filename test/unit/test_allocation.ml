@@ -70,12 +70,11 @@ let () =
         [
           (x, [ piece [ (1, 5) ] A.Stack; piece [ (4, 6) ] (A.Register R.Rbx) ]);
         ]);
-  (* The reserved scratch registers and the frame registers are never
-     handed out. *)
+  (* The scratch registers and the frame registers are never handed out. *)
   List.iter
     (fun reg ->
       invalid (fun () -> A.make [ (x, [ piece [ (1, 2) ] (A.Register reg) ]) ]))
-    R.[ Rsp; Rbp; Rax; Rdx; R10; R11 ];
+    R.[ Rsp; Rbp; R10; R11 ];
   List.iter
     (fun reg ->
       check

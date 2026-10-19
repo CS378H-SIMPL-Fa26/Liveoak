@@ -16,7 +16,8 @@
 
     Cuts fall between operations, never inside one. A piece that is live across
     a call, or that holds a parameter while the prologue pushes the shadow
-    frame, may hold only a callee-saved register. *)
+    frame, may hold only a callee-saved register. A piece that is live across a
+    division, or holds its divisor, may hold neither [rax] nor [rdx]. *)
 
 val allocate :
   ?caller_saved:Register.t list ->

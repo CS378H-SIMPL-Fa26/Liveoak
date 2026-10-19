@@ -35,7 +35,11 @@ and binary (e : T.Expr.t) op l r =
   (* The runtime orders strings as an int to compare against zero. *)
   let compare op : D.Expr.t =
     let int desc : D.Expr.t = { desc; ty = Ty.Int; loc = e.loc } in
-    node (Binary (op, int (Prim (String_compare, [ l; r ])), int (Lit (LInt 0l))))
+    node
+      (Binary (op, int (Prim (String_compare, [ l; r ])), int (Lit (LInt 0l))))
+  in
+  let bool value : D.Expr.t =
+    { desc = Lit (LBool value); ty = Ty.Bool; loc = e.loc }
   in
   match op with
   | Iadd -> node (Binary (Iadd, l, r))
@@ -52,15 +56,23 @@ and binary (e : T.Expr.t) op l r =
   | Slt -> compare Ilt
   | Sgt -> compare Igt
   | Seq -> compare Ieq
+  (* Short-circuiting makes these conditionals: [a & b] is [a ? b : false] and
+     [a | b] is [a ? true : b]. *)
+  | And -> node (Cond (l, r, bool false))
+  | Or -> node (Cond (l, bool true, r))
 
 (* A pre-bound object's class is exact and the object is never null, so a call
    on one needs neither the null check nor the vtable. *)
-and call ({ receiver; target; actuals; dispatch } : T.Expr.call) : D.Expr.call
-    =
+and call ({ receiver; target; actuals; dispatch } : T.Expr.call) : D.Expr.call =
   let dispatch : D.Expr.dispatch =
     match receiver.desc with Var (Global _) -> Direct | _ -> dispatch
   in
-  { receiver = expr receiver; target; actuals = List.map expr actuals; dispatch }
+  {
+    receiver = expr receiver;
+    target;
+    actuals = List.map expr actuals;
+    dispatch;
+  }
 
 let rec stmt (s : T.Stmt.t) : D.Stmt.t =
   let desc : D.Stmt.kind =
@@ -118,5 +130,5 @@ let program (T.Program classes) = D.Program (List.map class_ classes)
 (* Like layout, the pass cannot reject a program: a crash means the
    typechecker's output broke a promise, a compiler bug. *)
 let pass : (T.t, D.t) Pass.t =
-  Pass.make ~name:"desugar" ~sentinel:Error_code.E_INTERNAL
-    ~pp:D.dump ~pp_in:T.dump program
+  Pass.make ~name:"desugar" ~sentinel:Error_code.E_INTERNAL ~pp:D.dump
+    ~pp_in:T.dump program

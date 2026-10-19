@@ -47,6 +47,8 @@ module Expr = struct
     | Sgt
     | Seq
     | Req
+    | And
+    | Or
 
   type unop = Ineg | Srev | Not
 
@@ -91,6 +93,8 @@ module Expr = struct
     | Sgt -> "s>"
     | Seq -> "s="
     | Req -> "r="
+    | And -> "&"
+    | Or -> "|"
 
   let string_of_unop : unop -> string = function
     | Ineg -> "i~"

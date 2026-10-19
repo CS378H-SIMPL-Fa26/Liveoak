@@ -36,7 +36,8 @@ Each function goes through four stages, in this order:
    operands need none). A piece that crosses a call, or holds a parameter while
    the prologue pushes the shadow frame, may hold only a callee-saved register
    (`rbx`, `r12`-`r15`); others prefer the caller-saved `rcx`, `rsi`, `rdi`,
-   `r8`, `r9`. `rax`, `rdx`, `r10` and `r11` are never allocated.
+   `r8`, `r9`, `rdx`, `rax`. A piece that crosses a division, or holds its
+   divisor, may not hold `rax` or `rdx`. `r10` and `r11` are never allocated.
 4. **Rewrite.** `Emit` writes each instruction over its locations at that
    position. Two-address instructions get their fixup: copy the left operand
    into the destination's register, or, when that register holds the right
@@ -48,7 +49,7 @@ Each function goes through four stages, in this order:
    stub on a critical edge. Stores come first, then loads and register moves at
    once. A value with a single definition is stored home when written, if it
    ever needs its home, so leaving a register costs nothing for it. Calls get
-   their argument moves (`Parallel_move`, cycles broken through `rax`), stack
+   their argument moves (`Parallel_move`, cycles broken through `r10`), stack
    arguments with 16-byte alignment, and safepoints; division and null checks
    their fixed sequences, except a null check on `this`, which is never null; a
    jump to the next block is dropped.
@@ -67,8 +68,11 @@ Every call is a safepoint. Before it, `Safepoint` stores each live root held in
 a register into its slot; after it, it reloads every root live across the call
 from its slot, before the result is stored. Roots in caller-saved registers
 never live across a call. A dead root's slot holds null at every call: the
-prologue clears every slot, a slot is written only while its value is live, and
-`Emit` clears it again where the value dies, after an operation or on an edge.
+prologue clears every slot a call could find unwritten, a slot is written only
+while its value is live, and `Emit` clears it again where the value dies, after
+an operation or on an edge. A root live at every call, and written on every
+path before the first, is in its slot at each of them, so the prologue skips
+it.
 
 ### Modules
 

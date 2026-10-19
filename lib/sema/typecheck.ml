@@ -55,6 +55,8 @@ let resolve_binary ctx ~(loc : Loc.t) (op : Ast.Expr.binop) (left : Ty.t)
   | Lt, Ty.String, Ty.String -> (Slt, Ty.Bool)
   | Gt, Ty.String, Ty.String -> (Sgt, Ty.Bool)
   | Eq, Ty.String, Ty.String -> (Seq, Ty.Bool)
+  | And, Ty.Bool, Ty.Bool -> (And, Ty.Bool)
+  | Or, Ty.Bool, Ty.Bool -> (Or, Ty.Bool)
   | Eq, Ty.Class a, Ty.Class b when related ctx a b -> (Req, Ty.Bool)
   | Eq, Ty.Class _, Ty.Null | Eq, Ty.Null, Ty.Class _ | Eq, Ty.Null, Ty.Null ->
       (Req, Ty.Bool)
@@ -153,23 +155,6 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
       let operand = infer_expr ctx operand in
       let op, ty = resolve_unary ~loc op operand.ty in
       expr ~loc ty (Unary (op, operand))
-  | Binary (((And | Or) as op), left, right) ->
-      (* [&] and [|] short-circuit, so they are a conditional rather than an
-         operator: [a & b] is [a ? b : false] and [a | b] is [a ? true : b]. *)
-      let left = infer_expr ctx left in
-      let right = infer_expr ctx right in
-      if (not (Ty.equal left.ty Ty.Bool)) || not (Ty.equal right.ty Ty.Bool)
-      then
-        Diag.errorf ~code:Error_code.E_BINOP_TYPE_MISMATCH ~loc
-          "operator '%s' cannot be applied to %s and %s"
-          (Ast_printer.string_of_binop op)
-          (Ty.to_string left.ty) (Ty.to_string right.ty)
-      else
-        let literal value = expr ~loc Ty.Bool (Lit (LBool value)) in
-        expr ~loc Ty.Bool
-          (match op with
-          | And -> Cond (left, right, literal false)
-          | _ -> Cond (left, literal true, right))
   | Binary (op, left, right) ->
       let left = infer_expr ctx left in
       let right = infer_expr ctx right in

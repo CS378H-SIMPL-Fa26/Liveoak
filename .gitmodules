@@ -1,0 +1,3 @@
+[submodule "runtime"]
+	path = runtime
+	url = https://github.com/CS378H-SIMPL-Fa26/lo-runtime

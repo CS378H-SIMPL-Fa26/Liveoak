@@ -5,14 +5,17 @@
      keeps reachable loops, and rejects malformed graphs before pruning.
    - The prepared code's liveness: dead instructions are absent, return
      operands and parameters have their ranges, and unused values have none.
-   - Every allocation is checked: a register holds one value at a time, and
-     nothing crosses a call in a caller-saved one.
+   - Every allocation is checked: a register holds one value at a time,
+     nothing crosses a call in a caller-saved one, and neither rax nor rdx
+     holds a value across a division or its divisor.
    - Six parameters compete for the five callee-saved registers; a last read
      hands its register on; what crosses a call is callee-saved.
    - The register goes to the value read soonest: one read on every step
      keeps it, one read last waits in its home and is reloaded before its read.
    - A value in a hole leaves its register to another; a cut leaves a loop for
      the block boundary in front of it.
+   - Under a pool of rax and rdx alone, a division's dividend that lives on
+     and its divisor stay home, while its quotient takes a register.
    - An empty pool keeps everything home. Invalid pools are rejected.
      Safepoints are covered in test_gc_safepoints.ml. *)
 module N = Liveoak_backend.Native
@@ -75,8 +78,9 @@ let labels prepared =
   List.map (fun (b : Mir.block) -> b.label) (Prepared.func prepared).blocks
 
 (* Wherever a value is live or written it has a place; no machine register
-   holds two values at one sub-point; and a value live across a call is in a
-   callee-saved register or at home there. *)
+   holds two values at one sub-point; a value live across a call is in a
+   callee-saved register or at home there; and neither a value live across a
+   division nor its divisor is in rax or rdx there. *)
 let valid prepared allocation =
   let f = Prepared.func prepared in
   let liveness = Prepared.liveness prepared in
@@ -116,6 +120,19 @@ let valid prepared allocation =
             (Mir.Vreg_set.diff
                (Mir.Vreg_set.inter facts.before facts.after)
                facts.def)
+      | Instruction (Mir.Div { rhs; _ }) ->
+          Mir.Vreg_set.iter
+            (fun v ->
+              match A.location_at allocation v (Live.input facts.position) with
+              | Some (A.Register r) ->
+                  check
+                    (not (List.mem r R.[ Rax; Rdx ]))
+                    "rax or rdx holds a value across a division or its divisor"
+              | _ -> ())
+            (Mir.Vreg_set.add rhs
+               (Mir.Vreg_set.diff
+                  (Mir.Vreg_set.inter facts.before facts.after)
+                  facts.def))
       | _ -> ())
     (Live.instructions liveness)
 
@@ -471,6 +488,57 @@ let () =
   check
     (at prepared allocation "cold" (Live.input 5) <> Some A.Stack)
     "not reloaded for its read"
+
+(* With only rax and rdx, which a division overwrites: [a], read again after
+   the division, and the divisor [b] wait at home across it, while the
+   quotient [q] takes a register. *)
+let () =
+  let entry =
+    block "entry"
+      ~instrs:
+        (List.concat
+           [
+             assign ~op:L.Instr.Idiv "q" (L.Operand.Var "a") (L.Operand.Var "b");
+             sum "r" "q" "a";
+           ])
+      (L.Terminator.Ret (Some (L.Operand.Var "r")))
+  in
+  let prepared =
+    prepare
+      {
+        (func [ entry ]) with
+        params = [ ("a", L.TInt); ("b", L.TInt) ];
+        locals = [ ("q", L.TInt); ("r", L.TInt) ];
+        temps = temps [ "q"; "r" ];
+        ret = L.TInt;
+      }
+  in
+  let allocation =
+    allocate ~caller_saved:R.[ Rdx; Rax ] ~callee_saved:[] prepared
+  in
+  let division =
+    List.find
+      (fun (facts : Live.instruction_facts) ->
+        match facts.operation with
+        | Instruction (Mir.Div _) -> true
+        | _ -> false)
+      (Live.instructions (Prepared.liveness prepared))
+  in
+  List.iter
+    (fun name ->
+      check
+        (at prepared allocation name (Live.input division.position)
+        = Some A.Stack)
+        (name ^ " kept rax or rdx across the division"))
+    [ "a"; "b" ];
+  (match at prepared allocation "q" (Live.output division.position) with
+  | Some (A.Register _) -> ()
+  | _ -> failwith "the quotient did not take a register");
+  let b = Buffer.create 128 in
+  N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
+    (Prepared.liveness prepared)
+    allocation;
+  check (Buffer.length b > 0) "allocation cannot be emitted"
 
 (* [x] is dead between its read and its second write; [y] lives only there
    and takes [x]'s register without either being cut. *)

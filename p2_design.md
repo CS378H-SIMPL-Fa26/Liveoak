@@ -2,10 +2,10 @@
 
 ## Contributions
 
- - Oleg Pittman - 
+ - Oleg Pittman - MIR; register spilling/redundant null checks optimization
  - Arnav Jain - LOIR design + implementation 
  - Tej Guntuku - CFG and Liveness from LOIR, stack spill stress-tests and rudimentary test harness
- - Emily Liang - 
+ - Emily Liang - Initial spill-everything codegen
  - Noah Schell - register allocation and backend/native module design
  - Abhinav Peri - LOIR design + implementation 
 
@@ -59,11 +59,11 @@ We originally implemented classic Poletto-Sarkar: whole intervals over positions
 
 We now use linear scan with interval splitting, following the splitting rules discussed in lecture. Positions follow block layout rather than RPO: RPO placed a loop's exit before its body, so a value read after the loop looked nearer than the loop's next iteration and won its register. A value with a single definition is stored to its slot at that definition, so leaving its register later costs nothing; every other value is treated as dirty, which spares us a forward analysis of which slots are current.
 
-A piece that crosses a call may only hold a callee-saved register, so we never emit caller-save code; a parameter counts as crossing one when the prologue pushes a shadow frame. `rax`, `rdx`, `r10` and `r11` are never allocated: `rax`/`rdx` are left to division, returns and the parallel moves of calls and splits, and `r10`/`r11` serve as scratch for operands in memory within a single instruction, so a spill never needs another round of allocation.
+A piece that crosses a call may only hold a callee-saved register, so we never emit caller-save code; a parameter counts as crossing one when the prologue pushes a shadow frame. Likewise, a piece that crosses a division, or holds its divisor, may not hold `rax` or `rdx`, which `idiv` overwrites. `r10` and `r11` are never allocated: they serve as scratch for operands in memory within a single instruction, so a spill never needs another round of allocation, and `r10` breaks the cycles in the parallel moves of calls and splits.
 
 ### GC roots
 
-WASM keeps every pointer in its shadow-stack slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, dead slots are null without any further analysis.
+WASM keeps every pointer in its shadow-stack slot for its whole life, since anything on the operand stack is invisible to the collector. On x86, pointers live in registers, and only those live at some call get a slot; a function with none pushes no shadow frame and returns straight in `rax`. A spilled root uses its slot as its home. Live roots in registers are stored before a call and reloaded after it. A dead root's slot must hold null at every call; rather than clearing every dead slot at every call, we clear a slot where its root dies after an operation or on a CFG edge. Since the prologue clears every slot and a slot is written only while its root is live, dead slots are null without any further analysis. The prologue skips a root that is live at every call and written on every path before the first: each call finds its value in the slot, so a null there would only be overwritten.
 
 ### Emission
 

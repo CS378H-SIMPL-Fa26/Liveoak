@@ -63,9 +63,12 @@ LO_BIN="$LO_ROOT/_build/default/bin/main.exe"
 # liveoakc's default parser entry; the -lo2 flag is never passed here.
 
 # The wasm32 runtime archive `lo-compile` links against (runtime ABI §4.1),
-# built by `lo-build` from the vendored runtime crate in `runtime/rust`.
-# Override it in the environment to point at another build of the runtime.
+# built by `lo-build` from the runtime crate in `runtime/rust`. `runtime` is
+# the lo-runtime submodule; a tree without git metadata (the grader's) has it
+# empty, so `lo-build` clones LO_RUNTIME_GIT there instead.
+# Override LO_RUNTIME_LIB in the environment to point at another build.
 LO_RUNTIME_DIR="$LO_ROOT/runtime"
+LO_RUNTIME_GIT=https://github.com/CS378H-SIMPL-Fa26/lo-runtime
 LO_RUNTIME_LIB="${LO_RUNTIME_LIB:-$LO_RUNTIME_DIR/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a}"
 
 
@@ -95,8 +98,16 @@ lo-build() {
     # ppx_let) is preinstalled in the grading image; nothing is fetched.
     ( cd "$LO_ROOT" && dune build --profile release --cache=disabled ./bin/main.exe ) || return 1
     test -x "$LO_BIN" || return 1
-    # The runtime archive, from the vendored crate. It has no dependencies,
-    # so cargo needs no network; only the library is built.
+    # The runtime crate: the submodule in a git checkout, otherwise a clone.
+    if [ ! -f "$LO_RUNTIME_DIR/rust/Cargo.toml" ]; then
+        if [ -e "$LO_ROOT/.git" ]; then
+            git -C "$LO_ROOT" submodule update --init runtime || return 1
+        else
+            git clone --quiet --depth 1 "$LO_RUNTIME_GIT" "$LO_RUNTIME_DIR" || return 1
+        fi
+    fi
+    # The runtime archive. The crate has no dependencies, so cargo needs no
+    # network; only the library is built.
     ( cd "$LO_RUNTIME_DIR/rust" &&
       cargo build --release --lib --target wasm32-unknown-unknown ) || return 1
     test -f "$LO_RUNTIME_LIB"
