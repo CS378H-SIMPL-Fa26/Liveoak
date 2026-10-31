@@ -67,6 +67,7 @@ module Runtime_symbol = struct
     | Push_frame
     | Pop_frame
     | Gc_write_barrier
+    | Gc_register_static
     | Abort_null_receiver
     | Read_int
     | Read_bool
@@ -88,6 +89,7 @@ module Runtime_symbol = struct
       | Push_frame -> "push_frame"
       | Pop_frame -> "pop_frame"
       | Gc_write_barrier -> "gc_write_barrier"
+      | Gc_register_static -> "gc_register_static"
       | Abort_null_receiver -> "abort_null_receiver"
       | Read_int -> "read_int"
       | Read_bool -> "read_bool"

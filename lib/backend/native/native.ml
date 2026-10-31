@@ -51,7 +51,7 @@ let assemble ~allocate (p : Liveoak_ir.Loir.t) prepared =
         (Prepared_function.liveness prepared)
         (allocate prepared))
     prepared;
-  Support.emit_entry b;
+  Support.emit_entry b p;
   X86.non_executable_stack b;
   Buffer.contents b
 

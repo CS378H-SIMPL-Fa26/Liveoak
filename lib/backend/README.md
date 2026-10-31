@@ -204,3 +204,17 @@ The course reference's chapter 7 defines the backend requirements. Further
 references are the [WebAssembly instruction syntax](https://webassembly.github.io/spec/core/syntax/instructions.html),
 [LLVM assembler examples](https://github.com/llvm/llvm-project/blob/main/llvm/test/MC/WebAssembly/basic-assembly.s),
 and [WebAssembly linking conventions](https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md).
+
+## Static-object registration for GC verification
+
+Both entry points call `lo_gc_register_static` after `lo_runtime_init` and before
+`lo.start`. Native code registers its pooled StringObjects and the `in`, `out`,
+and `err` singletons. WASM registers the singletons; its literals are raw bytes
+passed to `lo_string_new`, so they are not static StringObjects. The runtime
+registers `LO_EMPTY_STRING` itself. Registration cannot collect and is a no-op
+without `gc-verify`.
+
+Link these compiler outputs against the updated runtime exporting
+`lo_gc_register_static` (the project's `lo-runtime` revision `d72873c` or later),
+including for ordinary release builds. An older runtime archive must be rebuilt
+from the updated source; merely relinking an old archive does not add the symbol.
