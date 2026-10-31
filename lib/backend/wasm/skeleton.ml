@@ -15,7 +15,6 @@ let entry_points =
     ("lo_push_frame", 1, 0);
     ("lo_pop_frame", 0, 0);
     ("lo_gc_write_barrier", 3, 0);
-    ("lo_gc_register_static", 1, 0);
     ("lo_abort_null_receiver", 2, 0);
     ("lo_cast_check", 2, 1);
     ("lo_instanceof", 2, 1);
@@ -121,14 +120,7 @@ let entry : Func.t =
     symbol = "lo_entry";
     signature = { params = 0; results = 1 };
     locals = 0;
-    body =
-      [ "call lo_runtime_init" ]
-      @ List.concat_map
-          (fun global ->
-            [ "i32.const " ^ Abi_constants.global_symbol global;
-              "call lo_gc_register_static" ])
-          [ In; Out; Err ]
-      @ [ "call lo.start" ];
+    body = [ "call lo_runtime_init"; "call lo.start" ];
   }
 
 let functions : Func.t list = [ entry; start; idiv; imod ]

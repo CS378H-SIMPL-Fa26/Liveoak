@@ -163,7 +163,7 @@ let emit_text b =
         X86.jump b (Abi.Libc_symbol.to_string Write)))
     outputs
 
-let emit_entry b (p : Loir.t) =
+let emit_entry b =
   X86.global b Abi.entry_symbol;
   X86.function_type b Abi.entry_symbol;
   X86.label b Abi.entry_symbol;
@@ -171,14 +171,6 @@ let emit_entry b (p : Loir.t) =
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
   X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int Abi.stack_alignment);
   X86.call b (Runtime.to_string Runtime_init);
-  (* The verifier must know every immortal object before a root can hold it.
-     Registration never collects; there are no managed roots at this point. *)
-  let register symbol =
-    X86.lea b ~dst:Rdi ~src:(X86.Address.rip symbol);
-    X86.call b (Runtime.to_string Gc_register_static)
-  in
-  List.iter (fun name -> register (Abi.global_symbol name)) [ "in"; "out"; "err" ];
-  List.iteri (fun i _ -> register (Abi.label_of_string i)) p.literals;
   X86.call b Abi.start_symbol;
   X86.store b ~width:W32 ~dst:(X86.Address.base_disp Rbp (-4)) ~src:Rax;
   X86.call b (Runtime.to_string Runtime_shutdown);

@@ -149,12 +149,6 @@ over to `lo.start`, a framed function that constructs `Main` and returns what
   lo_entry:
     .functype lo_entry () -> (i32)
     call lo_runtime_init
-    i32.const lo.preamble.in
-    call lo_gc_register_static
-    i32.const lo.preamble.out
-    call lo_gc_register_static
-    i32.const lo.preamble.err
-    call lo_gc_register_static
     call lo.start
     end_function
 

@@ -60,7 +60,6 @@ module Runtime_symbol : sig
     | Push_frame
     | Pop_frame
     | Gc_write_barrier
-    | Gc_register_static
     | Abort_null_receiver
     | Read_int
     | Read_bool
