@@ -1,0 +1,24 @@
+// FSD test 2: side effects run only inside next.
+// expected output: ax1b
+// main method return value: 0
+
+class Main () {
+    int main() {
+        gen int g;
+        int x;
+        g = this.one();
+        x = g.next();
+        while ((! g.done())) {
+            out.print_string("x");
+            out.print_int(x);
+            x = g.next();
+        }
+        return 0;
+    }
+
+    gen int one() {
+        out.print_string("a");
+        yield 1;
+        out.print_string("b");
+    }
+}

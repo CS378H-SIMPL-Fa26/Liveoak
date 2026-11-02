@@ -1,0 +1,73 @@
+// FSD test 8: overriding, a generator of generators, and recursion.
+// expected output: 3 4 0 1 5 6 3 2 1 (each value followed by a space)
+// main method return value: 0
+
+class Main () {
+    int main() {
+        A a;
+        gen gen int outer;
+        gen int inner;
+        a = new B();
+        this.drain(a.items());
+        outer = this.ranges();
+        inner = outer.next();
+        while ((! outer.done())) {
+            this.drain(inner);
+            inner = outer.next();
+        }
+        this.drain(this.countdown(3));
+        return 0;
+    }
+
+    void drain(gen int g) {
+        int x;
+        x = g.next();
+        while ((! g.done())) {
+            out.print_int(x);
+            out.print_string(" ");
+            x = g.next();
+        }
+    }
+
+    gen int range(int lo, int hi) {
+        while ((lo < hi)) {
+            yield lo;
+            lo = (lo + 1);
+        }
+    }
+
+    gen gen int ranges() {
+        yield this.range(0, 2);
+        yield this.range(5, 7);
+    }
+
+    gen int countdown(int n) {
+        gen int rest;
+        int x;
+        if ((0 < n)) {
+            yield n;
+            rest = this.countdown((n - 1));
+            x = rest.next();
+            while ((! rest.done())) {
+                yield x;
+                x = rest.next();
+            }
+        } else {
+            ;
+        }
+    }
+}
+
+class A () [ A() { ; } ] {
+    gen int items() {
+        yield 1;
+        yield 2;
+    }
+}
+
+class B extends A () [ B() { super(); } ] {
+    gen int items() {
+        yield 3;
+        yield 4;
+    }
+}
