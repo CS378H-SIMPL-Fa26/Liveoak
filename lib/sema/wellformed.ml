@@ -14,7 +14,9 @@ and hoisted_stmt_decls stmts =
       match s.desc with
       | If (_, then_, else_) -> hoisted_decls then_ @ hoisted_decls else_
       | While (_, body) -> hoisted_decls body
-      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Return _ | Skip -> [])
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Return _ | Yield _
+      | Receive _ | Skip ->
+          [])
     stmts
 
 (* No name may be declared twice in the same scope. Formals share the body's
@@ -63,7 +65,9 @@ and check_stmt_breaks ~in_loop stmts =
           check_breaks ~in_loop then_;
           check_breaks ~in_loop else_
       | While (_, body) -> check_breaks ~in_loop:true body
-      | Assign _ | CallStmt _ | SuperCallStmt _ | Return _ | Skip -> ())
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Return _ | Yield _ | Receive _
+      | Skip ->
+          ())
     stmts
 
 let rec returns (b : Ast.Stmt.block) : bool =
@@ -72,7 +76,8 @@ let rec returns (b : Ast.Stmt.block) : bool =
       match s.desc with
       | Return _ -> true
       | If (_, then_, else_) -> returns then_ && returns else_
-      | While _ | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Skip ->
+      | While _ | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Yield _
+      | Receive _ | Skip ->
           false)
     (Nonempty.to_list b.stmts)
 
@@ -120,7 +125,9 @@ let rec forbid_returns ~code ~context stmts =
           forbid_returns ~code ~context (Nonempty.to_list no.stmts)
       | While (_, body) ->
           forbid_returns ~code ~context (Nonempty.to_list body.stmts)
-      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Skip -> ())
+      | Assign _ | CallStmt _ | SuperCallStmt _ | Break | Yield _ | Receive _
+      | Skip ->
+          ())
     stmts
 
 let check_constructor (c : Ast.Constructor.t) =
@@ -200,7 +207,75 @@ let check_classes classes =
     classes;
   List.iter check_class classes
 
+(* LO-5 generators parse, but no later pass implements them yet, so the first
+   [gen] type or [yield] in source order stops the program here. *)
+let unsupported ~(loc : Loc.t) (what : string) : 'a =
+  Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc
+    "%s: generators are not supported yet" what
+
+let reject_gen_ty ~(loc : Loc.t) (ty : Ty.t) : unit =
+  match ty with
+  | Gen _ -> unsupported ~loc (Printf.sprintf "type '%s'" (Ty.to_string ty))
+  | Int | Bool | String | Class _ | Null | Void -> ()
+
+let rec reject_gen_expr (e : Ast.Expr.t) : unit =
+  match e.desc with
+  | Lit _ | Var _ | This | Null -> ()
+  | New (_, args) | SuperCall (_, args) -> List.iter reject_gen_expr args
+  | MethodCall (receiver, _, args) ->
+      List.iter reject_gen_expr (receiver :: args)
+  | Unary (_, e) | InstanceOf (e, _) -> reject_gen_expr e
+  | Binary (_, l, r) -> List.iter reject_gen_expr [ l; r ]
+  | Cond (c, a, b) -> List.iter reject_gen_expr [ c; a; b ]
+  | Cast (ty, e) ->
+      reject_gen_ty ~loc:e.loc ty;
+      reject_gen_expr e
+
+let reject_gen_decl (d : Ast.Var_decl.t) : unit = reject_gen_ty ~loc:d.loc d.ty
+let reject_gen_formal (f : Ast.Formal.t) : unit = reject_gen_ty ~loc:f.loc f.ty
+
+let rec reject_gen_stmt (s : Ast.Stmt.t) : unit =
+  match s.desc with
+  | Yield _ -> unsupported ~loc:s.loc "'yield'"
+  | Receive (x, _) -> unsupported ~loc:s.loc (Printf.sprintf "'%s = yield'" x)
+  | Assign (_, e) | Return e -> reject_gen_expr e
+  | CallStmt (receiver, _, args) -> List.iter reject_gen_expr (receiver :: args)
+  | SuperCallStmt (_, args) -> List.iter reject_gen_expr args
+  | If (c, yes, no) ->
+      reject_gen_expr c;
+      reject_gen_block yes;
+      reject_gen_block no
+  | While (c, body) ->
+      reject_gen_expr c;
+      reject_gen_block body
+  | Break | Skip -> ()
+
+and reject_gen_block (b : Ast.Stmt.block) : unit =
+  List.iter reject_gen_decl b.decls;
+  Nonempty.iter reject_gen_stmt b.stmts
+
+let reject_generators (c : Ast.Class.t) : unit =
+  List.iter reject_gen_decl c.fields;
+  Option.iter
+    (Nonempty.iter (fun (ctor : Ast.Constructor.t) ->
+         List.iter reject_gen_formal ctor.formals;
+         Option.iter
+           (function
+             | Ast.Constructor.This args | Super args ->
+                 List.iter reject_gen_expr args)
+           ctor.delegate;
+         List.iter reject_gen_decl ctor.decls;
+         List.iter reject_gen_stmt ctor.stmts))
+    c.constructors;
+  List.iter
+    (fun (m : Ast.Method.t) ->
+      reject_gen_ty ~loc:m.loc m.ret;
+      List.iter reject_gen_formal m.formals;
+      reject_gen_block m.body)
+    c.methods
+
 let run (Ast.ClassProgram classes as program : Ast.t) : Ast.t =
+  List.iter reject_generators classes;
   check_classes classes;
   program
 

@@ -5,7 +5,7 @@ open Loir
 let lower_ty : Ty.t -> ty = function
   | Ty.Int -> TInt
   | Ty.Bool -> TBool
-  | Ty.String | Ty.Class _ | Ty.Null -> TPtr
+  | Ty.String | Ty.Class _ | Ty.Null | Ty.Gen _ -> TPtr
   | Ty.Void -> TVoid
 
 (* The names below are internal: they identify the temporaries, join variables

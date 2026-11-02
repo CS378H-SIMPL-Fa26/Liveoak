@@ -134,6 +134,8 @@ let rec erase_locs_stmt (s : Ast.Stmt.t) : Ast.Stmt.t =
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
     | Break -> Break
     | Return e -> Return (erase_locs_expr e)
+    | Yield e -> Yield (erase_locs_expr e)
+    | Receive (x, e) -> Receive (x, erase_locs_expr e)
     | Skip -> Skip
   in
   { desc; loc = Loc.dummy }

@@ -92,6 +92,8 @@ let ident (lx : Lexer.t) : string * Loc.t =
       | None ->
           syntax_error ~loc "expected an identifier but found %s" (describe t))
 
+let skip (lx : Lexer.t) : unit = ignore (Lexer.next lx : Token.t * Loc.t)
+
 let ty_of_token : Token.t -> Ty.t option = function
   | KW_INT -> Some Ty.Int
   | KW_BOOL -> Some Ty.Bool
@@ -100,15 +102,35 @@ let ty_of_token : Token.t -> Ty.t option = function
   | IDENT name -> Some (Ty.Class name)
   | _ -> None
 
-let parse_ty (lx : Lexer.t) : Ty.t * Loc.t =
+(* Whether a type begins with [tok]: a one-token type, or [gen]. *)
+let starts_ty (tok : Token.t) : bool =
+  tok = Token.KW_GEN || Option.is_some (ty_of_token tok)
+
+(* Type -> gen ( '(' Type ')' )? Type, or a one-token type. No type starts
+   with '(', so one token after [gen] tells an input type from the output. *)
+let rec parse_ty (lx : Lexer.t) : Ty.t * Loc.t =
   let tok, loc = Lexer.next lx in
-  match ty_of_token tok with
-  | Some ty -> (ty, loc)
-  | None -> syntax_error ~loc "expected a type but found %s" (describe tok)
+  match tok with
+  | Token.KW_GEN ->
+      let input =
+        match Lexer.peek lx with
+        | Token.LPAREN, _ ->
+            skip lx;
+            let input, _ = parse_ty lx in
+            expect lx Token.RPAREN;
+            Some input
+        | _ -> None
+      in
+      let output, _ = parse_ty lx in
+      (Ty.Gen { input; output }, loc)
+  | _ -> (
+      match ty_of_token tok with
+      | Some ty -> (ty, loc)
+      | None -> syntax_error ~loc "expected a type but found %s" (describe tok))
 
 let starts_decl (lx : Lexer.t) : bool =
   match Lexer.peek lx with
-  | (Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID), _ -> true
+  | (Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID | KW_GEN), _ -> true
   | Token.IDENT _, _ -> (
       match Lexer.peek2 lx with Token.IDENT _, _ -> true | _ -> false)
   | _ -> false
@@ -125,8 +147,6 @@ let binop_of_token : Token.t -> Ast.Expr.binop option = function
   | GT -> Some Gt
   | EQ -> Some Eq
   | _ -> None
-
-let skip (lx : Lexer.t) : unit = ignore (Lexer.next lx : Token.t * Loc.t)
 
 let starts_expr : Token.t -> bool = function
   | INT _ | STRING _ | TRUE | FALSE | IDENT _ | KW_THIS | KW_NULL | KW_NEW
@@ -226,7 +246,7 @@ and paren_expr (lx : Lexer.t) (lparen_loc : Loc.t) : Ast.Expr.t =
   | Token.LPAREN, inner_loc -> (
       skip lx;
       match (Lexer.peek lx, Lexer.peek2 lx) with
-      | ((Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID), _), _ ->
+      | ((Token.KW_INT | KW_BOOL | KW_STRING | KW_VOID | KW_GEN), _), _ ->
           let ty, _ = parse_ty lx in
           expect lx Token.RPAREN;
           cast lx lparen_loc ty
@@ -338,14 +358,26 @@ let rec stmt (lx : Lexer.t) : Ast.Stmt.t =
       let e = expr lx in
       expect lx Token.SEMI;
       mk_stmt ~loc (Return e)
+  | Token.KW_YIELD, loc ->
+      skip lx;
+      let e = expr lx in
+      expect lx Token.SEMI;
+      mk_stmt ~loc (Yield e)
   | Token.IDENT x, loc -> (
       skip lx;
       match Lexer.peek lx with
       | Token.EQ, _ ->
           skip lx;
+          let receive =
+            match Lexer.peek lx with
+            | Token.KW_YIELD, _ ->
+                skip lx;
+                true
+            | _ -> false
+          in
           let e = expr lx in
           expect lx Token.SEMI;
-          mk_stmt ~loc (Assign (x, e))
+          mk_stmt ~loc (if receive then Receive (x, e) else Assign (x, e))
       | Token.DOT, _ -> call_stmt lx (mk_expr ~loc (Var x))
       | tok, found ->
           syntax_error ~loc:found "expected '=' or '.' but found %s"
@@ -420,7 +452,7 @@ let formals (lx : Lexer.t) : Ast.Formal.t list =
 
 let method_decl (lx : Lexer.t) : Ast.Method.t =
   (match Lexer.peek lx with
-  | tok, loc when Option.is_none (ty_of_token tok) ->
+  | tok, loc when not (starts_ty tok) ->
       syntax_error ~loc "expected a method declaration but found %s"
         (describe tok)
   | _ -> ());

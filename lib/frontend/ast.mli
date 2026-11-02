@@ -48,6 +48,9 @@ module Stmt : sig
     | While of Expr.t * block
     | Break
     | Return of Expr.t
+    | Yield of Expr.t  (** [yield e;] *)
+    | Receive of string * Expr.t
+        (** [x = yield e;]: suspend with [e], then assign the sent value. *)
     | Skip
 
   and block = { decls : Var_decl.t list; stmts : t Nonempty.t }

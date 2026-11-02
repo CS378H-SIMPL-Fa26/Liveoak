@@ -56,6 +56,8 @@ let rec pp_stmt (ppf : Format.formatter) (s : Ast.Stmt.t) : unit =
         body
   | Break -> Format.pp_print_string ppf "break;"
   | Return e -> Format.fprintf ppf "return %a;" pp_expr e
+  | Yield e -> Format.fprintf ppf "yield %a;" pp_expr e
+  | Receive (x, e) -> Format.fprintf ppf "%s = yield %a;" x pp_expr e
   | Skip -> Format.pp_print_string ppf ";"
 
 (* Declarations then statements, each on its own line of the enclosing box. *)

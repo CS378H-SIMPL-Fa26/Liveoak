@@ -30,7 +30,7 @@ let rec iter_stmt ~(expr : Ast.Expr.t -> unit) ~(stmt : Ast.Stmt.t -> unit)
     Nonempty.iter (iter_stmt ~expr ~stmt) b.stmts
   in
   match s.desc with
-  | Assign (_, e) | Return e -> expr e
+  | Assign (_, e) | Return e | Yield e | Receive (_, e) -> expr e
   | CallStmt (receiver, _, args) ->
       expr receiver;
       List.iter expr args
