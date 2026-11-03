@@ -3,7 +3,10 @@
 ## Contributions
 
 - Oleg, Emily - sliding mark-compact collector, heap verifier
-- Tej - GC tests
+- Tej - GC testing, including gc testing meta-language
+- Abhinav - ?
+- Arnav - ?
+- Noah - ?
 
 ## Overview
 
@@ -39,3 +42,14 @@ If turned on, our heap verifier checks the heap before and after every collectio
 - zero `gc_bits`, objects that stay inside the frontier, and strings whose length does not overflow;
 - the whole free tail, which allocation zeroes and collection fills with `0xEF`, so a stale pointer reads garbage instead of an old object.
 
+## Testing
+
+The testing suite covers a wide variety of cases: repeated allocations that die inside a scope, many parents pointing to same child, string concatenation, UTF-8 string reversal, reachable and unreachable cycles, inherited object fields, recursion, etc. We inserted `out.print_int()` and `out.println()` statements at certain program points to ensure GC correctness (i.e., GC doesn't collect live objects) throughout the execution of the program
+
+Inspired from Dr. Chatterjee's 429 class, I also created a meta-language for specifying memory allocation patterns. This allowed me to create memory stress test workloads without having to worry about weird LO-specific semantics (e.g., allocating N bytes in LO requires "x" \* N, printing out state around every call site, etc.). This meta-language supports string allocations through `alloc N <var_name>`, `function` scopes, setting variables, and calls to functions, which was all that was necessary to test the GC under varying heap sizes, allocation size and count, object lifetimes, and the number of active function frames. Refer to `lo-runtime/gc-test-generator/design.md` for more information.
+
+## Worst bug - overlapping copies and tests
+
+A lot of our interfaces were very well-defined after project 1 and we emitted the runtime calls as part of codegen, so we didn't deal with any major changes that needed to be addressed at the LO AST or compiler level. However, one bug that ~~our AI agents~~ found related to our GC was copying heap entries properly during the compaction phase. We initially used a naive one-pass for-loop to do the copying but then figured out that Rust's ptr::copy() was the safe (and easier) way to do an overlap-safe copy.
+
+The hardest part, therefore, was making bug-free testcases. Some of the test cases I pushed would stress the heap too much and therefore resulted in regressions between WASM and x86 (e.g., x86 failed, WASM passed b.c. pointers in WASM are 4 bytes v. 8 bytes in x86_64). After figuring this out, I omitted these stress-test cases, as they relied too much on knowing about the internal implementation of the GC and its overhead. However, I still included stress-test cases that ensured that forced collection for a lazy GC.
