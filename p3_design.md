@@ -4,9 +4,7 @@
 
 - Oleg, Emily - sliding mark-compact collector, heap verifier
 - Tej - GC testing, including gc testing meta-language
-- Abhinav - ?
-- Arnav - ?
-- Noah - ?
+- Abhinav, Arnav, Noah - P5
 
 ## Overview
 
@@ -46,10 +44,12 @@ If turned on, our heap verifier checks the heap before and after every collectio
 
 The testing suite covers a wide variety of cases: repeated allocations that die inside a scope, many parents pointing to same child, string concatenation, UTF-8 string reversal, reachable and unreachable cycles, inherited object fields, recursion, etc. We inserted `out.print_int()` and `out.println()` statements at certain program points to ensure GC correctness (i.e., GC doesn't collect live objects) throughout the execution of the program
 
-Inspired from Dr. Chatterjee's 429 class, I also created a meta-language for specifying memory allocation patterns. This allowed me to create memory stress test workloads without having to worry about weird LO-specific semantics (e.g., allocating N bytes in LO requires "x" \* N, printing out state around every call site, etc.). This meta-language supports string allocations through `alloc N <var_name>`, `function` scopes, setting variables, and calls to functions, which was all that was necessary to test the GC under varying heap sizes, allocation size and count, object lifetimes, and the number of active function frames. Refer to `lo-runtime/gc-test-generator/design.md` for more information.
+Inspired from Dr. Chatterjee's 429 class, we also created a meta-language for specifying memory allocation patterns. This allowed us to create memory stress test workloads without having to worry about weird LO-specific semantics (e.g., allocating N bytes in LO requires "x" \* N, printing out state around every call site, etc.). This meta-language supports string allocations through `alloc N <var_name>`, `function` scopes, setting variables, and calls to functions, which was all that was necessary to test the GC under varying heap sizes, allocation size and count, object lifetimes, and the number of active function frames. Refer to `lo-runtime/gc-test-generator/design.md` for more information.
 
-## Worst bug - overlapping copies and tests
+## Worst bug - stale mark bitmap
 
-A lot of our interfaces were very well-defined after project 1 and we emitted the runtime calls as part of codegen, so we didn't deal with any major changes that needed to be addressed at the LO AST or compiler level. However, one bug that ~~our AI agents~~ found related to our GC was copying heap entries properly during the compaction phase. We initially used a naive one-pass for-loop to do the copying but then figured out that Rust's ptr::copy() was the safe (and easier) way to do an overlap-safe copy.
+Our first version never cleared the mark bitmap. It starts zeroed, so the first collection was correct and every single-collection test passed. Every later collection marked on top of the previous cycle's bits, which describe where objects were before they slid.
 
-The hardest part, therefore, was making bug-free testcases. Some of the test cases I pushed would stress the heap too much and therefore resulted in regressions between WASM and x86 (e.g., x86 failed, WASM passed b.c. pointers in WASM are 4 bytes v. 8 bytes in x86_64). After figuring this out, I omitted these stress-test cases, as they relied too much on knowing about the internal implementation of the GC and its overhead. However, I still included stress-test cases that ensured that forced collection for a lazy GC.
+A survivor still on its own stale bits reads as marked and is never scanned, so an object only it references, such as one allocated since the last collection, is reclaimed. Forwarding that unmarked object returns where the next live object above it lands, so the survivor's field silently points at an unrelated object: a `Node`'s `next` went from a `String` to another `Node`. Meanwhile, dead objects on stale bits are compacted as live, leaving 96 bytes in use with only 48 live.
+
+The verifier passed throughout, since every symptom is structurally valid. Only a `heap_used` assertion failed, so we forced two collections and had the collector dump its bitmap, offset table and roots after each phase, which showed a survivor whose bit was set before marking began. We plan to add this check to the verifier: the same reachable objects before and after collection, with their total size equal to the new `top`.
