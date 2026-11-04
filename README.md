@@ -35,34 +35,17 @@ input uses GitHub SSH and requires access to that repository.
 Once the project is building, see `test/conformance/README.md` for a useful 
 test runner.
 
-## LO-5 generators in the interpreter
+## LO-5 generators
 
-Use `-lo5` to enable `gen` and `yield`:
+`interpret -lo5` runs generators and coroutines; `lo5-fsd.md` gives their
+semantics.
 
 ```sh
-dune exec -- liveoakc interpret -lo5 test/examples/lo5/range_sum.lo
-# Returns exit code 10 (the sum), as specified by this example.
-dune exec -- liveoakc interpret -lo5 test/examples/lo5/running_total.lo
-# Returns exit code 8.
-dune runtest
+dune exec -- liveoakc interpret -lo5 test/examples/lo5/range_sum.lo  # exit 10
 ```
 
-Calling a `gen T` method creates a lazy generator. `next()` runs until its next
-`yield`; `done()` reports completion without running the body. The first resume
-that runs off the end returns T's default and sets `done()` to true. Another
-resume aborts with exit 103. `gen (S) T` also supports `send(value)` and
-`x = yield value;`; `next()` supplies S's default. Sending before the first
-`next()` aborts with 105, and resuming a running generator aborts with 104.
-Null generator receivers abort with 102.
-
-The interpreter uses OCaml 5 deep effect handlers and one-shot continuations.
-A suspended continuation retains its receiver, arguments, locals, and control
-position; completion drops it so those references can be collected by OCaml.
-Nested generators have separate handlers. The typed trees retain `Yield` and
-`Receive` for future lowering. Generator code generation for native/WASM is
-not yet implemented and reports a diagnostic; LO-4 compilation is unchanged.
-Tests cover lazy effects, loops, recursion, dispatch, variance, nested generators,
-protocol errors, and long resumption sequences.
+`compile`, `asm` and the native commands reject generator programs until
+generator lowering lands.
 
 ## Course Docker environment
 

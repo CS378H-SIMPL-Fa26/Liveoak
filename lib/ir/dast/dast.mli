@@ -33,8 +33,8 @@ module Expr : sig
     | Igt
     | Ieq  (** int, int -> bool *)
     | Req
-        (** reference equality -> bool; the operands are related classes, or
-            either is null *)
+        (** reference equality -> bool; the operands are related reference
+            types, or either is null *)
 
   type unop = Ineg  (** int -> int *) | Not  (** bool -> bool *)
 
