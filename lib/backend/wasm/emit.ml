@@ -3,7 +3,12 @@ open Assembly
 module Layout = Liveoak_ir.Layout
 module Ty = Liveoak_frontend.Ty
 
-type env = { layout : Layout.t; frame : Frame.t; claimed : Frame.claimed }
+type env = {
+  layout : Layout.t;
+  frame : Frame.t;
+  claimed : Frame.claimed;
+  generator : bool;
+}
 
 let temporary env ty =
   let place, claimed = Frame.temporary env.frame env.claimed ty in
@@ -22,6 +27,33 @@ let i32 n = "i32.const " ^ Int.to_string n
 let address symbol = "i32.const " ^ symbol
 let load offset = "i32.load " ^ Int.to_string offset
 let store offset = "i32.store " ^ Int.to_string offset
+let generator_field index = Abi_constants.field_offset index
+
+let generator_read env index =
+  Frame.read env.frame (Frame.self env.frame) @ [ load (generator_field index) ]
+
+let receiver env =
+  if env.generator then generator_read env Generator.receiver_index
+  else Frame.read env.frame (Frame.self env.frame)
+
+let variable env v =
+  if env.generator then generator_read env (Generator.variable_index v)
+  else Frame.read env.frame (Frame.place env.frame v)
+
+(* [value] must already be evaluated and rooted. Neither the store nor the
+   current write barrier allocates, so these freshly read addresses stay valid. *)
+let field_store base index ty value =
+  if Abi_constants.is_pointer ty then
+    base
+    @ [ i32 (Abi_constants.field_offset index) ]
+    @ value
+    @ [ "call lo_gc_write_barrier" ]
+  else base @ value @ [ store (Abi_constants.field_offset index) ]
+
+let default = function
+  | Ty.String -> [ address Abi_constants.empty_string ]
+  | Ty.Int | Ty.Bool | Ty.Class _ | Ty.Null | Ty.Gen _ -> [ i32 0 ]
+  | Ty.Void -> invalid_arg "Emit.default: void"
 
 let binary : Dast.Expr.binop -> Body.t = function
   | Iadd -> [ "i32.add" ]
@@ -53,13 +85,11 @@ let rec expr env (e : Dast.Expr.t) : Body.t * env =
   | Lit (LBool b) -> ([ i32 (if b then 1 else 0) ], env)
   | Lit (LString "") -> ([ address Abi_constants.empty_string ], env)
   | Lit (LString s) -> (literal s @ [ "call lo_string_new" ], env)
-  | Var (Local v) -> (Frame.read env.frame (Frame.place env.frame v), env)
+  | Var (Local v) -> (variable env v, env)
   | Var (Field f) ->
-      ( Frame.read env.frame (Frame.self env.frame)
-        @ [ load (Abi_constants.field_offset f.index) ],
-        env )
+      (receiver env @ [ load (Abi_constants.field_offset f.index) ], env)
   | Var (Global g) -> ([ address (Abi_constants.global_symbol g) ], env)
-  | This -> (Frame.read env.frame (Frame.self env.frame), env)
+  | This -> (receiver env, env)
   | Null -> ([ i32 0 ], env)
   | New (target, actuals) ->
       let obj, env = temporary env e.ty in
@@ -99,30 +129,63 @@ let rec expr env (e : Dast.Expr.t) : Body.t * env =
 (* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
    neither the check nor the vtable. *)
 and call env ({ receiver; target; actuals; dispatch } : Dast.Expr.call) =
+  let receiver_ty = receiver.ty in
   let self, env = temporary env receiver.ty in
   let receiver, env = expr env receiver in
   let receiver = Frame.write env.frame self receiver in
   let (stores, loads), env = stage ~receiver:self env actuals in
-  ( (match dispatch with
-    | Direct ->
-        receiver @ stores @ loads
-        @ [
-            "call "
-            ^ Abi_constants.method_symbol ~owner:target.owner target.name;
-          ]
-    | Virtual ->
-        let abort =
-          literal target.name @ [ "call lo_abort_null_receiver"; "unreachable" ]
+  ( (match receiver_ty with
+    | Ty.Gen { input; _ } ->
+        let read = Frame.read env.frame self in
+        let state = read @ [ load (generator_field Generator.state_index) ] in
+        let abort symbol = [ "call " ^ symbol; "unreachable" ] in
+        let nullcheck =
+          read @ [ "i32.eqz" ]
+          @ Body.if_ (literal target.name @ abort "lo_abort_null_receiver") []
         in
-        receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
-        @ Body.if_ abort [] @ loads @ Frame.read env.frame self
-        @ [
-            load 0;
-            load Abi_constants.descriptor_vtable_offset;
-            load (4 * Layout.slot env.layout target);
-            "call_indirect "
-            ^ Signature.to_string (Abi_constants.signature_of target);
-          ]),
+        let check n symbol =
+          state @ [ i32 n; "i32.eq" ] @ Body.if_ (abort symbol) []
+        in
+        receiver @ stores @ nullcheck
+        @
+        if target.name = "done" then state @ [ i32 (-2); "i32.eq" ]
+        else
+          check (-2) "lo_abort_generator_exhausted"
+          @ check (-1) "lo_abort_generator_running"
+          @ (if target.name = "send" then
+               check 0 "lo_abort_generator_fresh_send"
+             else [])
+          @ loads
+          @ (if target.name = "next" then
+               default (Option.value input ~default:Ty.Int)
+             else [])
+          @ read
+          @ [
+              load (generator_field Generator.resume_index);
+              "call_indirect (i32, i32) -> (i32)";
+            ]
+    | _ -> (
+        match dispatch with
+        | Direct ->
+            receiver @ stores @ loads
+            @ [
+                "call "
+                ^ Abi_constants.method_symbol ~owner:target.owner target.name;
+              ]
+        | Virtual ->
+            let abort =
+              literal target.name
+              @ [ "call lo_abort_null_receiver"; "unreachable" ]
+            in
+            receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
+            @ Body.if_ abort [] @ loads @ Frame.read env.frame self
+            @ [
+                load 0;
+                load Abi_constants.descriptor_vtable_offset;
+                load (4 * Layout.slot env.layout target);
+                "call_indirect "
+                ^ Signature.to_string (Abi_constants.signature_of target);
+              ])),
     env )
 
 (* The operands of an operator or a runtime primitive, which consumes them
@@ -181,26 +244,9 @@ let return_ env value =
 
 let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
   match s.desc with
-  | Assign (Local v, e) ->
+  | Assign (target, e) ->
       let value, env = expr env e in
-      (Frame.write env.frame (Frame.place env.frame v) value, env)
-  | Assign (Field f, e) ->
-      (* the value first: computing it may move `this` *)
-      let value, env = temporary env f.ty in
-      let e, env = expr env e in
-      let store =
-        if Abi_constants.is_pointer f.ty then
-          i32 (Abi_constants.field_offset f.index)
-          :: Frame.read env.frame value
-          @ [ "call lo_gc_write_barrier" ]
-        else
-          Frame.read env.frame value
-          @ [ store (Abi_constants.field_offset f.index) ]
-      in
-      ( Frame.write env.frame value e
-        @ Frame.read env.frame (Frame.self env.frame)
-        @ store,
-        env )
+      assign env target value
   | CallStmt c -> call env c
   | If (c, yes, no) ->
       let inner = { control with depth = control.depth + 1 } in
@@ -226,6 +272,24 @@ let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
       (Frame.write env.frame (Frame.result env.frame) e @ branch control 0, env)
   | Yield _ | Receive _ -> Dast.unsupported_generator ~loc:s.loc
   | Skip -> ([], env)
+
+and assign env target code =
+  match target with
+  | Dast.Target.Local v when not env.generator ->
+      (Frame.write env.frame (Frame.place env.frame v) code, env)
+  | target ->
+      let base, index, ty =
+        match target with
+        | Dast.Target.Local v ->
+            ( Frame.read env.frame (Frame.self env.frame),
+              Generator.variable_index v,
+              v.ty )
+        | Field f -> (receiver env, f.index, f.ty)
+      in
+      let held, env = temporary env ty in
+      ( Frame.write env.frame held code
+        @ field_store base index ty (Frame.read env.frame held),
+        env )
 
 and block env control (b : Dast.Stmt.block) =
   stmts env control (Liveoak_support.Nonempty.to_list b)
@@ -261,9 +325,14 @@ let intrinsic env : Dast.Method.intrinsic -> Body.t =
   | Print_string -> print [ "local.get 1" ] "lo_print_string"
   | Println -> print [] "lo_println"
 
-let method_ layout (m : Dast.Method.t) =
+let ordinary_method layout (m : Dast.Method.t) =
   let env =
-    { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
+    {
+      layout;
+      frame = Frame.of_method m;
+      claimed = Frame.none_claimed;
+      generator = false;
+    }
   in
   let code, env =
     match m.body with
@@ -271,6 +340,166 @@ let method_ layout (m : Dast.Method.t) =
     | Intrinsic i -> (intrinsic env i, env)
   in
   Frame.define env.frame env.claimed code
+
+(* The generator factory is the original virtual method: dispatch still picks
+   overrides normally, but calling it executes no source body statements. *)
+let generator_factory layout (g : Generator.t) =
+  let m = g.method_ in
+  let frame = Frame.of_method { m with locals = [] } in
+  let env =
+    { layout; frame; claimed = Frame.none_claimed; generator = false }
+  in
+  let obj, env = temporary env m.target.ret in
+  let read_obj = Frame.read frame obj in
+  let put index ty value = field_store read_obj index ty value in
+  let target = Generator.resume_target g in
+  let initialize =
+    put Generator.resume_index Ty.Int
+      [ address (Abi_constants.method_symbol ~owner:target.owner target.name) ]
+    @ put Generator.receiver_index (Ty.Class m.target.owner) (receiver env)
+    @ List.concat_map
+        (fun (v : Dast.Var.t) ->
+          put (Generator.variable_index v) v.ty (variable env v))
+        m.formals
+    @ List.concat_map
+        (fun (v : Dast.Var.t) ->
+          if Ty.equal v.ty String then
+            put (Generator.variable_index v) v.ty (default v.ty)
+          else [])
+        m.locals
+  in
+  Frame.define frame env.claimed
+    (Frame.write frame obj
+       [
+         address (Abi_constants.class_symbol (Generator.class_name m));
+         "call lo_alloc";
+       ]
+    @ initialize @ return_ env read_obj)
+
+let generator_resume layout (g : Generator.t) =
+  let loc = g.method_.loc in
+  let sent : Dast.Var.t = { name = "sent"; slot = 0; ty = g.input; loc } in
+  let method_ : Dast.Method.t =
+    {
+      g.method_ with
+      target = Generator.resume_target g;
+      formals = [ sent ];
+      locals = [];
+    }
+  in
+  let frame = Frame.of_method method_ in
+  let env = { layout; frame; claimed = Frame.none_claimed; generator = true } in
+  let pc, env = temporary env Ty.Int in
+  let read_pc = Frame.read frame pc in
+  let set_pc n = Frame.write frame pc [ i32 n ] in
+  let set_state n =
+    field_store
+      (Frame.read frame (Frame.self frame))
+      Generator.state_index Ty.Int
+      [ i32 n ]
+  in
+  let again next = set_pc next @ [ "br 1" ] in
+  (* Inside a case's if: br 1 repeats the dispatch loop; br 2 leaves the
+     function body's outer block, running Frame.define's usual epilogue. *)
+  let finish value =
+    Frame.write frame (Frame.result frame) value @ [ "br 2" ]
+  in
+  let case env (id, step) =
+    let code, env =
+      match step with
+      | Generator.Eval (s, next) ->
+          let code, env = stmt env body s in
+          (code @ again next, env)
+      | Jump next -> (again next, env)
+      | Test (c, yes, no) ->
+          let code, env = expr env c in
+          (code @ Body.if_ (set_pc yes) (set_pc no) @ [ "br 1" ], env)
+      | Accept (target, next) ->
+          let code, env =
+            assign env target (Frame.read frame (Frame.place frame sent))
+          in
+          (code @ again next, env)
+      | Suspend (value, next) ->
+          let code, env = expr env value in
+          (* Evaluate the operand before changing state: it may attempt re-entry. *)
+          ( Frame.write frame (Frame.result frame) code
+            @ set_state next @ [ "br 2" ],
+            env )
+      | Finish ->
+          let clear =
+            List.concat_map
+              (fun (v : Dast.Var.t) ->
+                if Abi_constants.is_pointer v.ty then
+                  field_store
+                    (Frame.read frame (Frame.self frame))
+                    (Generator.variable_index v)
+                    v.ty
+                    [ i32 0 ]
+                else [])
+              (g.method_.formals @ g.method_.locals)
+          in
+          ( set_state (-2) @ clear
+            @ field_store
+                (Frame.read frame (Frame.self frame))
+                Generator.receiver_index (Ty.Class g.method_.target.owner)
+                [ i32 0 ]
+            @ finish (default g.output),
+            env )
+    in
+    (read_pc @ [ i32 id; "i32.eq" ] @ Body.if_ code [], env)
+  in
+  let codes, env =
+    List.fold_left
+      (fun (codes, env) state ->
+        let code, env = case env state in
+        (code :: codes, env))
+      ([], env) g.states
+  in
+  Frame.define frame env.claimed
+    (Frame.write frame pc (generator_read env Generator.state_index)
+    @ read_pc @ [ "i32.eqz" ]
+    @ Body.if_ (set_pc g.entry) []
+    @ set_state (-1)
+    @ Body.loop (List.concat (List.rev codes) @ [ "unreachable" ]))
+
+let method_ layout (m : Dast.Method.t) =
+  match m.target.ret with
+  | Ty.Gen _ ->
+      let g = Generator.create m in
+      [ generator_factory layout g; generator_resume layout g ]
+  | _ -> [ ordinary_method layout m ]
+
+let generator_data (m : Dast.Method.t) =
+  let name = Generator.class_name m in
+  let variables = m.formals @ m.locals in
+  let pointers =
+    Abi_constants.field_offset Generator.receiver_index
+    :: List.filter_map
+         (fun (v : Dast.Var.t) ->
+           if Abi_constants.is_pointer v.ty then
+             Some (Abi_constants.field_offset (Generator.variable_index v))
+           else None)
+         variables
+  in
+  let rodata symbol contents = { Data.symbol; section = Rodata; contents } in
+  [
+    rodata (Abi_constants.name_symbol name) [ Ascii name; Byte 0 ];
+    rodata
+      (Abi_constants.pointers_symbol name)
+      (List.map (fun p -> Data.Int32 p) pointers);
+    rodata
+      (Abi_constants.class_symbol name)
+      [
+        Address (Abi_constants.name_symbol name);
+        Int32 (String.length name);
+        Int32 0;
+        Int32 (Abi_constants.header_size + (4 * (3 + List.length variables)));
+        Address (Abi_constants.pointers_symbol name);
+        Int32 (List.length pointers);
+        Int32 0;
+        Int32 0;
+      ];
+  ]
 
 (* ------------------------------------------------------------------------ *)
 (* Constructor                                                               *)
@@ -291,7 +520,12 @@ let delegation env (d : Dast.Constructor.delegation) =
    then the body. *)
 let constructor layout (c : Dast.Constructor.t) =
   let env =
-    { layout; frame = Frame.of_constructor c; claimed = Frame.none_claimed }
+    {
+      layout;
+      frame = Frame.of_constructor c;
+      claimed = Frame.none_claimed;
+      generator = false;
+    }
   in
   let empty_string (f : Dast.Field.t) =
     Frame.read env.frame (Frame.self env.frame)
@@ -326,7 +560,7 @@ let class_ layout (c : Dast.Class.t) =
     | Some parent -> Data.Address (Abi_constants.class_symbol parent)
     | None -> Int32 0
   in
-  ( List.map (method_ layout) c.methods
+  ( List.concat_map (method_ layout) c.methods
     @ List.map (constructor layout) c.constructors,
     [
       rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
@@ -353,8 +587,7 @@ let class_ layout (c : Dast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-let program ((Dast.Program classes as program), layout) : Assembly.t =
-  Dast.require_no_generators program;
+let program (Dast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
@@ -371,5 +604,12 @@ let program ((Dast.Program classes as program), layout) : Assembly.t =
     functions;
     data =
       Skeleton.assembly.data @ List.concat data
+      @ List.concat_map
+          (fun (c : Dast.Class.t) ->
+            List.concat_map
+              (fun (m : Dast.Method.t) ->
+                match m.target.ret with Ty.Gen _ -> generator_data m | _ -> [])
+              c.methods)
+          classes
       @ List.map literal (Layout.literals layout);
   }

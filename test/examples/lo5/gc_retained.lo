@@ -1,0 +1,25 @@
+class Box (String text;) { String get() { return text; } }
+class Main () {
+  gen (Box) String keep(Box initial) {
+    Box received; String held;
+    held = initial.get();
+    received = yield held;
+    yield (held + received.get());
+  }
+  Box churn() {
+    int i; Box garbage;
+    while ((i < 1000)) { garbage = new Box(("garbage" + "!")); i = (i + 1); }
+    return new Box("sent");
+  }
+  int main() {
+    gen (Box) String a, b; String x;
+    a = this.keep(new Box("a")); b = this.keep(new Box("b"));
+    x = a.next(); x = b.next();
+    x = a.send(this.churn());
+    if ((!(x = "asent"))) { return 1; } else { ; }
+    x = b.send(this.churn());
+    if ((!(x = "bsent"))) { return 2; } else { ; }
+    x = a.next(); x = b.next();
+    if ((a.done() & b.done())) { return 0; } else { return 3; }
+  }
+}

@@ -35,7 +35,7 @@ input uses GitHub SSH and requires access to that repository.
 Once the project is building, see `test/conformance/README.md` for a useful 
 test runner.
 
-## LO-5 generators in the interpreter
+## LO-5 generators
 
 Use `-lo5` to enable `gen` and `yield`:
 
@@ -58,9 +58,22 @@ Null generator receivers abort with 102.
 The interpreter uses OCaml 5 deep effect handlers and one-shot continuations.
 A suspended continuation retains its receiver, arguments, locals, and control
 position; completion drops it so those references can be collected by OCaml.
-Nested generators have separate handlers. The typed trees retain `Yield` and
-`Receive` for future lowering. Generator code generation for native/WASM is
-not yet implemented and reports a diagnostic; LO-4 compilation is unchanged.
+Nested generators have separate handlers.
+
+WASM compilation supports the same protocol. `Wasm.Generator` splits the body
+into states at yields, branches, and loop edges. The original method becomes a
+lazy factory that allocates one object; a separate resume function dispatches
+its saved state. The object holds its receiver, arguments, and locals, with
+reference fields listed in its GC descriptor. Completion clears those references.
+Resuming allocates no managed objects except those required by the source body.
+This lowering uses the existing WASM emitter directly. Native generator code
+generation remains unsupported and reports a diagnostic.
+
+To compile and run generators, use `liveoakc compile -lo5` with the WASM linking
+commands below. Rebuild both the runtime and `wasmrun` from this checkout: the
+runtime exports generator abort helpers and the host maps their traps to 103–105.
+See [the WASM generator tests](test/generators/README.md) for a repeatable
+interpreter/WASM comparison and GC stress run.
 Tests cover lazy effects, loops, recursion, dispatch, variance, nested generators,
 protocol errors, and long resumption sequences.
 

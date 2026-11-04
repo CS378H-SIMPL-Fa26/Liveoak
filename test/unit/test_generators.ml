@@ -10,7 +10,27 @@ let checked source =
   |> apply Resolve.pass |> apply Typecheck.pass |> apply Entrypoint.pass
   |> apply Desugar.pass |> apply Layout.pass
 
+(* The optional export lets the WASM integration suite exercise these exact
+   programs and expected statuses, without maintaining a second copy. *)
+let export_case name expected source =
+  match Sys.getenv_opt "LO_GENERATOR_CASES_DIR" with
+  | None -> ()
+  | Some dir ->
+      let filename = Digest.to_hex (Digest.string name) ^ ".lo" in
+      let out = open_out (Filename.concat dir filename) in
+      output_string out source;
+      close_out out;
+      let manifest =
+        open_out_gen
+          [ Open_wronly; Open_creat; Open_append; Open_text ]
+          0o644
+          (Filename.concat dir "cases.tsv")
+      in
+      Printf.fprintf manifest "%s\t%d\t%s\n" filename expected name;
+      close_out manifest
+
 let run name expected source =
+  export_case name expected source;
   let _, layout =
     try checked source
     with Diag.Error error ->
@@ -25,6 +45,7 @@ let run name expected source =
         (Printf.sprintf "%s: abort %d: %s" name error.exit_code error.message)
 
 let abort name code source =
+  export_case name code source;
   let _, layout =
     try checked source
     with Diag.Error error ->
@@ -315,3 +336,32 @@ let () =
     ];
   List.iter (fun (code, source) -> reject code source) rejects;
   print_endline "test_generators: all assertions passed"
+
+(* ABI guarantees that execution alone cannot prove: factory allocation count,
+   allocation-free suspension, and tracing of captured references. *)
+let () =
+  let module W = Liveoak_backend.Wasm in
+  let program =
+    checked
+      (main
+         "gen (String) String values(String initial) { String s; s = yield \
+          initial; yield s; }"
+         "return 0;")
+  in
+  let assembly = W.Emit.program program in
+  let find symbol =
+    List.find
+      (fun (f : W.Assembly.Func.t) -> f.symbol = symbol)
+      assembly.functions
+  in
+  let allocations f =
+    List.length (List.filter (( = ) "call lo_alloc") f.W.Assembly.Func.body)
+  in
+  assert (allocations (find "lo.user.Main.values") = 1);
+  assert (allocations (find "lo.user.__gen.Main.values.resume") = 0);
+  let pointers =
+    List.find
+      (fun (d : W.Assembly.Data.t) -> d.symbol = "lo.ptrs.__gen.Main.values")
+      assembly.data
+  in
+  assert (pointers.contents = [ W.Assembly.Data.Int32 20; Int32 24; Int32 28 ])
