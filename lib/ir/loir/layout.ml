@@ -48,7 +48,7 @@ let rec literals_of_expr (e : T.Expr.t) =
 
 let rec literals_of_stmt (s : T.Stmt.t) =
   match s.desc with
-  | Assign (_, e) | Return e -> literals_of_expr e
+  | Assign (_, e) | Return e | Yield e | Receive (_, e) -> literals_of_expr e
   | CallStmt { receiver; target; actuals; _ } ->
       target.name :: List.concat_map literals_of_expr (receiver :: actuals)
   | If (c, yes, no) ->

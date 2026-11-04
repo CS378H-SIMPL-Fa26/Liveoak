@@ -100,7 +100,8 @@ let lower_class_functions layout (class_ : T.Class.t) =
   in
   Ok (List.filter_map Fun.id methods @ constructors)
 
-let lower (T.Program classes) layout =
+let lower (T.Program classes as program) layout =
+  T.require_no_generators program;
   let%bind per_class =
     Core.Result.all (List.map (lower_class_functions layout) classes)
   in

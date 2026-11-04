@@ -82,6 +82,8 @@ let rec stmt (s : T.Stmt.t) : D.Stmt.t =
     | If (c, yes, no) -> If (expr c, block yes, block no)
     | While (c, body) -> While (expr c, block body)
     | Break -> Break
+    | Yield e -> Yield (expr e)
+    | Receive (target, e) -> Receive (target, expr e)
     | Return e -> Return (expr e)
     | Skip -> Skip
   in

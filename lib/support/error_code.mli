@@ -60,4 +60,9 @@ type t =
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE
   | E_ENTRY_POINT_OTHER (* entry-point sentinel *)
+  | E_GEN_OF_VOID
+  | E_YIELD_OUTSIDE_GENERATOR
+  | E_YIELD_TYPE_MISMATCH
+  | E_RECEIVE_WITHOUT_INPUT
+  | E_RETURN_IN_GENERATOR
   | E_INTERNAL (* INTERNAL: don't use as a user-facing program error *)

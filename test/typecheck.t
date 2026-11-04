@@ -356,16 +356,16 @@ Receivers must have a class type. The null literal is caught even in
 parentheses; a null-only conditional has no class to dispatch on.
 
   $ printf 'class Main () {\nint main() { int x; x.main(); return 0; }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class type, found int
+  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class or generator type, found int
   [1]
   $ printf 'class Main () {\nint main() { return ("s").main(); }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class type, found String
+  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class or generator type, found String
   [1]
   $ printf 'class Main () {\nint main() { (null).main(); return 0; }\n}\n' | liveoakc check -
   <stdin>:2: error[E_NULL_LITERAL_RECEIVER]: a null literal cannot be a method receiver
   [1]
   $ printf 'class Main () {\nint main() { return ((true ? null : null)).main(); }\n}\n' | liveoakc check -
-  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class type, found null
+  <stdin>:2: error[E_RECEIVER_NOT_CLASS_TYPE]: method receiver must have a class or generator type, found null
   [1]
   $ printf 'class Main () {\nint main() { this.nope(); return 0; }\n}\n' | liveoakc check -
   <stdin>:2: error[E_UNKNOWN_METHOD]: class 'Main' has no method 'nope'

@@ -224,6 +224,7 @@ let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
   | Return e ->
       let e, env = expr env e in
       (Frame.write env.frame (Frame.result env.frame) e @ branch control 0, env)
+  | Yield _ | Receive _ -> Dast.unsupported_generator ~loc:s.loc
   | Skip -> ([], env)
 
 and block env control (b : Dast.Stmt.block) =
@@ -352,7 +353,8 @@ let class_ layout (c : Dast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-let program (Dast.Program classes, layout) : Assembly.t =
+let program ((Dast.Program classes as program), layout) : Assembly.t =
+  Dast.require_no_generators program;
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in

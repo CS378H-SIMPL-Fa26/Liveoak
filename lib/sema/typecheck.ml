@@ -22,13 +22,46 @@ let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
     (Ty.to_string actual) (Ty.to_string expected)
 
-(* Assignment compatibility: identical types, a class below the expected
-   one, or null for any class. *)
-let compatible ctx ~(expected : Ty.t) ~(actual : Ty.t) : bool =
+(* Assignment compatibility includes class subtyping, generator variance,
+   and null for either reference type. *)
+let rec compatible ctx ~(expected : Ty.t) ~(actual : Ty.t) : bool =
   match (expected, actual) with
   | Ty.Class super, Ty.Class sub -> Symtab.subtype ctx.symbols ~sub ~super
-  | Ty.Class _, Ty.Null -> true
+  | (Ty.Class _ | Ty.Gen _), Ty.Null -> true
+  | Ty.Gen expected, Ty.Gen actual -> (
+      compatible ctx ~expected:expected.output ~actual:actual.output
+      &&
+      match (expected.input, actual.input) with
+      | None, None -> true
+      | Some expected, Some actual ->
+          compatible ctx ~expected:actual ~actual:expected
+      | _ -> false)
   | _ -> Ty.equal actual expected
+
+(* Outputs join covariantly; inputs meet contravariantly. *)
+let rec join ctx a b =
+  if compatible ctx ~expected:a ~actual:b then Some a
+  else if compatible ctx ~expected:b ~actual:a then Some b
+  else
+    match (a, b) with
+    | Ty.Class a, Ty.Class b ->
+        Option.map (fun c -> Ty.Class c) (Symtab.join ctx.symbols a b)
+    | Ty.Gen a, Ty.Gen b -> (
+        match (join ctx a.output b.output, a.input, b.input) with
+        | Some output, None, None -> Some (Ty.Gen { input = None; output })
+        | Some output, Some a, Some b ->
+            Option.map
+              (fun input -> Ty.Gen { input = Some input; output })
+              (meet ctx a b)
+        | _ -> None)
+    | _ -> None
+
+and meet ctx a b =
+  (* The FSD only defines an input meet for related types. Compatibility
+     already compares nested generator types recursively. *)
+  if compatible ctx ~expected:a ~actual:b then Some b
+  else if compatible ctx ~expected:b ~actual:a then Some a
+  else None
 
 let expect ctx ?code ~loc ~context expected actual =
   if not (compatible ctx ~expected ~actual) then
@@ -58,6 +91,11 @@ let resolve_binary ctx ~(loc : Loc.t) (op : Ast.Expr.binop) (left : Ty.t)
   | And, Ty.Bool, Ty.Bool -> (And, Ty.Bool)
   | Or, Ty.Bool, Ty.Bool -> (Or, Ty.Bool)
   | Eq, Ty.Class a, Ty.Class b when related ctx a b -> (Req, Ty.Bool)
+  | Eq, Ty.Gen _, Ty.Gen _
+    when compatible ctx ~expected:left ~actual:right
+         || compatible ctx ~expected:right ~actual:left ->
+      (Req, Ty.Bool)
+  | Eq, Ty.Gen _, Ty.Null | Eq, Ty.Null, Ty.Gen _ -> (Req, Ty.Bool)
   | Eq, Ty.Class _, Ty.Null | Eq, Ty.Null, Ty.Class _ | Eq, Ty.Null, Ty.Null ->
       (Req, Ty.Bool)
   | _ ->
@@ -173,14 +211,7 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
           (Ty.to_string yes.ty) (Ty.to_string no.ty)
       in
       let ty =
-        match (yes.ty, no.ty) with
-        | a, b when Ty.equal a b -> a
-        | Ty.Class a, Ty.Class b -> (
-            match Symtab.join ctx.symbols a b with
-            | Some c -> Ty.Class c
-            | None -> mismatch ())
-        | (Ty.Class _ as c), Ty.Null | Ty.Null, (Ty.Class _ as c) -> c
-        | _ -> mismatch ()
+        match join ctx yes.ty no.ty with Some ty -> ty | None -> mismatch ()
       in
       expr ~loc ty (Cond (condition, yes, no))
   | Cast (target, operand) -> (
@@ -239,19 +270,29 @@ and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
         "a null literal cannot be a method receiver"
   | _ -> ());
   let receiver = infer_expr ctx receiver in
-  let owner =
+  let sg : Symtab.Method_sig.t =
     match receiver.ty with
-    | Ty.Class name -> name
+    | Ty.Gen { input; output } ->
+        let formals, ret =
+          match (name, input) with
+          | "next", _ -> ([], output)
+          | "done", _ -> ([], Ty.Bool)
+          | "send", Some input -> ([ input ], output)
+          | _ ->
+              Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
+                "type '%s' has no method '%s'" (Ty.to_string receiver.ty) name
+        in
+        { owner = Ty.to_string receiver.ty; formals; ret; loc }
+    | Ty.Class owner -> (
+        match Symtab.lookup_method ctx.symbols ~owner ~name with
+        | Some sg -> sg
+        | None ->
+            Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
+              "class '%s' has no method '%s'" owner name)
     | ty ->
         Diag.errorf ~code:Error_code.E_RECEIVER_NOT_CLASS_TYPE ~loc:receiver.loc
-          "method receiver must have a class type, found %s" (Ty.to_string ty)
-  in
-  let sg =
-    match Symtab.lookup_method ctx.symbols ~owner ~name with
-    | Some sg -> sg
-    | None ->
-        Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
-          "class '%s' has no method '%s'" owner name
+          "method receiver must have a class or generator type, found %s"
+          (Ty.to_string ty)
   in
   check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Virtual receiver sg
     name args
@@ -328,7 +369,35 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
         Return
           (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
              ~context:"return expression" ty value)
-    | Yield _ | Receive _ -> internal ~loc "a generator reached typechecking"
+    | Yield value | Receive (_, value) -> (
+        let input, output =
+          match ctx.return_ty with
+          | Some (Ty.Gen { input; output }) -> (input, output)
+          | _ ->
+              Diag.errorf ~code:Error_code.E_YIELD_OUTSIDE_GENERATOR ~loc
+                "yield is only allowed in a generator method"
+        in
+        let value =
+          check_expr ctx ~code:Error_code.E_YIELD_TYPE_MISMATCH
+            ~context:"yielded value" output value
+        in
+        match s.desc with
+        | Yield _ -> Yield value
+        | Receive (name, _) ->
+            let input =
+              match input with
+              | Some ty -> ty
+              | None ->
+                  Diag.errorf ~code:Error_code.E_RECEIVE_WITHOUT_INPUT ~loc
+                    "receiving a sent value requires gen (S) T"
+            in
+            let target =
+              target_of_binding ~loc name (lookup_binding ctx ~loc name)
+            in
+            expect ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH ~loc
+              ~context:"received value" (target_ty target) input;
+            Receive (target, value)
+        | _ -> assert false)
     | Break -> Break
     | Skip -> Skip
   in

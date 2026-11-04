@@ -8,6 +8,8 @@ type frame = { this : Value.object_; slots : Value.t array }
 
 exception Runtime_abort of Runtime_error.t
 
+type _ Effect.t += Yield : Value.t -> Value.t Effect.t
+
 let invariantf fmt =
   Format.kasprintf
     (fun message -> failwith ("interpreter invariant violated: " ^ message))
@@ -27,6 +29,71 @@ let default_value : Ty.t -> Value.t = function
   | Ty.String -> Value.default_string
   | Ty.Class _ | Ty.Null | Ty.Gen _ -> Value.Null
   | Ty.Void -> invariantf "void type has no default value"
+
+(* A deep handler captures the evaluator's loop/block continuation at yield.
+   Each next/send consumes its one-shot continuation exactly once. Nested
+   generators install their own handler, so their yields return to their caller. *)
+let make_generator ~input ~output body =
+  let generator : Value.generator =
+    {
+      state = Done;
+      input_default = Option.fold ~none:Value.Null ~some:default_value input;
+      output_default = default_value output;
+    }
+  in
+  let start () =
+    Effect.Deep.match_with body ()
+      {
+        retc =
+          (fun flow ->
+            generator.state <- Done;
+            match flow with
+            | Normal -> generator.output_default
+            | Return _ | Break -> invariantf "abrupt flow escaped a generator");
+        exnc =
+          (fun exn ->
+            generator.state <- Done;
+            raise exn);
+        effc =
+          (fun (type a) (eff : a Effect.t) ->
+            match eff with
+            | Yield value ->
+                Some
+                  (fun (k : (a, Value.t) Effect.Deep.continuation) ->
+                    generator.state <-
+                      Suspended (fun sent -> Effect.Deep.continue k sent);
+                    value)
+            | _ -> None);
+      }
+  in
+  generator.state <- Fresh start;
+  Value.Generator generator
+
+let resume_generator (g : Value.generator) sent =
+  let resume =
+    match (g.state, sent) with
+    | Done, _ -> raise (Runtime_abort Runtime_error.generator_exhausted)
+    | Running, _ -> raise (Runtime_abort Runtime_error.generator_running)
+    | Fresh _, Some _ ->
+        raise (Runtime_abort Runtime_error.generator_fresh_send)
+    | Fresh start, None -> start
+    | Suspended resume, sent ->
+        let value = Option.value sent ~default:g.input_default in
+        fun () -> resume value
+  in
+  g.state <- Running;
+  try resume ()
+  with exn ->
+    g.state <- Done;
+    raise exn
+
+let generator_call g name actuals =
+  match (name, actuals) with
+  | "done", [] ->
+      Value.Bool (match g.Value.state with Done -> true | _ -> false)
+  | "next", [] -> resume_generator g None
+  | "send", [ value ] -> resume_generator g (Some value)
+  | _ -> invariantf "invalid generator protocol call"
 
 let get_binding fr : Dast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -85,10 +152,11 @@ let apply_binary op left right =
       match (left, right) with
       | Null, Null -> Bool true
       | Object left, Object right -> Bool (left == right)
+      | Generator left, Generator right -> Bool (left == right)
       | Input, Input -> Bool true
       | Output left, Output right -> Bool (left = right)
-      | ( (Null | Object _ | Input | Output _),
-          (Null | Object _ | Input | Output _) ) ->
+      | ( (Null | Object _ | Generator _ | Input | Output _),
+          (Null | Object _ | Generator _ | Input | Output _) ) ->
           Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
 
@@ -252,17 +320,20 @@ and invoke rt fr (call : Dast.Expr.call) =
   (match receiver with
   | Null -> raise (Runtime_abort (Runtime_error.null_receiver call.target.name))
   | _ -> ());
-  let meth =
-    match (call.dispatch, receiver) with
-    | Virtual, Object obj ->
-        Layout.method_body rt
-          (Layout.dispatch rt ~runtime_class:obj.class_name
-             ~name:call.target.name)
-    | Virtual, (Input | Output _) | Direct, _ ->
-        Layout.method_body rt call.target
-    | Virtual, _ -> invariantf "virtual receiver is not an object"
-  in
-  call_method rt receiver meth actuals
+  match receiver with
+  | Generator generator -> generator_call generator call.target.name actuals
+  | _ ->
+      let meth =
+        match (call.dispatch, receiver) with
+        | Virtual, Object obj ->
+            Layout.method_body rt
+              (Layout.dispatch rt ~runtime_class:obj.class_name
+                 ~name:call.target.name)
+        | Virtual, (Input | Output _) | Direct, _ ->
+            Layout.method_body rt call.target
+        | Virtual, _ -> invariantf "virtual receiver is not an object"
+      in
+      call_method rt receiver meth actuals
 
 and make_frame this formals locals actuals =
   if List.length formals <> List.length actuals then invariantf "arity mismatch";
@@ -284,12 +355,16 @@ and call_method rt receiver (meth : Dast.Method.t) actuals =
   | Source body -> (
       let this = expect_value (Value.expect_object receiver) in
       let fr = make_frame this meth.formals meth.locals actuals in
-      match exec_block rt fr body with
-      | Return value -> value
-      | Normal when Ty.equal meth.target.ret Void -> Value.Null
-      | Normal ->
-          invariantf "non-void method '%s' fell through" meth.target.name
-      | Break -> invariantf "method '%s' leaked break" meth.target.name)
+      match meth.target.ret with
+      | Ty.Gen { input; output } ->
+          make_generator ~input ~output (fun () -> exec_block rt fr body)
+      | _ -> (
+          match exec_block rt fr body with
+          | Return value -> value
+          | Normal when Ty.equal meth.target.ret Void -> Value.Null
+          | Normal ->
+              invariantf "non-void method '%s' fell through" meth.target.name
+          | Break -> invariantf "method '%s' leaked break" meth.target.name))
 
 and call_intrinsic receiver intrinsic actuals =
   let open Dast.Method in
@@ -355,6 +430,13 @@ and exec_stmt rt fr (s : Dast.Stmt.t) =
       in
       loop ()
   | Break -> Break
+  | Yield expr ->
+      ignore (Effect.perform (Yield (eval_expr rt fr expr)));
+      Normal
+  | Receive (target, expr) ->
+      let sent = Effect.perform (Yield (eval_expr rt fr expr)) in
+      set_target fr target sent;
+      Normal
   | Return expr -> Return (eval_expr rt fr expr)
   | Skip -> Normal
 

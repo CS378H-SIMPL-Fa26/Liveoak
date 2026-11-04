@@ -74,6 +74,8 @@ module Stmt = struct
     | If of Expr.t * block * block
     | While of Expr.t * block
     | Break
+    | Yield of Expr.t
+    | Receive of Target.t * Expr.t
     | Return of Expr.t
     | Skip
 
@@ -178,6 +180,9 @@ let rec sexp_of_stmt (s : Stmt.t) : Sexp.t =
   | While (c, body) ->
       Sexp.list ~box:V [ "while" ] [ sexp_of_expr c; sexp_of_block body ]
   | Break -> Sexp.list [ "break" ] []
+  | Yield e -> Sexp.list [ "yield" ] [ sexp_of_expr e ]
+  | Receive (t, e) ->
+      Sexp.list ("receive" :: T.target_words t) [ sexp_of_expr e ]
   | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
   | Skip -> Sexp.list [ "skip" ] []
 
@@ -240,3 +245,23 @@ let sexp_of_class (c : Class.t) =
 
 let dump ppf (Program classes : t) =
   Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_class classes))
+
+let unsupported_generator ~loc =
+  Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc
+    "generator code generation is not implemented; use interpret -lo5"
+
+let require_no_generators (Program classes) =
+  let ty loc = function Ty.Gen _ -> unsupported_generator ~loc | _ -> () in
+  let var (v : Var.t) = ty v.loc v.ty in
+  List.iter
+    (fun (c : Class.t) ->
+      List.iter (fun (f : Field.t) -> ty f.loc f.ty) c.fields;
+      List.iter
+        (fun (m : Method.t) ->
+          ty m.loc m.target.ret;
+          List.iter var (m.formals @ m.locals))
+        c.methods;
+      List.iter
+        (fun (k : Constructor.t) -> List.iter var (k.formals @ k.locals))
+        c.constructors)
+    classes

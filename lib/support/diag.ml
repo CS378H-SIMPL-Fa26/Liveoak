@@ -75,6 +75,11 @@ let code_name : Error_code.t -> string = function
   | E_NO_MAIN_METHOD -> "E_NO_MAIN_METHOD"
   | E_MAIN_METHOD_SIGNATURE -> "E_MAIN_METHOD_SIGNATURE"
   | E_ENTRY_POINT_OTHER -> "E_ENTRY_POINT_OTHER"
+  | E_GEN_OF_VOID -> "E_GEN_OF_VOID"
+  | E_YIELD_OUTSIDE_GENERATOR -> "E_YIELD_OUTSIDE_GENERATOR"
+  | E_YIELD_TYPE_MISMATCH -> "E_YIELD_TYPE_MISMATCH"
+  | E_RECEIVE_WITHOUT_INPUT -> "E_RECEIVE_WITHOUT_INPUT"
+  | E_RETURN_IN_GENERATOR -> "E_RETURN_IN_GENERATOR"
   | E_INTERNAL -> "E_INTERNAL"
 
 let pp ~(file : string) (ppf : Format.formatter) ({ code; loc; msg } : t) : unit
