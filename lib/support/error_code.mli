@@ -18,6 +18,10 @@ type t =
   | E_LOCAL_SHADOWS_FORMAL
   | E_DUPLICATE_LOCAL (* same local declared twice in one flat body scope *)
   | E_RETURN_MISSING (* some control path reaches the end of a body *)
+  | E_GEN_OF_VOID
+  | E_YIELD_OUTSIDE_GENERATOR
+  | E_RECEIVE_WITHOUT_INPUT (* x = yield e; in a plain gen T *)
+  | E_RETURN_IN_GENERATOR
   | E_WELL_FORMEDNESS_OTHER (* well-formedness sentinel *)
   | E_UNKNOWN_VARIABLE (* bare identifier bound to no formal or local *)
   | E_UNKNOWN_METHOD
@@ -40,6 +44,7 @@ type t =
   | E_NULL_LITERAL_RECEIVER
   | E_NONVOID_CALL_AS_STATEMENT
   | E_VOID_CALL_IN_EXPRESSION
+  | E_YIELD_TYPE_MISMATCH
   | E_TYPE_CHECK_OTHER (* type-checking sentinel *)
   | E_INHERITANCE_CYCLE
   | E_FIELD_SHADOWING (* a field name reused anywhere below its declaration *)
@@ -60,9 +65,4 @@ type t =
   | E_NO_MAIN_METHOD
   | E_MAIN_METHOD_SIGNATURE
   | E_ENTRY_POINT_OTHER (* entry-point sentinel *)
-  | E_GEN_OF_VOID
-  | E_YIELD_OUTSIDE_GENERATOR
-  | E_YIELD_TYPE_MISMATCH
-  | E_RECEIVE_WITHOUT_INPUT
-  | E_RETURN_IN_GENERATOR
   | E_INTERNAL (* INTERNAL: don't use as a user-facing program error *)

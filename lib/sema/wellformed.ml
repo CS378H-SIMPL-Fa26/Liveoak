@@ -241,14 +241,24 @@ let rec check_gen_expr (e : Ast.Expr.t) =
 let check_gen_decl (d : Ast.Var_decl.t) = check_gen_ty ~loc:d.loc d.ty
 let check_gen_formal (f : Ast.Formal.t) = check_gen_ty ~loc:f.loc f.ty
 
+(* The input type of the generator a yield sits in; [ret] is the enclosing
+   method's return type, [None] in a constructor. *)
+let generator_input ~loc ret =
+  match ret with
+  | Some (Ty.Gen { input; _ }) -> input
+  | _ ->
+      Diag.errorf ~code:Error_code.E_YIELD_OUTSIDE_GENERATOR ~loc
+        "yield is only allowed in a generator method"
+
 let rec check_gen_stmt ret (s : Ast.Stmt.t) =
   match s.desc with
-  | Yield e | Receive (_, e) ->
-      (match ret with
-      | Some (Ty.Gen _) -> ()
-      | _ ->
-          Diag.errorf ~code:Error_code.E_YIELD_OUTSIDE_GENERATOR ~loc:s.loc
-            "yield is only allowed in a generator method");
+  | Yield e ->
+      ignore (generator_input ~loc:s.loc ret);
+      check_gen_expr e
+  | Receive (_, e) ->
+      if Option.is_none (generator_input ~loc:s.loc ret) then
+        Diag.errorf ~code:Error_code.E_RECEIVE_WITHOUT_INPUT ~loc:s.loc
+          "receiving a sent value requires gen (S) T";
       check_gen_expr e
   | Assign (_, e) | Return e -> check_gen_expr e
   | CallStmt (receiver, _, args) -> List.iter check_gen_expr (receiver :: args)

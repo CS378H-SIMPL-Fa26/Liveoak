@@ -348,6 +348,16 @@ and check_call_target ctx ~loc ~as_statement ~dispatch receiver
   in
   { receiver; target = method_ref name sg; actuals; dispatch }
 
+(* Well-formedness has placed every yield in a generator method. *)
+let generator_ty ctx ~loc =
+  match ctx.return_ty with
+  | Some (Ty.Gen { input; output }) -> (input, output)
+  | _ -> internal ~loc "a yield outside a generator reached typechecking"
+
+let check_yielded ctx output value =
+  check_expr ctx ~code:Error_code.E_YIELD_TYPE_MISMATCH ~context:"yielded value"
+    output value
+
 let check_assignment ctx (target : Target.t) value : Stmt.kind =
   let value =
     check_expr ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH
@@ -399,35 +409,22 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
         Return
           (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
              ~context:"return expression" ty value)
-    | Yield value | Receive (_, value) -> (
-        let input, output =
-          match ctx.return_ty with
-          | Some (Ty.Gen { input; output }) -> (input, output)
-          | _ ->
-              Diag.errorf ~code:Error_code.E_YIELD_OUTSIDE_GENERATOR ~loc
-                "yield is only allowed in a generator method"
+    | Yield value ->
+        let _, output = generator_ty ctx ~loc in
+        Yield (check_yielded ctx output value)
+    | Receive (name, value) ->
+        let input, output = generator_ty ctx ~loc in
+        let input =
+          require ~loc "a receive without an input type reached typechecking"
+            input
         in
-        let value =
-          check_expr ctx ~code:Error_code.E_YIELD_TYPE_MISMATCH
-            ~context:"yielded value" output value
+        let value = check_yielded ctx output value in
+        let target =
+          target_of_binding ~loc name (lookup_binding ctx ~loc name)
         in
-        match s.desc with
-        | Yield _ -> Yield value
-        | Receive (name, _) ->
-            let input =
-              match input with
-              | Some ty -> ty
-              | None ->
-                  Diag.errorf ~code:Error_code.E_RECEIVE_WITHOUT_INPUT ~loc
-                    "receiving a sent value requires gen (S) T"
-            in
-            let target =
-              target_of_binding ~loc name (lookup_binding ctx ~loc name)
-            in
-            expect ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH ~loc
-              ~context:"received value" (target_ty target) input;
-            Receive (target, value)
-        | _ -> assert false)
+        expect ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH ~loc
+          ~context:"received value" (target_ty target) input;
+        Receive (target, value)
     | Break -> Break
     | Skip -> Skip
   in
