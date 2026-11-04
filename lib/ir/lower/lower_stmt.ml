@@ -39,7 +39,7 @@ let rec lower builder loop_exit (stmt : T.Stmt.t) =
   | Return value ->
       let%bind builder, value = Lower_expr.lower builder value in
       terminate builder (Ret (Some value))
-  | Yield _ | Receive _ -> T.unsupported_generator ~loc:stmt.loc
+  | Yield _ | Receive _ -> Lower_expr.unsupported_generator ~loc:stmt.loc
   | Skip -> Ok builder
 
 and lower_list builder loop_exit stmts =

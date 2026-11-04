@@ -3,6 +3,10 @@ open Assembly
 module Layout = Liveoak_ir.Layout
 module Ty = Liveoak_frontend.Ty
 
+let unsupported_generator ~loc =
+  Liveoak_support.Diag.errorf ~code:E_INTERNAL ~loc
+    "generator code generation is not implemented; use interpret -lo5"
+
 type env = { layout : Layout.t; frame : Frame.t; claimed : Frame.claimed }
 
 let temporary env ty =
@@ -95,7 +99,7 @@ let rec expr env (e : Dast.Expr.t) : Body.t * env =
   | Prim (p, es) ->
       let code, env = operands env es in
       (code @ prim p, env)
-  | Resume _ | Is_done _ -> Dast.unsupported_generator ~loc:e.loc
+  | Resume _ | Is_done _ -> unsupported_generator ~loc:e.loc
 
 (* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
    neither the check nor the vtable. *)
@@ -225,7 +229,7 @@ let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
   | Return e ->
       let e, env = expr env e in
       (Frame.write env.frame (Frame.result env.frame) e @ branch control 0, env)
-  | Yield _ | Receive _ -> Dast.unsupported_generator ~loc:s.loc
+  | Yield _ | Receive _ -> unsupported_generator ~loc:s.loc
   | Skip -> ([], env)
 
 and block env control (b : Dast.Stmt.block) =
@@ -263,6 +267,10 @@ let intrinsic env : Dast.Method.intrinsic -> Body.t =
   | Println -> print [] "lo_println"
 
 let method_ layout (m : Dast.Method.t) =
+  (match m.target.ret with
+  (* Emitted as an ordinary method, the body would run eagerly. *)
+  | Ty.Gen _ -> unsupported_generator ~loc:m.loc
+  | _ -> ());
   let env =
     { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
   in
@@ -354,8 +362,7 @@ let class_ layout (c : Dast.Class.t) =
 (* ------------------------------------------------------------------------ *)
 (* Program                                                                   *)
 
-let program ((Dast.Program classes as program), layout) : Assembly.t =
-  Dast.require_no_generators program;
+let program (Dast.Program classes, layout) : Assembly.t =
   let functions, data = List.split (List.map (class_ layout) classes) in
   let functions = Skeleton.assembly.functions @ List.concat functions in
   let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in

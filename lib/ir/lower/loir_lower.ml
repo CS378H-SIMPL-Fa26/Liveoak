@@ -9,9 +9,12 @@ module T = Dast
 let lower_vars = List.map (fun (v : T.Var.t) -> (v.name, lower_ty v.ty))
 
 let lower_method layout (method_ : T.Method.t) =
-  match method_.body with
-  | Intrinsic _ -> Ok None
-  | Source body ->
+  match (method_.body, method_.target.ret) with
+  | Intrinsic _, _ -> Ok None
+  (* Lowered as an ordinary method, the body would run eagerly. *)
+  | Source _, Liveoak_frontend.Ty.Gen _ ->
+      Lower_expr.unsupported_generator ~loc:method_.loc
+  | Source body, _ ->
       let name = Symbols.method_ method_.target in
       let builder = create layout ~name in
       let%bind builder = Runtime.Initialize.locals builder method_.locals in
@@ -100,8 +103,7 @@ let lower_class_functions layout (class_ : T.Class.t) =
   in
   Ok (List.filter_map Fun.id methods @ constructors)
 
-let lower (T.Program classes as program) layout =
-  T.require_no_generators program;
+let lower (T.Program classes) layout =
   let%bind per_class =
     Core.Result.all (List.map (lower_class_functions layout) classes)
   in

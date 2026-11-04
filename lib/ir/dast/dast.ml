@@ -251,23 +251,3 @@ let sexp_of_class (c : Class.t) =
 
 let dump ppf (Program classes : t) =
   Sexp.pp ppf (Sexp.list ~box:V [ "program" ] (List.map sexp_of_class classes))
-
-let unsupported_generator ~loc =
-  Diag.errorf ~code:Error_code.E_TYPE_CHECK_OTHER ~loc
-    "generator code generation is not implemented; use interpret -lo5"
-
-let require_no_generators (Program classes) =
-  let ty loc = function Ty.Gen _ -> unsupported_generator ~loc | _ -> () in
-  let var (v : Var.t) = ty v.loc v.ty in
-  List.iter
-    (fun (c : Class.t) ->
-      List.iter (fun (f : Field.t) -> ty f.loc f.ty) c.fields;
-      List.iter
-        (fun (m : Method.t) ->
-          ty m.loc m.target.ret;
-          List.iter var (m.formals @ m.locals))
-        c.methods;
-      List.iter
-        (fun (k : Constructor.t) -> List.iter var (k.formals @ k.locals))
-        c.constructors)
-    classes

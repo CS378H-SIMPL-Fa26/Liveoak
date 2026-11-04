@@ -176,8 +176,3 @@ end
 type t = Program of Class.t list
 
 val dump : Format.formatter -> t -> unit
-val unsupported_generator : loc:Loc.t -> 'a
-
-val require_no_generators : t -> unit
-(** Reject generator declarations until compiled generator lowering is
-    available. *)

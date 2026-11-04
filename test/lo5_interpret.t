@@ -18,10 +18,10 @@ The LO-5 interpreter suspends and resumes generators with OCaml effects.
 Compiled generators still require a state-machine lowering pass.
 
   $ liveoakc compile -lo5 examples/lo5/range_sum.lo -o range.o 2>&1 | sed 's/^.*error\[/error[/'
-  error[E_TYPE_CHECK_OTHER]: generator code generation is not implemented; use interpret -lo5
+  error[E_INTERNAL]: generator code generation is not implemented; use interpret -lo5
 
   $ liveoakc native-asm -lo5 examples/lo5/range_sum.lo 2>&1 | sed 's/^.*error\[/error[/'
-  error[E_TYPE_CHECK_OTHER]: generator code generation is not implemented; use interpret -lo5
+  error[E_INTERNAL]: generator code generation is not implemented; use interpret -lo5
 
 Generators can transfer control by yielding another task to a dispatcher.
 
