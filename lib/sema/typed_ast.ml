@@ -66,6 +66,8 @@ module Expr = struct
     | Cond of t * t * t
     | Cast of cast * t
     | InstanceOf of t * string
+    | Resume of t * t option
+    | Is_done of t
 
   and cast = Upcast | Downcast
 
@@ -111,6 +113,8 @@ module Stmt = struct
     | If of Expr.t * block * block
     | While of Expr.t * block
     | Break
+    | Yield of Expr.t
+    | Receive of Target.t * Expr.t
     | Return of Expr.t
     | Skip
 
@@ -226,6 +230,10 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
     | Cast (Downcast, e) -> Sexp.list [ "downcast" ] [ sexp_of_expr e ]
     | InstanceOf (e, name) ->
         Sexp.list [ "instanceof" ] [ sexp_of_expr e; Atom name ]
+    | Resume (g, None) -> Sexp.list [ "next" ] [ sexp_of_expr g ]
+    | Resume (g, Some v) ->
+        Sexp.list [ "send" ] [ sexp_of_expr g; sexp_of_expr v ]
+    | Is_done g -> Sexp.list [ "done" ] [ sexp_of_expr g ]
   in
   Sexp.list [ "typed"; Ty.to_string e.ty ] [ desc ]
 
@@ -248,6 +256,8 @@ let rec sexp_of_stmt (s : Stmt.t) : Sexp.t =
   | While (c, body) ->
       Sexp.list ~box:V [ "while" ] [ sexp_of_expr c; sexp_of_block body ]
   | Break -> Sexp.list [ "break" ] []
+  | Yield e -> Sexp.list [ "yield" ] [ sexp_of_expr e ]
+  | Receive (t, e) -> Sexp.list ("receive" :: target_words t) [ sexp_of_expr e ]
   | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
   | Skip -> Sexp.list [ "skip" ] []
 

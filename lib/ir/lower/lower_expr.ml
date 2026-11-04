@@ -7,6 +7,10 @@ open Loir_builder
 open Core.Result.Let_syntax
 module T = Dast
 
+let unsupported_generator ~loc =
+  Liveoak_support.Diag.errorf ~code:E_INTERNAL ~loc
+    "generator code generation is not implemented; use interpret -lo5"
+
 let rec lower builder (e : T.Expr.t) =
   let open T.Expr in
   match e.desc with
@@ -26,6 +30,7 @@ let rec lower builder (e : T.Expr.t) =
   | Prim (prim, operands) ->
       let%bind builder, operands = lower_list builder operands in
       Runtime.prim builder prim operands
+  | Resume _ | Is_done _ -> unsupported_generator ~loc:e.loc
 
 and lower_list builder exprs =
   let%bind builder, operands_rev =

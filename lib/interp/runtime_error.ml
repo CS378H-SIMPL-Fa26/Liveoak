@@ -29,3 +29,12 @@ let read_int_malformed =
 
 let read_bool_invalid =
   { message = "lo_read_bool: invalid token"; exit_code = 112 }
+
+let generator_exhausted =
+  { message = "generator is exhausted"; exit_code = 103 }
+
+let generator_running =
+  { message = "generator is already running"; exit_code = 104 }
+
+let generator_fresh_send =
+  { message = "cannot send to an unstarted generator"; exit_code = 105 }

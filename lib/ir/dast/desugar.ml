@@ -29,6 +29,8 @@ let rec expr (e : T.Expr.t) : D.Expr.t =
       | Ty.Class name -> node (Prim (Cast_check name, [ expr x ]))
       | ty -> invariantf "a downcast to %s" (Ty.to_string ty))
   | InstanceOf (x, name) -> node (Prim (Instance_of name, [ expr x ]))
+  | Resume (g, sent) -> node (Resume (expr g, Option.map expr sent))
+  | Is_done g -> node (Is_done (expr g))
 
 and binary (e : T.Expr.t) op l r =
   let node desc : D.Expr.t = { desc; ty = e.ty; loc = e.loc } in
@@ -82,6 +84,8 @@ let rec stmt (s : T.Stmt.t) : D.Stmt.t =
     | If (c, yes, no) -> If (expr c, block yes, block no)
     | While (c, body) -> While (expr c, block body)
     | Break -> Break
+    | Yield e -> Yield (expr e)
+    | Receive (target, e) -> Receive (target, expr e)
     | Return e -> Return (expr e)
     | Skip -> Skip
   in

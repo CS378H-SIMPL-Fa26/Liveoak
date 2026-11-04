@@ -109,13 +109,12 @@ The remaining generator rules belong to semantic analysis, so these parse.
 
   $ printf 'class A () [ A() { yield 1; } ] { gen void m() { yield 1; } int n() { yield 1; return 0; } }\n' | liveoakc parse -lo5 - > /dev/null
 
-No pass after parsing implements generators yet: well-formedness rejects the
-first `gen` type or `yield` it meets.
+Semantic analysis now checks generator-specific rules.
 
   $ liveoakc check -lo5 gens.lo
-  gens.lo:1: error[E_WELL_FORMEDNESS_OTHER]: type 'gen int': generators are not supported yet
+  gens.lo:9: error[E_CAST_TARGET_NOT_CLASS]: cast target gen int is not a class type
   [1]
 
   $ printf 'class Main () { int main() { yield 1; return 0; } }\n' | liveoakc check -lo5 -
-  <stdin>:1: error[E_WELL_FORMEDNESS_OTHER]: 'yield': generators are not supported yet
+  <stdin>:1: error[E_YIELD_OUTSIDE_GENERATOR]: yield is only allowed in a generator method
   [1]

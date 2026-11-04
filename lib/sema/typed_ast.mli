@@ -69,8 +69,8 @@ module Expr : sig
     | Sgt
     | Seq  (** String, String -> bool *)
     | Req
-        (** reference equality -> bool; the operands are related classes, or
-            either is null *)
+        (** reference equality -> bool; the operands are related reference
+            types, or either is null *)
     | And
     | Or  (** bool, bool -> bool; the right operand short-circuits *)
 
@@ -108,6 +108,11 @@ module Expr : sig
     | InstanceOf of t * string
         (** [ty] is bool: whether the operand is non-null and its runtime class
             is the named class or a descendant. *)
+    | Resume of t * t option
+        (** [g.next()] ([None]) or [g.send(a)] ([Some a]): evaluate [g], then
+            [a]; abort if [g] is null; run it to its next yield. [ty] is the
+            generator's output type. *)
+    | Is_done of t  (** [g.done()]: [ty] is bool; aborts if [g] is null. *)
 
   and cast = Upcast | Downcast
 
@@ -141,6 +146,8 @@ module Stmt : sig
     | If of Expr.t * block * block
     | While of Expr.t * block
     | Break
+    | Yield of Expr.t
+    | Receive of Target.t * Expr.t
     | Return of Expr.t
     | Skip
 
@@ -168,7 +175,8 @@ module Method : sig
     formals : Var.t list;  (** slots [0 .. length formals - 1] *)
     locals : Var.t list;  (** the slots after the formals *)
     body : body;
-        (** Non-void source methods return on every path. Void source methods
+        (** Ordinary non-void source methods return on every path. Generator
+            methods yield and finish by falling through. Void source methods
             contain no return statements and finish by falling through. *)
     loc : Loc.t;
   }

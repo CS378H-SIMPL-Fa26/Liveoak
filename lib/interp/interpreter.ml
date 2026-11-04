@@ -8,6 +8,8 @@ type frame = { this : Value.object_; slots : Value.t array }
 
 exception Runtime_abort of Runtime_error.t
 
+type _ Effect.t += Suspend : Value.t -> Value.t Effect.t
+
 let invariantf fmt =
   Format.kasprintf
     (fun message -> failwith ("interpreter invariant violated: " ^ message))
@@ -27,6 +29,47 @@ let default_value : Ty.t -> Value.t = function
   | Ty.String -> Value.default_string
   | Ty.Class _ | Ty.Null | Ty.Gen _ -> Value.Null
   | Ty.Void -> invariantf "void type has no default value"
+
+(* Each generator runs its body under its own deep handler, so a yield returns
+   to whoever resumed that generator, even from inside another generator. *)
+let handler (g : Value.generator) : (unit, Value.t) Effect.Deep.handler =
+  {
+    retc =
+      (fun () ->
+        g.state <- Done;
+        g.output_default);
+    (* An abort ends the program, so the state no longer matters. *)
+    exnc = raise;
+    effc =
+      (fun (type a) (eff : a Effect.t) ->
+        match eff with
+        | Suspend value ->
+            Some
+              (fun (k : (a, Value.t) Effect.Deep.continuation) ->
+                g.state <- Suspended k;
+                value)
+        | _ -> None);
+  }
+
+let resume_generator (g : Value.generator) sent =
+  let run =
+    match (g.state, sent) with
+    | Done, _ -> raise (Runtime_abort Runtime_error.generator_exhausted)
+    | Running, _ -> raise (Runtime_abort Runtime_error.generator_running)
+    | Fresh _, Some _ ->
+        raise (Runtime_abort Runtime_error.generator_fresh_send)
+    | Fresh body, None -> fun () -> Effect.Deep.match_with body () (handler g)
+    | Suspended k, sent ->
+        fun () ->
+          Effect.Deep.continue k (Option.value sent ~default:g.input_default)
+  in
+  g.state <- Running;
+  run ()
+
+let expect_generator ~op : Value.t -> Value.generator = function
+  | Generator g -> g
+  | Null -> raise (Runtime_abort (Runtime_error.null_receiver op))
+  | _ -> invariantf "generator operand is not a generator"
 
 let get_binding fr : Dast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -85,10 +128,11 @@ let apply_binary op left right =
       match (left, right) with
       | Null, Null -> Bool true
       | Object left, Object right -> Bool (left == right)
+      | Generator left, Generator right -> Bool (left == right)
       | Input, Input -> Bool true
       | Output left, Output right -> Bool (left = right)
-      | ( (Null | Object _ | Input | Output _),
-          (Null | Object _ | Input | Output _) ) ->
+      | ( (Null | Object _ | Generator _ | Input | Output _),
+          (Null | Object _ | Generator _ | Input | Output _) ) ->
           Bool false
       | _ -> invariantf "non-reference operands reached reference equality")
 
@@ -238,6 +282,15 @@ let rec eval_expr rt fr (e : Dast.Expr.t) =
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
   | Prim (prim, operands) -> apply_prim rt prim (eval_exprs rt fr operands)
+  | Resume (generator, sent) ->
+      let generator = eval_expr rt fr generator in
+      let sent = Option.map (eval_expr rt fr) sent in
+      let op = if Option.is_some sent then "send" else "next" in
+      resume_generator (expect_generator ~op generator) sent
+  | Is_done generator -> (
+      match (expect_generator ~op:"done" (eval_expr rt fr generator)).state with
+      | Done -> Bool true
+      | Fresh _ | Suspended _ | Running -> Bool false)
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function
@@ -284,12 +337,28 @@ and call_method rt receiver (meth : Dast.Method.t) actuals =
   | Source body -> (
       let this = expect_value (Value.expect_object receiver) in
       let fr = make_frame this meth.formals meth.locals actuals in
-      match exec_block rt fr body with
-      | Return value -> value
-      | Normal when Ty.equal meth.target.ret Void -> Value.Null
-      | Normal ->
-          invariantf "non-void method '%s' fell through" meth.target.name
-      | Break -> invariantf "method '%s' leaked break" meth.target.name)
+      match meth.target.ret with
+      | Ty.Gen { input; output } ->
+          let body () =
+            match exec_block rt fr body with
+            | Normal -> ()
+            | Return _ | Break ->
+                invariantf "generator '%s' ended abruptly" meth.target.name
+          in
+          Value.Generator
+            {
+              state = Fresh body;
+              input_default =
+                Option.fold ~none:Value.Null ~some:default_value input;
+              output_default = default_value output;
+            }
+      | _ -> (
+          match exec_block rt fr body with
+          | Return value -> value
+          | Normal when Ty.equal meth.target.ret Void -> Value.Null
+          | Normal ->
+              invariantf "non-void method '%s' fell through" meth.target.name
+          | Break -> invariantf "method '%s' leaked break" meth.target.name))
 
 and call_intrinsic receiver intrinsic actuals =
   let open Dast.Method in
@@ -355,6 +424,13 @@ and exec_stmt rt fr (s : Dast.Stmt.t) =
       in
       loop ()
   | Break -> Break
+  | Yield expr ->
+      ignore (Effect.perform (Suspend (eval_expr rt fr expr)));
+      Normal
+  | Receive (target, expr) ->
+      let sent = Effect.perform (Suspend (eval_expr rt fr expr)) in
+      set_target fr target sent;
+      Normal
   | Return expr -> Return (eval_expr rt fr expr)
   | Skip -> Normal
 

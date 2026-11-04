@@ -37,3 +37,8 @@
  (name test_parallel_move)
  (modules test_parallel_move)
  (libraries liveoak_backend))
+
+(test
+ (name test_generators)
+ (modules test_generators)
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp))

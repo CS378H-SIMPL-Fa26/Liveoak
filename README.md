@@ -35,6 +35,18 @@ input uses GitHub SSH and requires access to that repository.
 Once the project is building, see `test/conformance/README.md` for a useful 
 test runner.
 
+## LO-5 generators
+
+`interpret -lo5` runs generators and coroutines; `lo5-fsd.md` gives their
+semantics.
+
+```sh
+dune exec -- liveoakc interpret -lo5 test/examples/lo5/range_sum.lo  # exit 10
+```
+
+`compile`, `asm` and the native commands reject generator programs until
+generator lowering lands.
+
 ## Course Docker environment
 
 From a working host OCaml installation, native tests automatically use Docker

@@ -43,12 +43,15 @@ let rec literals_of_expr (e : T.Expr.t) =
   | Unary (_, x) -> literals_of_expr x
   | Binary (_, l, r) -> literals_of_expr l @ literals_of_expr r
   | Prim (_, operands) -> List.concat_map literals_of_expr operands
+  | Resume (g, sent) ->
+      List.concat_map literals_of_expr (g :: Option.to_list sent)
+  | Is_done g -> literals_of_expr g
   | Cond (c, a, b) ->
       literals_of_expr c @ literals_of_expr a @ literals_of_expr b
 
 let rec literals_of_stmt (s : T.Stmt.t) =
   match s.desc with
-  | Assign (_, e) | Return e -> literals_of_expr e
+  | Assign (_, e) | Return e | Yield e | Receive (_, e) -> literals_of_expr e
   | CallStmt { receiver; target; actuals; _ } ->
       target.name :: List.concat_map literals_of_expr (receiver :: actuals)
   | If (c, yes, no) ->

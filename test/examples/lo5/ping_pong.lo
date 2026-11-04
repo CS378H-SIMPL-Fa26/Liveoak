@@ -1,0 +1,26 @@
+// FSD test 4: transfer between two tasks through yielded references.
+// expected output: ping pong ping pong
+// main method return value: 0
+class Task (gen Task g; Task partner; String name;) [
+    Task(String n) { name = n; }
+] {
+    void connect(Task p) { partner = p; g = this.body(); }
+    gen Task body() {
+        out.print_string(name); yield partner;
+        out.print_string(name); yield partner;
+    }
+    Task step() {
+        Task next;
+        next = g.next();
+        if (g.done()) { return null; } else { return next; }
+    }
+}
+class Main () {
+    int main() {
+        Task ping, pong, t;
+        ping = new Task("ping "); pong = new Task("pong ");
+        ping.connect(pong); pong.connect(ping); t = ping;
+        while ((!(t = null))) { t = t.step(); }
+        return 0;
+    }
+}

@@ -192,7 +192,13 @@ let check_class (c : Ast.Class.t) =
         forbid_returns ~code:Error_code.E_RETURN_IN_VOID_METHOD
           ~context:"a void method"
           (Nonempty.to_list m.body.stmts)
-      else check_returns m)
+      else
+        match m.ret with
+        | Ty.Gen _ ->
+            forbid_returns ~code:Error_code.E_RETURN_IN_GENERATOR
+              ~context:"a generator"
+              (Nonempty.to_list m.body.stmts)
+        | _ -> check_returns m)
     c.methods
 
 let check_classes classes =
@@ -207,75 +213,91 @@ let check_classes classes =
     classes;
   List.iter check_class classes
 
-(* LO-5 generators parse, but no later pass implements them yet, so the first
-   [gen] type or [yield] in source order stops the program here. *)
-let unsupported ~(loc : Loc.t) (what : string) : 'a =
-  Diag.errorf ~code:Error_code.E_WELL_FORMEDNESS_OTHER ~loc
-    "%s: generators are not supported yet" what
+(* Validate generator types and yield contexts before ordinary return checks. *)
+let rec check_gen_ty ~loc = function
+  | Ty.Gen { input; output } ->
+      if
+        Ty.equal output Void
+        || Option.fold ~none:false ~some:(fun t -> Ty.equal t Void) input
+      then
+        Diag.errorf ~code:Error_code.E_GEN_OF_VOID ~loc
+          "generator input and output types cannot be void";
+      Option.iter (check_gen_ty ~loc) input;
+      check_gen_ty ~loc output
+  | _ -> ()
 
-let reject_gen_ty ~(loc : Loc.t) (ty : Ty.t) : unit =
-  match ty with
-  | Gen _ -> unsupported ~loc (Printf.sprintf "type '%s'" (Ty.to_string ty))
-  | Int | Bool | String | Class _ | Null | Void -> ()
-
-let rec reject_gen_expr (e : Ast.Expr.t) : unit =
+let rec check_gen_expr (e : Ast.Expr.t) =
   match e.desc with
   | Lit _ | Var _ | This | Null -> ()
-  | New (_, args) | SuperCall (_, args) -> List.iter reject_gen_expr args
-  | MethodCall (receiver, _, args) ->
-      List.iter reject_gen_expr (receiver :: args)
-  | Unary (_, e) | InstanceOf (e, _) -> reject_gen_expr e
-  | Binary (_, l, r) -> List.iter reject_gen_expr [ l; r ]
-  | Cond (c, a, b) -> List.iter reject_gen_expr [ c; a; b ]
+  | New (_, args) | SuperCall (_, args) -> List.iter check_gen_expr args
+  | MethodCall (receiver, _, args) -> List.iter check_gen_expr (receiver :: args)
+  | Unary (_, e) | InstanceOf (e, _) -> check_gen_expr e
+  | Binary (_, l, r) -> List.iter check_gen_expr [ l; r ]
+  | Cond (c, a, b) -> List.iter check_gen_expr [ c; a; b ]
   | Cast (ty, e) ->
-      reject_gen_ty ~loc:e.loc ty;
-      reject_gen_expr e
+      check_gen_ty ~loc:e.loc ty;
+      check_gen_expr e
 
-let reject_gen_decl (d : Ast.Var_decl.t) : unit = reject_gen_ty ~loc:d.loc d.ty
-let reject_gen_formal (f : Ast.Formal.t) : unit = reject_gen_ty ~loc:f.loc f.ty
+let check_gen_decl (d : Ast.Var_decl.t) = check_gen_ty ~loc:d.loc d.ty
+let check_gen_formal (f : Ast.Formal.t) = check_gen_ty ~loc:f.loc f.ty
 
-let rec reject_gen_stmt (s : Ast.Stmt.t) : unit =
+(* The input type of the generator a yield sits in; [ret] is the enclosing
+   method's return type, [None] in a constructor. *)
+let generator_input ~loc ret =
+  match ret with
+  | Some (Ty.Gen { input; _ }) -> input
+  | _ ->
+      Diag.errorf ~code:Error_code.E_YIELD_OUTSIDE_GENERATOR ~loc
+        "yield is only allowed in a generator method"
+
+let rec check_gen_stmt ret (s : Ast.Stmt.t) =
   match s.desc with
-  | Yield _ -> unsupported ~loc:s.loc "'yield'"
-  | Receive (x, _) -> unsupported ~loc:s.loc (Printf.sprintf "'%s = yield'" x)
-  | Assign (_, e) | Return e -> reject_gen_expr e
-  | CallStmt (receiver, _, args) -> List.iter reject_gen_expr (receiver :: args)
-  | SuperCallStmt (_, args) -> List.iter reject_gen_expr args
+  | Yield e ->
+      ignore (generator_input ~loc:s.loc ret);
+      check_gen_expr e
+  | Receive (_, e) ->
+      if Option.is_none (generator_input ~loc:s.loc ret) then
+        Diag.errorf ~code:Error_code.E_RECEIVE_WITHOUT_INPUT ~loc:s.loc
+          "receiving a sent value requires gen (S) T";
+      check_gen_expr e
+  | Assign (_, e) | Return e -> check_gen_expr e
+  | CallStmt (receiver, _, args) -> List.iter check_gen_expr (receiver :: args)
+  | SuperCallStmt (_, args) -> List.iter check_gen_expr args
   | If (c, yes, no) ->
-      reject_gen_expr c;
-      reject_gen_block yes;
-      reject_gen_block no
+      check_gen_expr c;
+      check_gen_block ret yes;
+      check_gen_block ret no
   | While (c, body) ->
-      reject_gen_expr c;
-      reject_gen_block body
+      check_gen_expr c;
+      check_gen_block ret body
   | Break | Skip -> ()
 
-and reject_gen_block (b : Ast.Stmt.block) : unit =
-  List.iter reject_gen_decl b.decls;
-  Nonempty.iter reject_gen_stmt b.stmts
+and check_gen_block ret (b : Ast.Stmt.block) =
+  List.iter check_gen_decl b.decls;
+  Nonempty.iter (check_gen_stmt ret) b.stmts
 
-let reject_generators (c : Ast.Class.t) : unit =
-  List.iter reject_gen_decl c.fields;
+let check_generators (c : Ast.Class.t) =
+  List.iter check_gen_decl c.fields;
   Option.iter
     (Nonempty.iter (fun (ctor : Ast.Constructor.t) ->
-         List.iter reject_gen_formal ctor.formals;
+         List.iter check_gen_formal ctor.formals;
+         List.iter check_gen_decl ctor.decls;
          Option.iter
            (function
              | Ast.Constructor.This args | Super args ->
-                 List.iter reject_gen_expr args)
+                 List.iter check_gen_expr args)
            ctor.delegate;
-         List.iter reject_gen_decl ctor.decls;
-         List.iter reject_gen_stmt ctor.stmts))
+         List.iter (check_gen_stmt None) ctor.stmts))
     c.constructors;
   List.iter
     (fun (m : Ast.Method.t) ->
-      reject_gen_ty ~loc:m.loc m.ret;
-      List.iter reject_gen_formal m.formals;
-      reject_gen_block m.body)
+      check_gen_ty ~loc:m.loc m.ret;
+      List.iter check_gen_formal m.formals;
+      check_gen_block (Some m.ret) m.body)
     c.methods
 
 let run (Ast.ClassProgram classes as program : Ast.t) : Ast.t =
-  List.iter reject_generators classes;
+  List.iter check_generators classes;
   check_classes classes;
   program
 

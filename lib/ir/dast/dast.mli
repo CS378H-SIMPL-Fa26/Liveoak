@@ -33,8 +33,8 @@ module Expr : sig
     | Igt
     | Ieq  (** int, int -> bool *)
     | Req
-        (** reference equality -> bool; the operands are related classes, or
-            either is null *)
+        (** reference equality -> bool; the operands are related reference
+            types, or either is null *)
 
   type unop = Ineg  (** int -> int *) | Not  (** bool -> bool *)
 
@@ -75,6 +75,10 @@ module Expr : sig
     | Binary of binop * t * t
     | Cond of t * t * t
     | Prim of prim * t list  (** Operands evaluate left to right. *)
+    | Resume of t * t option
+        (** [g.next()] ([None]) or [g.send(a)] ([Some a]), as in the typed tree.
+        *)
+    | Is_done of t  (** [g.done()], as in the typed tree. *)
 
   and call = {
     receiver : t;
@@ -105,6 +109,8 @@ module Stmt : sig
     | If of Expr.t * block * block
     | While of Expr.t * block
     | Break
+    | Yield of Expr.t
+    | Receive of Target.t * Expr.t
     | Return of Expr.t
     | Skip
 

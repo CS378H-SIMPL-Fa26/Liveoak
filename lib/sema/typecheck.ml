@@ -22,13 +22,46 @@ let mismatch ?(code = Error_code.E_TYPE_MISMATCH) ~loc ~context ~expected
   Diag.errorf ~code ~loc "%s has type %s; expected %s" context
     (Ty.to_string actual) (Ty.to_string expected)
 
-(* Assignment compatibility: identical types, a class below the expected
-   one, or null for any class. *)
-let compatible ctx ~(expected : Ty.t) ~(actual : Ty.t) : bool =
+(* Assignment compatibility includes class subtyping, generator variance,
+   and null for either reference type. *)
+let rec compatible ctx ~(expected : Ty.t) ~(actual : Ty.t) : bool =
   match (expected, actual) with
   | Ty.Class super, Ty.Class sub -> Symtab.subtype ctx.symbols ~sub ~super
-  | Ty.Class _, Ty.Null -> true
+  | (Ty.Class _ | Ty.Gen _), Ty.Null -> true
+  | Ty.Gen expected, Ty.Gen actual -> (
+      compatible ctx ~expected:expected.output ~actual:actual.output
+      &&
+      match (expected.input, actual.input) with
+      | None, None -> true
+      | Some expected, Some actual ->
+          compatible ctx ~expected:actual ~actual:expected
+      | _ -> false)
   | _ -> Ty.equal actual expected
+
+(* Outputs join covariantly; inputs meet contravariantly. *)
+let rec join ctx a b =
+  if compatible ctx ~expected:a ~actual:b then Some a
+  else if compatible ctx ~expected:b ~actual:a then Some b
+  else
+    match (a, b) with
+    | Ty.Class a, Ty.Class b ->
+        Option.map (fun c -> Ty.Class c) (Symtab.join ctx.symbols a b)
+    | Ty.Gen a, Ty.Gen b -> (
+        match (join ctx a.output b.output, a.input, b.input) with
+        | Some output, None, None -> Some (Ty.Gen { input = None; output })
+        | Some output, Some a, Some b ->
+            Option.map
+              (fun input -> Ty.Gen { input = Some input; output })
+              (meet ctx a b)
+        | _ -> None)
+    | _ -> None
+
+and meet ctx a b =
+  (* The FSD only defines an input meet for related types. Compatibility
+     already compares nested generator types recursively. *)
+  if compatible ctx ~expected:a ~actual:b then Some b
+  else if compatible ctx ~expected:b ~actual:a then Some a
+  else None
 
 let expect ctx ?code ~loc ~context expected actual =
   if not (compatible ctx ~expected ~actual) then
@@ -58,6 +91,11 @@ let resolve_binary ctx ~(loc : Loc.t) (op : Ast.Expr.binop) (left : Ty.t)
   | And, Ty.Bool, Ty.Bool -> (And, Ty.Bool)
   | Or, Ty.Bool, Ty.Bool -> (Or, Ty.Bool)
   | Eq, Ty.Class a, Ty.Class b when related ctx a b -> (Req, Ty.Bool)
+  | Eq, Ty.Gen _, Ty.Gen _
+    when compatible ctx ~expected:left ~actual:right
+         || compatible ctx ~expected:right ~actual:left ->
+      (Req, Ty.Bool)
+  | Eq, Ty.Gen _, Ty.Null | Eq, Ty.Null, Ty.Gen _ -> (Req, Ty.Bool)
   | Eq, Ty.Class _, Ty.Null | Eq, Ty.Null, Ty.Class _ | Eq, Ty.Null, Ty.Null ->
       (Req, Ty.Bool)
   | _ ->
@@ -126,6 +164,16 @@ let constructor_ref ctx ~loc owner arity : Constructor_ref.t =
 
 let expr ~loc ty desc : Expr.t = { desc; ty; loc }
 
+(* g.next(), g.done() and g.send(a) resolve on the generator's type. *)
+let generator_signature ~loc (generator : Expr.t) name =
+  match (generator.ty, name) with
+  | Ty.Gen { output; _ }, "next" -> ([], output)
+  | Ty.Gen _, "done" -> ([], Ty.Bool)
+  | Ty.Gen { input = Some input; output }, "send" -> ([ input ], output)
+  | ty, _ ->
+      Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
+        "type '%s' has no method '%s'" (Ty.to_string ty) name
+
 let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
   let loc = source.loc in
   match source.desc with
@@ -145,9 +193,15 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
           target.params args
       in
       expr ~loc (Ty.Class owner) (New (target, actuals))
-  | MethodCall (receiver, name, args) ->
-      let call = check_call ctx ~loc ~as_statement:false receiver name args in
-      expr ~loc call.target.ret (MethodCall call)
+  | MethodCall (receiver, name, args) -> (
+      let receiver = infer_receiver ctx receiver in
+      match receiver.ty with
+      | Ty.Gen _ -> check_generator ctx ~loc receiver name args
+      | _ ->
+          let call =
+            check_call ctx ~loc ~as_statement:false receiver name args
+          in
+          expr ~loc call.target.ret (MethodCall call))
   | SuperCall (name, args) ->
       let call = check_super_call ctx ~loc ~as_statement:false name args in
       expr ~loc call.target.ret (MethodCall call)
@@ -173,14 +227,7 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
           (Ty.to_string yes.ty) (Ty.to_string no.ty)
       in
       let ty =
-        match (yes.ty, no.ty) with
-        | a, b when Ty.equal a b -> a
-        | Ty.Class a, Ty.Class b -> (
-            match Symtab.join ctx.symbols a b with
-            | Some c -> Ty.Class c
-            | None -> mismatch ())
-        | (Ty.Class _ as c), Ty.Null | Ty.Null, (Ty.Class _ as c) -> c
-        | _ -> mismatch ()
+        match join ctx yes.ty no.ty with Some ty -> ty | None -> mismatch ()
       in
       expr ~loc ty (Cond (condition, yes, no))
   | Cast (target, operand) -> (
@@ -232,26 +279,40 @@ and check_actuals ctx ~loc ~context params args =
         ty arg)
     (List.combine params args)
 
-and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
-  (match receiver.Ast.Expr.desc with
+and infer_receiver ctx (receiver : Ast.Expr.t) : Expr.t =
+  (match receiver.desc with
   | Null ->
       Diag.errorf ~code:Error_code.E_NULL_LITERAL_RECEIVER ~loc:receiver.loc
         "a null literal cannot be a method receiver"
   | _ -> ());
-  let receiver = infer_expr ctx receiver in
-  let owner =
+  infer_expr ctx receiver
+
+and check_generator ctx ~loc (generator : Expr.t) name args : Expr.t =
+  let params, ret = generator_signature ~loc generator name in
+  let context = Printf.sprintf "'%s.%s'" (Ty.to_string generator.ty) name in
+  let desc : Expr.kind =
+    match (name, check_actuals ctx ~loc ~context params args) with
+    | "next", [] -> Resume (generator, None)
+    | "send", [ value ] -> Resume (generator, Some value)
+    | "done", [] -> Is_done generator
+    | _ -> internal ~loc "generator operation arity"
+  in
+  expr ~loc ret desc
+
+and check_call ctx ~loc ~as_statement (receiver : Expr.t) name args : Expr.call
+    =
+  let sg =
     match receiver.ty with
-    | Ty.Class name -> name
+    | Ty.Class owner -> (
+        match Symtab.lookup_method ctx.symbols ~owner ~name with
+        | Some sg -> sg
+        | None ->
+            Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
+              "class '%s' has no method '%s'" owner name)
     | ty ->
         Diag.errorf ~code:Error_code.E_RECEIVER_NOT_CLASS_TYPE ~loc:receiver.loc
-          "method receiver must have a class type, found %s" (Ty.to_string ty)
-  in
-  let sg =
-    match Symtab.lookup_method ctx.symbols ~owner ~name with
-    | Some sg -> sg
-    | None ->
-        Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
-          "class '%s' has no method '%s'" owner name
+          "method receiver must have a class or generator type, found %s"
+          (Ty.to_string ty)
   in
   check_call_target ctx ~loc ~as_statement ~dispatch:Expr.Virtual receiver sg
     name args
@@ -287,6 +348,16 @@ and check_call_target ctx ~loc ~as_statement ~dispatch receiver
   in
   { receiver; target = method_ref name sg; actuals; dispatch }
 
+(* Well-formedness has placed every yield in a generator method. *)
+let generator_ty ctx ~loc =
+  match ctx.return_ty with
+  | Some (Ty.Gen { input; output }) -> (input, output)
+  | _ -> internal ~loc "a yield outside a generator reached typechecking"
+
+let check_yielded ctx output value =
+  check_expr ctx ~code:Error_code.E_YIELD_TYPE_MISMATCH ~context:"yielded value"
+    output value
+
 let check_assignment ctx (target : Target.t) value : Stmt.kind =
   let value =
     check_expr ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH
@@ -303,8 +374,18 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
           target_of_binding ~loc name (lookup_binding ctx ~loc name)
         in
         check_assignment ctx target value
-    | CallStmt (receiver, name, args) ->
-        CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+    | CallStmt (receiver, name, args) -> (
+        let receiver = infer_receiver ctx receiver in
+        match receiver.ty with
+        | Ty.Gen _ ->
+            (* Every generator operation returns a value. *)
+            ignore (generator_signature ~loc receiver name);
+            Diag.errorf ~code:Error_code.E_NONVOID_CALL_AS_STATEMENT ~loc
+              "generator operation '%s.%s' cannot be used as a statement"
+              (Ty.to_string receiver.ty) name
+        | _ ->
+            CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+        )
     | SuperCallStmt (name, args) ->
         CallStmt (check_super_call ctx ~loc ~as_statement:true name args)
     | If (condition, yes, no) ->
@@ -328,7 +409,22 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
         Return
           (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
              ~context:"return expression" ty value)
-    | Yield _ | Receive _ -> internal ~loc "a generator reached typechecking"
+    | Yield value ->
+        let _, output = generator_ty ctx ~loc in
+        Yield (check_yielded ctx output value)
+    | Receive (name, value) ->
+        let input, output = generator_ty ctx ~loc in
+        let input =
+          require ~loc "a receive without an input type reached typechecking"
+            input
+        in
+        let value = check_yielded ctx output value in
+        let target =
+          target_of_binding ~loc name (lookup_binding ctx ~loc name)
+        in
+        expect ctx ~code:Error_code.E_ASSIGN_TYPE_MISMATCH ~loc
+          ~context:"received value" (target_ty target) input;
+        Receive (target, value)
     | Break -> Break
     | Skip -> Skip
   in
