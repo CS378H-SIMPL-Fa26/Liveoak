@@ -64,6 +64,8 @@ let rec sexp_of_stmt (s : Ast.Stmt.t) : Sexp.t =
       Sexp.list ~box:V [ "while" ] [ sexp_of_expr c; sexp_of_block body ]
   | Break -> Sexp.list [ "break" ] []
   | Return e -> Sexp.list [ "return" ] [ sexp_of_expr e ]
+  | Yield e -> Sexp.list [ "yield" ] [ sexp_of_expr e ]
+  | Receive (x, e) -> Sexp.list [ "receive"; x ] [ sexp_of_expr e ]
   | Skip -> Sexp.list [ "skip" ] []
 
 and sexp_of_block (b : Ast.Stmt.block) : Sexp.t =

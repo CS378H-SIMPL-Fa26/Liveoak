@@ -328,6 +328,7 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
         Return
           (check_expr ctx ~code:Error_code.E_RETURN_TYPE_MISMATCH
              ~context:"return expression" ty value)
+    | Yield _ | Receive _ -> internal ~loc "a generator reached typechecking"
     | Break -> Break
     | Skip -> Skip
   in

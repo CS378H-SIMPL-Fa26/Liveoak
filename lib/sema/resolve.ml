@@ -16,8 +16,11 @@ let class_scope st ~loc name =
       Diag.errorf ~code:Error_code.E_UNKNOWN_CLASS ~loc
         "class '%s' is not declared" name
 
-let check_class_ty st ~loc = function
+let rec check_class_ty st ~loc = function
   | Ty.Class name -> ignore (class_scope st ~loc name : Symtab.Class_scope.t)
+  | Ty.Gen { input; output } ->
+      Option.iter (check_class_ty st ~loc) input;
+      check_class_ty st ~loc output
   | Ty.Int | Ty.Bool | Ty.String | Ty.Null | Ty.Void -> ()
 
 let explicit_constructors (c : Ast.Class.t) =
@@ -212,7 +215,7 @@ let rec resolve_stmt st ~owner ~scope (s : Ast.Stmt.t) =
     Nonempty.iter (resolve_stmt st ~owner ~scope) b.stmts
   in
   match s.desc with
-  | Assign (name, value) ->
+  | Assign (name, value) | Receive (name, value) ->
       resolve_assign_target st ~owner ~scope ~loc:s.loc name;
       expr value
   | CallStmt (receiver, _, args) ->
@@ -226,7 +229,7 @@ let rec resolve_stmt st ~owner ~scope (s : Ast.Stmt.t) =
   | While (c, body) ->
       expr c;
       block body
-  | Return value -> expr value
+  | Return value | Yield value -> expr value
   | Break | Skip -> ()
 
 let check_delegation_cycles owner scope =

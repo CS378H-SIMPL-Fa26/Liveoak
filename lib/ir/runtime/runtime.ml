@@ -46,11 +46,11 @@ module Initialize = struct
     | Ty.Int -> Some (Int 0l)
     | Ty.Bool -> Some (Bool false)
     | Ty.String -> Some empty_string
-    | Ty.Class _ | Ty.Null -> Some Null
+    | Ty.Class _ | Ty.Null | Ty.Gen _ -> Some Null
     | Ty.Void -> None
 
   let zero_filled : Ty.t -> bool = function
-    | Ty.Int | Ty.Bool | Ty.Class _ | Ty.Null -> true
+    | Ty.Int | Ty.Bool | Ty.Class _ | Ty.Null | Ty.Gen _ -> true
     | Ty.String | Ty.Void -> false
 
   let allocate builder class_name =

@@ -53,4 +53,14 @@ let () =
   let _, l2 = Lexer.next lx in
   assert (l1 = Loc.of_line 1 && l2 = Loc.of_line 3);
 
+  (* [gen] and [yield] are keywords at LO-5 only. *)
+  let lex_at level src = fst (Lexer.next (Lexer.of_string ~level src)) in
+  assert (lex_first "gen" = Token.IDENT "gen");
+  assert (lex_first "yield" = Token.IDENT "yield");
+  assert (lex_at Lo5 "gen" = Token.KW_GEN);
+  assert (lex_at Lo5 "yield" = Token.KW_YIELD);
+  assert (lex_at Lo4 "gen" = Token.IDENT "gen");
+  assert (lex_at Lo5 "general" = Token.IDENT "general");
+  assert (lex_at Lo5 "yields" = Token.IDENT "yields");
+
   print_endline "test_lexer: all assertions passed"

@@ -46,6 +46,8 @@ let pp_token (ppf : Format.formatter) : Token.t -> unit = function
   | KW_NULL -> Format.pp_print_string ppf "KW_NULL"
   | KW_INSTANCEOF -> Format.pp_print_string ppf "KW_INSTANCEOF"
   | KW_VOID -> Format.pp_print_string ppf "KW_VOID"
+  | KW_GEN -> Format.pp_print_string ppf "KW_GEN"
+  | KW_YIELD -> Format.pp_print_string ppf "KW_YIELD"
   | LBRACE -> Format.pp_print_string ppf "LBRACE"
   | RBRACE -> Format.pp_print_string ppf "RBRACE"
   | LBRACKET -> Format.pp_print_string ppf "LBRACKET"
@@ -71,10 +73,10 @@ let pp_token (ppf : Format.formatter) : Token.t -> unit = function
   | BANG -> Format.pp_print_string ppf "BANG"
   | EOF -> Format.pp_print_string ppf "EOF"
 
-let cmd_lex (file : string option) : unit =
+let cmd_lex (file : string option) ~(level : Level.t) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      let lx = Lexer.of_string src in
+      let lx = Lexer.of_string ~level src in
       let rec loop () =
         let tok, loc = Lexer.next lx in
         Format.printf "%a\t%a@." Loc.pp loc pp_token tok;
@@ -82,16 +84,17 @@ let cmd_lex (file : string option) : unit =
       in
       loop ())
 
-let parse ~(file : string) (src : string) : Ast.t =
-  with_diagnostics ~file (fun () -> Parser.parse_classes (Lexer.of_string src))
+let parse ~(file : string) ~(level : Level.t) (src : string) : Ast.t =
+  with_diagnostics ~file (fun () ->
+      Parser.parse_classes (Lexer.of_string ~level src))
 
-let cmd_parse (file : string option) : unit =
+let cmd_parse (file : string option) ~(level : Level.t) : unit =
   let name, src = read_input file in
-  Format.printf "%a@." Ast_printer.dump (parse ~file:name src)
+  Format.printf "%a@." Ast_printer.dump (parse ~file:name ~level src)
 
-let cmd_print (file : string option) : unit =
+let cmd_print (file : string option) ~(level : Level.t) : unit =
   let name, src = read_input file in
-  print_string (Pretty.to_string (parse ~file:name src))
+  print_string (Pretty.to_string (parse ~file:name ~level src))
 
 let rec erase_locs_expr (e : Ast.Expr.t) : Ast.Expr.t =
   let desc =
@@ -131,6 +134,8 @@ let rec erase_locs_stmt (s : Ast.Stmt.t) : Ast.Stmt.t =
     | While (c, body) -> While (erase_locs_expr c, erase_locs_block body)
     | Break -> Break
     | Return e -> Return (erase_locs_expr e)
+    | Yield e -> Yield (erase_locs_expr e)
+    | Receive (x, e) -> Receive (x, erase_locs_expr e)
     | Skip -> Skip
   in
   { desc; loc = Loc.dummy }
@@ -181,13 +186,14 @@ let erase_locs (program : Ast.t) : Ast.t =
   match program with
   | ClassProgram classes -> ClassProgram (List.map erase_locs_class classes)
 
-let cmd_roundtrip (file : string option) : unit =
+let cmd_roundtrip (file : string option) ~(level : Level.t) : unit =
   let name, src = read_input file in
-  let ast1 = parse ~file:name src in
+  let ast1 = parse ~file:name ~level src in
   let printed = Pretty.to_string ast1 in
   let ast2 =
     match
-      Diag.protect (fun () -> Parser.parse_classes (Lexer.of_string printed))
+      Diag.protect (fun () ->
+          Parser.parse_classes (Lexer.of_string ~level printed))
     with
     | Ok ast -> ast
     | Error d ->
@@ -216,8 +222,9 @@ let pipeline_ctx ~(dump_after : string list) ~(dump_on_error : bool)
     stop_after;
   }
 
-let checked_program (ctx : Pass.ctx) (src : string) : Dast.t * Layout.t =
-  Lexer.of_string src |> Pass.apply ctx Parser.pass
+let checked_program (ctx : Pass.ctx) ~(level : Level.t) (src : string) :
+    Dast.t * Layout.t =
+  Lexer.of_string ~level src |> Pass.apply ctx Parser.pass
   |> Pass.apply ctx Wellformed.pass
   |> Pass.apply ctx Inherit.pass
   |> Pass.apply ctx Resolve.pass
@@ -226,76 +233,84 @@ let checked_program (ctx : Pass.ctx) (src : string) : Dast.t * Layout.t =
   |> Pass.apply ctx Liveoak_ir.Desugar.pass
   |> Pass.apply ctx Layout.pass
 
-let cmd_check (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
+    =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try ignore (checked_program ctx src : Dast.t * Layout.t)
+      try ignore (checked_program ctx ~level src : Dast.t * Layout.t)
       with Pass.Stop -> ())
 
 (* The assembly text for a checked program. *)
-let assembly (ctx : Pass.ctx) (src : string) : string =
+let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
   Liveoak_backend.Wasm.Assembly.to_string
-    (Liveoak_backend.Wasm.Emit.program (checked_program ctx src))
+    (Liveoak_backend.Wasm.Emit.program (checked_program ctx ~level src))
 
 (* Only the native backend consumes LOIR, so lowering stays out of
    [checked_program]. *)
-let loir (ctx : Pass.ctx) (src : string) : Liveoak_ir.Loir.t =
-  checked_program ctx src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+let loir (ctx : Pass.ctx) ~(level : Level.t) (src : string) : Liveoak_ir.Loir.t
+    =
+  checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
 
-let selected (ctx : Pass.ctx) (src : string) : Native.selected =
-  loir ctx src |> Pass.apply ctx Native.select_pass
+let selected (ctx : Pass.ctx) ~(level : Level.t) (src : string) :
+    Native.selected =
+  loir ctx ~level src |> Pass.apply ctx Native.select_pass
 
-let native_assembly (ctx : Pass.ctx) (src : string) : string =
-  selected ctx src |> Pass.apply ctx Native.x86_pass
+let native_assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string
+    =
+  selected ctx ~level src |> Pass.apply ctx Native.x86_pass
 
-let cmd_loir (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_loir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
+    =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx src)
+      try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx ~level src)
       with Pass.Stop -> ())
 
-let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
+    unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a" Native.pp_selected (selected ctx src)
+      try Format.printf "%a" Native.pp_selected (selected ctx ~level src)
       with Pass.Stop -> ())
 
-let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
+    unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try print_string (native_assembly ctx src) with Pass.Stop -> ())
+      try print_string (native_assembly ctx ~level src) with Pass.Stop -> ())
 
-let cmd_native_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string)
-    ~(runtime_lib : string) : unit =
+let cmd_native_compile (file : string option) ~(ctx : Pass.ctx)
+    ~(level : Level.t) ~(out : string) ~(runtime_lib : string) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let text = native_assembly ctx src in
+        let text = native_assembly ctx ~level src in
         let asm = Filename.temp_file "liveoakc-native" ".s" in
         Out_channel.with_open_bin asm (fun oc -> output_string oc text);
         let status =
           Sys.command
             (Printf.sprintf "cc -no-pie %s %s -pthread -ldl -lm -o %s"
-               (Filename.quote asm) (Filename.quote runtime_lib)
+               (Filename.quote asm)
+               (Filename.quote runtime_lib)
                (Filename.quote out))
         in
         Sys.remove asm;
         if status <> 0 then exit 1
       with Pass.Stop -> ())
 
-let cmd_asm (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try print_string (assembly ctx src) with Pass.Stop -> ())
+      try print_string (assembly ctx ~level src) with Pass.Stop -> ())
 
 (* The object is the contract with the grader and the test runner: write the
    assembly to a temporary file and let clang encode the relocatable object. *)
-let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
-    =
+let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t)
+    ~(out : string) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let text = assembly ctx src in
+        let text = assembly ctx ~level src in
         let asm = Filename.temp_file "liveoakc" ".s" in
         Out_channel.with_open_bin asm (fun oc -> output_string oc text);
         let status =
@@ -307,11 +322,12 @@ let cmd_compile (file : string option) ~(ctx : Pass.ctx) ~(out : string) : unit
         if status <> 0 then exit 1
       with Pass.Stop -> ())
 
-let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
+let cmd_interpret (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
+    unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let _, layout = checked_program ctx src in
+        let _, layout = checked_program ctx ~level src in
         match Interpreter.run layout with
         | Ok result -> exit (Int32.to_int result)
         | Error { message; exit_code } ->
@@ -323,6 +339,14 @@ let cmd_interpret (file : string option) ~(ctx : Pass.ctx) : unit =
 let file_param : string option Command.Param.t =
   let open Command.Param in
   anon (maybe ("FILE" %: string))
+
+(* The language level: every subcommand reads LO-4 unless told otherwise. *)
+let level_param : Level.t Command.Param.t =
+  let%map_open.Command lo5 =
+    flag "-lo5" ~aliases:[ "--lo5" ] no_arg
+      ~doc:" accept the LO-5 extensions (generators: gen, yield)"
+  in
+  if lo5 then Level.Lo5 else Level.Lo4
 
 (* The pass-framework flags shared by every subcommand that runs the
    pipeline. *)
@@ -341,76 +365,90 @@ let pipeline_params : Pass.ctx Command.Param.t =
 
 let lex_command : Command.t =
   Command.basic ~summary:"dump tokens, one 'LINE<TAB>TOKEN' per line"
-    (let%map_open.Command file = file_param in
-     fun () -> cmd_lex file)
+    (let%map_open.Command file = file_param and level = level_param in
+     fun () -> cmd_lex file ~level)
 
 let parse_command : Command.t =
   Command.basic ~summary:"parse and print the AST as s-expressions"
-    (let%map_open.Command file = file_param in
-     fun () -> cmd_parse file)
+    (let%map_open.Command file = file_param and level = level_param in
+     fun () -> cmd_parse file ~level)
 
 let print_command : Command.t =
   Command.basic ~summary:"parse and pretty-print back to LO source"
-    (let%map_open.Command file = file_param in
-     fun () -> cmd_print file)
+    (let%map_open.Command file = file_param and level = level_param in
+     fun () -> cmd_print file ~level)
 
 let roundtrip_command : Command.t =
   Command.basic
     ~summary:"parse, pretty-print, re-parse; fail if the ASTs differ"
-    (let%map_open.Command file = file_param in
-     fun () -> cmd_roundtrip file)
+    (let%map_open.Command file = file_param and level = level_param in
+     fun () -> cmd_roundtrip file ~level)
 
 let check_command : Command.t =
   Command.basic
     ~summary:
       "run the compiler pipeline (parse, wellformed, inherit, resolve, \
        typecheck, entrypoint, layout)"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_check file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_check file ~ctx ~level)
 
 let interpret_command : Command.t =
   Command.basic ~summary:"check and execute an LO program with the tree walker"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_interpret file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_interpret file ~ctx ~level)
 
 let asm_command : Command.t =
   Command.basic ~summary:"emit LLVM-style WebAssembly assembly for clang"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_asm file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_asm file ~ctx ~level)
 
 let compile_command : Command.t =
   Command.basic
     ~summary:"compile to a relocatable WebAssembly object (assembled by clang)"
     (let%map_open.Command file = file_param
      and ctx = pipeline_params
+     and level = level_param
      and out = flag "-o" (required string) ~doc:"FILE the object to write" in
-     fun () -> cmd_compile file ~ctx ~out)
+     fun () -> cmd_compile file ~ctx ~level ~out)
 
 let loir_command : Command.t =
   Command.basic ~summary:"lower the checked program and dump LOIR"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_loir file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_loir file ~ctx ~level)
 
 let native_mir_command : Command.t =
   Command.basic
     ~summary:"select x86-64 instructions and dump them before allocation"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_native_mir file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_native_mir file ~ctx ~level)
 
 let native_asm_command : Command.t =
   Command.basic ~summary:"emit x86-64 System V assembly"
-    (let%map_open.Command file = file_param and ctx = pipeline_params in
-     fun () -> cmd_native_asm file ~ctx)
+    (let%map_open.Command file = file_param
+     and ctx = pipeline_params
+     and level = level_param in
+     fun () -> cmd_native_asm file ~ctx ~level)
 
 let native_compile_command : Command.t =
   Command.basic ~summary:"compile and statically link a native executable"
     (let%map_open.Command file = file_param
      and ctx = pipeline_params
+     and level = level_param
      and out = flag "-o" (required string) ~doc:"FILE executable to write"
      and runtime_lib =
-       flag "-runtime-lib" (required string)
-         ~doc:"FILE native liblo_runtime.a" in
-     fun () -> cmd_native_compile file ~ctx ~out ~runtime_lib)
+       flag "-runtime-lib" (required string) ~doc:"FILE native liblo_runtime.a"
+     in
+     fun () -> cmd_native_compile file ~ctx ~level ~out ~runtime_lib)
 
 let command : Command.t =
   Command.group ~summary:"The LiveOak compiler"

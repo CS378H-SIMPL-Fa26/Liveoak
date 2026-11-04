@@ -2,12 +2,14 @@ open Liveoak_support
 
 type t = {
   src : string;
+  level : Level.t;
   mutable pos : int;
   mutable line : int; (* 1-based, line of [pos] *)
   mutable lookahead : (Token.t * Loc.t) list;
 }
 
-let of_string (src : string) : t = { src; pos = 0; line = 1; lookahead = [] }
+let of_string ?(level : Level.t = Level.default) (src : string) : t =
+  { src; level; pos = 0; line = 1; lookahead = [] }
 
 let error : t -> ('a, Format.formatter, unit, 'b) format4 -> 'a =
  fun lx fmt ->
@@ -142,7 +144,9 @@ let scan_string (lx : t) : Token.t =
   loop ();
   Token.STRING (Buffer.contents b)
 
-let keyword_or_ident : string -> Token.t = function
+(* The LO-5 words are keywords only at LO-5, so an LO-4 program may still use
+   them as identifiers. *)
+let keyword_or_ident (level : Level.t) : string -> Token.t = function
   | "true" -> TRUE
   | "false" -> FALSE
   | "int" -> KW_INT
@@ -161,6 +165,8 @@ let keyword_or_ident : string -> Token.t = function
   | "null" -> KW_NULL
   | "instanceof" -> KW_INSTANCEOF
   | "void" -> KW_VOID
+  | "gen" when level = Lo5 -> KW_GEN
+  | "yield" when level = Lo5 -> KW_YIELD
   | s -> IDENT s
 
 let scan_ident (lx : t) : Token.t =
@@ -168,7 +174,7 @@ let scan_ident (lx : t) : Token.t =
   while (not (at_end lx)) && is_ident_char (cur lx) do
     advance lx
   done;
-  keyword_or_ident (String.sub lx.src start (lx.pos - start))
+  keyword_or_ident lx.level (String.sub lx.src start (lx.pos - start))
 
 let scan (lx : t) : Token.t * Loc.t =
   skip_trivia lx;

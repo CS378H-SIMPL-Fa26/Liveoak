@@ -9,7 +9,7 @@ module T = Dast
 
 (* Storing a reference into a field goes through the collector's barrier. *)
 let is_pointer_ty : Ty.t -> bool = function
-  | Ty.String | Ty.Class _ | Ty.Null -> true
+  | Ty.String | Ty.Class _ | Ty.Null | Ty.Gen _ -> true
   | Ty.Int | Ty.Bool | Ty.Void -> false
 
 let rec lower builder loop_exit (stmt : T.Stmt.t) =

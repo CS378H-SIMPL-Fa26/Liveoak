@@ -1,0 +1,22 @@
+// FSD test 6: a coroutine receives sent values.
+// main method return value: 8
+
+class Main () {
+    int main() {
+        gen (int) int g;
+        int x;
+        g = this.acc();
+        x = g.next();
+        x = g.send(5);
+        x = g.send(3);
+        return x;
+    }
+
+    gen (int) int acc() {
+        int total, x;
+        while (true) {
+            x = yield total;
+            total = (total + x);
+        }
+    }
+}

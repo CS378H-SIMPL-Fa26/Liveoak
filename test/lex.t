@@ -112,3 +112,17 @@ Comments and blank lines advance the line counter but produce no tokens.
   9	RBRACE
   12	RBRACE
   13	EOF
+
+`gen` and `yield` are reserved only at LO-5; below it they are identifiers.
+
+  $ printf 'gen yield generate\n' | liveoakc lex -
+  1	IDENT gen
+  1	IDENT yield
+  1	IDENT generate
+  2	EOF
+
+  $ printf 'gen yield generate\n' | liveoakc lex -lo5 -
+  1	KW_GEN
+  1	KW_YIELD
+  1	IDENT generate
+  2	EOF

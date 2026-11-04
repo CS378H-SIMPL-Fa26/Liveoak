@@ -1,0 +1,25 @@
+// FSD test 1: range(0, 5) drained by next/done.
+// main method return value: 10
+
+class Main () {
+    int main() {
+        gen int g;
+        int x, sum;
+        g = this.range(0, 5);
+        x = g.next();
+        while ((! g.done())) {
+            sum = (sum + x);
+            x = g.next();
+        }
+        return sum;
+    }
+
+    gen int range(int lo, int hi) {
+        int i;
+        i = lo;
+        while ((i < hi)) {
+            yield i;
+            i = (i + 1);
+        }
+    }
+}

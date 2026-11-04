@@ -25,7 +25,7 @@ let default_value : Ty.t -> Value.t = function
   | Ty.Int -> Value.default_int
   | Ty.Bool -> Value.default_bool
   | Ty.String -> Value.default_string
-  | Ty.Class _ | Ty.Null -> Value.Null
+  | Ty.Class _ | Ty.Null | Ty.Gen _ -> Value.Null
   | Ty.Void -> invariantf "void type has no default value"
 
 let get_binding fr : Dast.Binding.t -> Value.t = function

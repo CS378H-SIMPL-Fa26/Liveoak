@@ -20,6 +20,8 @@ type t =
   | KW_NULL
   | KW_INSTANCEOF
   | KW_VOID
+  | KW_GEN (* LO-5 *)
+  | KW_YIELD (* LO-5 *)
   | LBRACE
   | RBRACE
   | LBRACKET
