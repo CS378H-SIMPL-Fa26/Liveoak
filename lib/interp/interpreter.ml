@@ -8,7 +8,7 @@ type frame = { this : Value.object_; slots : Value.t array }
 
 exception Runtime_abort of Runtime_error.t
 
-type _ Effect.t += Yield : Value.t -> Value.t Effect.t
+type _ Effect.t += Suspend : Value.t -> Value.t Effect.t
 
 let invariantf fmt =
   Format.kasprintf
@@ -30,62 +30,41 @@ let default_value : Ty.t -> Value.t = function
   | Ty.Class _ | Ty.Null | Ty.Gen _ -> Value.Null
   | Ty.Void -> invariantf "void type has no default value"
 
-(* A deep handler captures the evaluator's loop/block continuation at yield.
-   Each next/send consumes its one-shot continuation exactly once. Nested
-   generators install their own handler, so their yields return to their caller. *)
-let make_generator ~input ~output body =
-  let generator : Value.generator =
-    {
-      state = Done;
-      input_default = Option.fold ~none:Value.Null ~some:default_value input;
-      output_default = default_value output;
-    }
-  in
-  let start () =
-    Effect.Deep.match_with body ()
-      {
-        retc =
-          (fun flow ->
-            generator.state <- Done;
-            match flow with
-            | Normal -> generator.output_default
-            | Return _ | Break -> invariantf "abrupt flow escaped a generator");
-        exnc =
-          (fun exn ->
-            generator.state <- Done;
-            raise exn);
-        effc =
-          (fun (type a) (eff : a Effect.t) ->
-            match eff with
-            | Yield value ->
-                Some
-                  (fun (k : (a, Value.t) Effect.Deep.continuation) ->
-                    generator.state <-
-                      Suspended (fun sent -> Effect.Deep.continue k sent);
-                    value)
-            | _ -> None);
-      }
-  in
-  generator.state <- Fresh start;
-  Value.Generator generator
+(* Each generator runs its body under its own deep handler, so a yield returns
+   to whoever resumed that generator, even from inside another generator. *)
+let handler (g : Value.generator) : (unit, Value.t) Effect.Deep.handler =
+  {
+    retc =
+      (fun () ->
+        g.state <- Done;
+        g.output_default);
+    (* An abort ends the program, so the state no longer matters. *)
+    exnc = raise;
+    effc =
+      (fun (type a) (eff : a Effect.t) ->
+        match eff with
+        | Suspend value ->
+            Some
+              (fun (k : (a, Value.t) Effect.Deep.continuation) ->
+                g.state <- Suspended k;
+                value)
+        | _ -> None);
+  }
 
 let resume_generator (g : Value.generator) sent =
-  let resume =
+  let run =
     match (g.state, sent) with
     | Done, _ -> raise (Runtime_abort Runtime_error.generator_exhausted)
     | Running, _ -> raise (Runtime_abort Runtime_error.generator_running)
     | Fresh _, Some _ ->
         raise (Runtime_abort Runtime_error.generator_fresh_send)
-    | Fresh start, None -> start
-    | Suspended resume, sent ->
-        let value = Option.value sent ~default:g.input_default in
-        fun () -> resume value
+    | Fresh body, None -> fun () -> Effect.Deep.match_with body () (handler g)
+    | Suspended k, sent ->
+        fun () ->
+          Effect.Deep.continue k (Option.value sent ~default:g.input_default)
   in
   g.state <- Running;
-  try resume ()
-  with exn ->
-    g.state <- Done;
-    raise exn
+  run ()
 
 let generator_call g name actuals =
   match (name, actuals) with
@@ -357,7 +336,19 @@ and call_method rt receiver (meth : Dast.Method.t) actuals =
       let fr = make_frame this meth.formals meth.locals actuals in
       match meth.target.ret with
       | Ty.Gen { input; output } ->
-          make_generator ~input ~output (fun () -> exec_block rt fr body)
+          let body () =
+            match exec_block rt fr body with
+            | Normal -> ()
+            | Return _ | Break ->
+                invariantf "generator '%s' ended abruptly" meth.target.name
+          in
+          Value.Generator
+            {
+              state = Fresh body;
+              input_default =
+                Option.fold ~none:Value.Null ~some:default_value input;
+              output_default = default_value output;
+            }
       | _ -> (
           match exec_block rt fr body with
           | Return value -> value
@@ -431,10 +422,10 @@ and exec_stmt rt fr (s : Dast.Stmt.t) =
       loop ()
   | Break -> Break
   | Yield expr ->
-      ignore (Effect.perform (Yield (eval_expr rt fr expr)));
+      ignore (Effect.perform (Suspend (eval_expr rt fr expr)));
       Normal
   | Receive (target, expr) ->
-      let sent = Effect.perform (Yield (eval_expr rt fr expr)) in
+      let sent = Effect.perform (Suspend (eval_expr rt fr expr)) in
       set_target fr target sent;
       Normal
   | Return expr -> Return (eval_expr rt fr expr)

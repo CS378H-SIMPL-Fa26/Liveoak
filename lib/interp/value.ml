@@ -1,8 +1,9 @@
 type object_ = { class_name : string; fields : t array }
 and output = Stdout | Stderr
 
-(* Only the current thunk/continuation owns the suspended frame. Replacing
-   state with Running or Done releases that reference. *)
+(* The state alone holds the generator's frame: [Fresh] through the unstarted
+   body, [Suspended] through the continuation of the yield it stopped at, which
+   is resumed at most once. [Running] and [Done] release it. *)
 and generator = {
   mutable state : generator_state;
   input_default : t;
@@ -10,8 +11,8 @@ and generator = {
 }
 
 and generator_state =
-  | Fresh of (unit -> t)
-  | Suspended of (t -> t)
+  | Fresh of (unit -> unit)
+  | Suspended of (t, t) Effect.Deep.continuation
   | Running
   | Done
 
