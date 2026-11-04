@@ -66,13 +66,10 @@ let resume_generator (g : Value.generator) sent =
   g.state <- Running;
   run ()
 
-let generator_call g name actuals =
-  match (name, actuals) with
-  | "done", [] ->
-      Value.Bool (match g.Value.state with Done -> true | _ -> false)
-  | "next", [] -> resume_generator g None
-  | "send", [ value ] -> resume_generator g (Some value)
-  | _ -> invariantf "invalid generator protocol call"
+let expect_generator ~op : Value.t -> Value.generator = function
+  | Generator g -> g
+  | Null -> raise (Runtime_abort (Runtime_error.null_receiver op))
+  | _ -> invariantf "generator operand is not a generator"
 
 let get_binding fr : Dast.Binding.t -> Value.t = function
   | Local v -> fr.slots.(v.slot)
@@ -285,6 +282,15 @@ let rec eval_expr rt fr (e : Dast.Expr.t) =
       if bool_value (eval_expr rt fr condition) then eval_expr rt fr yes
       else eval_expr rt fr no
   | Prim (prim, operands) -> apply_prim rt prim (eval_exprs rt fr operands)
+  | Resume (generator, sent) ->
+      let generator = eval_expr rt fr generator in
+      let sent = Option.map (eval_expr rt fr) sent in
+      let op = if Option.is_some sent then "send" else "next" in
+      resume_generator (expect_generator ~op generator) sent
+  | Is_done generator -> (
+      match (expect_generator ~op:"done" (eval_expr rt fr generator)).state with
+      | Done -> Bool true
+      | Fresh _ | Suspended _ | Running -> Bool false)
 
 (* Left to right; [::] would let OCaml evaluate the tail first. *)
 and eval_exprs rt fr = function
@@ -299,20 +305,17 @@ and invoke rt fr (call : Dast.Expr.call) =
   (match receiver with
   | Null -> raise (Runtime_abort (Runtime_error.null_receiver call.target.name))
   | _ -> ());
-  match receiver with
-  | Generator generator -> generator_call generator call.target.name actuals
-  | _ ->
-      let meth =
-        match (call.dispatch, receiver) with
-        | Virtual, Object obj ->
-            Layout.method_body rt
-              (Layout.dispatch rt ~runtime_class:obj.class_name
-                 ~name:call.target.name)
-        | Virtual, (Input | Output _) | Direct, _ ->
-            Layout.method_body rt call.target
-        | Virtual, _ -> invariantf "virtual receiver is not an object"
-      in
-      call_method rt receiver meth actuals
+  let meth =
+    match (call.dispatch, receiver) with
+    | Virtual, Object obj ->
+        Layout.method_body rt
+          (Layout.dispatch rt ~runtime_class:obj.class_name
+             ~name:call.target.name)
+    | Virtual, (Input | Output _) | Direct, _ ->
+        Layout.method_body rt call.target
+    | Virtual, _ -> invariantf "virtual receiver is not an object"
+  in
+  call_method rt receiver meth actuals
 
 and make_frame this formals locals actuals =
   if List.length formals <> List.length actuals then invariantf "arity mismatch";

@@ -108,6 +108,11 @@ module Expr : sig
     | InstanceOf of t * string
         (** [ty] is bool: whether the operand is non-null and its runtime class
             is the named class or a descendant. *)
+    | Resume of t * t option
+        (** [g.next()] ([None]) or [g.send(a)] ([Some a]): evaluate [g], then
+            [a]; abort if [g] is null; run it to its next yield. [ty] is the
+            generator's output type. *)
+    | Is_done of t  (** [g.done()]: [ty] is bool; aborts if [g] is null. *)
 
   and cast = Upcast | Downcast
 
@@ -117,8 +122,7 @@ module Expr : sig
     actuals : t list;
     dispatch : dispatch;
   }
-  (** For a class receiver, its class is the target owner or a descendant.
-      Generator receivers use a synthetic protocol signature selected by type.
+  (** The receiver's class is the target owner or one of its descendants.
       Actuals have been checked against the target signature. Evaluate receiver
       first, then actuals left-to-right; a virtual call still checks for a null
       receiver at runtime. *)

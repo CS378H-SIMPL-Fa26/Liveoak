@@ -75,6 +75,10 @@ module Expr : sig
     | Binary of binop * t * t
     | Cond of t * t * t
     | Prim of prim * t list  (** Operands evaluate left to right. *)
+    | Resume of t * t option
+        (** [g.next()] ([None]) or [g.send(a)] ([Some a]), as in the typed tree.
+        *)
+    | Is_done of t  (** [g.done()], as in the typed tree. *)
 
   and call = {
     receiver : t;

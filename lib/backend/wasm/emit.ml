@@ -95,6 +95,7 @@ let rec expr env (e : Dast.Expr.t) : Body.t * env =
   | Prim (p, es) ->
       let code, env = operands env es in
       (code @ prim p, env)
+  | Resume _ | Is_done _ -> Dast.unsupported_generator ~loc:e.loc
 
 (* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
    neither the check nor the vtable. *)

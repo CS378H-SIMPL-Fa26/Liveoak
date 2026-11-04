@@ -33,6 +33,8 @@ module Expr = struct
     | Binary of binop * t * t
     | Cond of t * t * t
     | Prim of prim * t list
+    | Resume of t * t option
+    | Is_done of t
 
   and call = {
     receiver : t;
@@ -158,6 +160,10 @@ let rec sexp_of_expr (e : Expr.t) : Sexp.t =
         Sexp.list
           [ "prim"; Expr.string_of_prim prim ]
           (List.map sexp_of_expr args)
+    | Resume (g, None) -> Sexp.list [ "next" ] [ sexp_of_expr g ]
+    | Resume (g, Some v) ->
+        Sexp.list [ "send" ] [ sexp_of_expr g; sexp_of_expr v ]
+    | Is_done g -> Sexp.list [ "done" ] [ sexp_of_expr g ]
   in
   Sexp.list [ "typed"; Ty.to_string e.ty ] [ desc ]
 

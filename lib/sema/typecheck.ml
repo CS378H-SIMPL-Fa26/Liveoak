@@ -164,6 +164,16 @@ let constructor_ref ctx ~loc owner arity : Constructor_ref.t =
 
 let expr ~loc ty desc : Expr.t = { desc; ty; loc }
 
+(* g.next(), g.done() and g.send(a) resolve on the generator's type. *)
+let generator_signature ~loc (generator : Expr.t) name =
+  match (generator.ty, name) with
+  | Ty.Gen { output; _ }, "next" -> ([], output)
+  | Ty.Gen _, "done" -> ([], Ty.Bool)
+  | Ty.Gen { input = Some input; output }, "send" -> ([ input ], output)
+  | ty, _ ->
+      Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
+        "type '%s' has no method '%s'" (Ty.to_string ty) name
+
 let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
   let loc = source.loc in
   match source.desc with
@@ -183,9 +193,15 @@ let rec infer_expr ctx (source : Ast.Expr.t) : Expr.t =
           target.params args
       in
       expr ~loc (Ty.Class owner) (New (target, actuals))
-  | MethodCall (receiver, name, args) ->
-      let call = check_call ctx ~loc ~as_statement:false receiver name args in
-      expr ~loc call.target.ret (MethodCall call)
+  | MethodCall (receiver, name, args) -> (
+      let receiver = infer_receiver ctx receiver in
+      match receiver.ty with
+      | Ty.Gen _ -> check_generator ctx ~loc receiver name args
+      | _ ->
+          let call =
+            check_call ctx ~loc ~as_statement:false receiver name args
+          in
+          expr ~loc call.target.ret (MethodCall call))
   | SuperCall (name, args) ->
       let call = check_super_call ctx ~loc ~as_statement:false name args in
       expr ~loc call.target.ret (MethodCall call)
@@ -263,26 +279,30 @@ and check_actuals ctx ~loc ~context params args =
         ty arg)
     (List.combine params args)
 
-and check_call ctx ~loc ~as_statement receiver name args : Expr.call =
-  (match receiver.Ast.Expr.desc with
+and infer_receiver ctx (receiver : Ast.Expr.t) : Expr.t =
+  (match receiver.desc with
   | Null ->
       Diag.errorf ~code:Error_code.E_NULL_LITERAL_RECEIVER ~loc:receiver.loc
         "a null literal cannot be a method receiver"
   | _ -> ());
-  let receiver = infer_expr ctx receiver in
-  let sg : Symtab.Method_sig.t =
+  infer_expr ctx receiver
+
+and check_generator ctx ~loc (generator : Expr.t) name args : Expr.t =
+  let params, ret = generator_signature ~loc generator name in
+  let context = Printf.sprintf "'%s.%s'" (Ty.to_string generator.ty) name in
+  let desc : Expr.kind =
+    match (name, check_actuals ctx ~loc ~context params args) with
+    | "next", [] -> Resume (generator, None)
+    | "send", [ value ] -> Resume (generator, Some value)
+    | "done", [] -> Is_done generator
+    | _ -> internal ~loc "generator operation arity"
+  in
+  expr ~loc ret desc
+
+and check_call ctx ~loc ~as_statement (receiver : Expr.t) name args : Expr.call
+    =
+  let sg =
     match receiver.ty with
-    | Ty.Gen { input; output } ->
-        let formals, ret =
-          match (name, input) with
-          | "next", _ -> ([], output)
-          | "done", _ -> ([], Ty.Bool)
-          | "send", Some input -> ([ input ], output)
-          | _ ->
-              Diag.errorf ~code:Error_code.E_UNKNOWN_METHOD ~loc
-                "type '%s' has no method '%s'" (Ty.to_string receiver.ty) name
-        in
-        { owner = Ty.to_string receiver.ty; formals; ret; loc }
     | Ty.Class owner -> (
         match Symtab.lookup_method ctx.symbols ~owner ~name with
         | Some sg -> sg
@@ -344,8 +364,18 @@ let rec check_stmt ctx (s : Ast.Stmt.t) : Stmt.t =
           target_of_binding ~loc name (lookup_binding ctx ~loc name)
         in
         check_assignment ctx target value
-    | CallStmt (receiver, name, args) ->
-        CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+    | CallStmt (receiver, name, args) -> (
+        let receiver = infer_receiver ctx receiver in
+        match receiver.ty with
+        | Ty.Gen _ ->
+            (* Every generator operation returns a value. *)
+            ignore (generator_signature ~loc receiver name);
+            Diag.errorf ~code:Error_code.E_NONVOID_CALL_AS_STATEMENT ~loc
+              "generator operation '%s.%s' cannot be used as a statement"
+              (Ty.to_string receiver.ty) name
+        | _ ->
+            CallStmt (check_call ctx ~loc ~as_statement:true receiver name args)
+        )
     | SuperCallStmt (name, args) ->
         CallStmt (check_super_call ctx ~loc ~as_statement:true name args)
     | If (condition, yes, no) ->
