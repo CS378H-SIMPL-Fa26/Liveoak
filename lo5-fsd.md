@@ -50,12 +50,10 @@ futures, where our consumer resumes synchronously.
 ## 4. Static semantics
 
 `gen T` and `gen (S) T` are well-formed iff `T` and `S` are well-formed and not
-`void` (so `gen gen int` is legal). `gen T` is output-only; `gen (S) T` also
-receives `S`s. Both are reference types: `null` $\le$ both and is their
-default. Write `gen [(S)] T` for either, $\Gamma; R \vdash s$ for "statement
-$s$ checks in a method with declared return type $R$", and $\le$ for LO-4
-assignment compatibility. On any `g : gen [(S)] T`, `g.next() : T` and
-`g.done() : bool`; further:
+`void` (so `gen gen int` is legal). Both are reference types: `null` $\le$
+both and is their default. Write `gen [(S)] T` for either,
+$\Gamma; R \vdash s$ for "statement $s$ checks in a method with declared
+return type $R$", and $\le$ for LO-4 assignment compatibility.
 
 $$\frac{R = \texttt{gen}\,[(S)]\ T \quad \Gamma \vdash e : T' \quad T' \le T}{\Gamma; R \vdash \texttt{yield}\ e\texttt{;}}\ (\text{Yield})$$
 
@@ -82,13 +80,13 @@ Overrides stay invariant: an override repeats the exact type
 (`E_OVERRIDE_SIGNATURE_MISMATCH`).
 
 `E_RETURN_MISSING` exempts `gen` bodies; `E_RECEIVER_NOT_CLASS_TYPE` admits
-`gen` receivers; a failed $S \le U$ in Recv or $S' \le S$ in Send is
-`E_ASSIGN_TYPE_MISMATCH` or `E_ACTUAL_TYPE_MISMATCH`. Casts and `instanceof` do not admit `gen`: `((gen A) e)`
-parses (P29 takes a `Type`) but is `E_CAST_TARGET_NOT_CLASS`, and a `gen`
-operand is `E_CAST_SOURCE_NOT_CLASS` or `E_INSTANCEOF_SOURCE_NOT_CLASS`.
-Scoping is unchanged. `next`/`done`, and
-`send` on a `gen (S) T`, resolve type-directed on a `gen` receiver; any other
-name is `E_UNKNOWN_METHOD`.
+`gen` receivers; a failed $S \le U$ in Recv is `E_ASSIGN_TYPE_MISMATCH` and
+a failed $S' \le S$ in Send is `E_ACTUAL_TYPE_MISMATCH`. Casts and
+`instanceof` do not admit `gen`: `((gen A) e)` parses (P29 takes a `Type`)
+but is `E_CAST_TARGET_NOT_CLASS`, and a `gen` operand is
+`E_CAST_SOURCE_NOT_CLASS` or `E_INSTANCEOF_SOURCE_NOT_CLASS`. Scoping is
+unchanged. A method name on a `gen` receiver that no rule above types is
+`E_UNKNOWN_METHOD`.
 
 | Condition | Code |
 |-----------|------|
@@ -99,25 +97,13 @@ name is `E_UNKNOWN_METHOD`.
 | `return e;` in a `gen` body | `E_RETURN_IN_GENERATOR` (new) |
 | generator call, `g.next()` or `g.send(a)` as a statement | `E_NONVOID_CALL_AS_STATEMENT` |
 
-**Well-formed and ill-formed pair.** The following complete program is
-well-formed: `yield` occurs in a generator method with output type `int`.
+**Example pair.** The first program is well-formed; the second is rejected
+with `E_YIELD_OUTSIDE_GENERATOR` (test 9). Its `return 0;` rules out
+`E_RETURN_MISSING` as the cause.
 
 ```text
-class Main() {
-  gen int values() { yield 1; }
-  int main() { return 0; }
-}
-```
-
-The corresponding ordinary method is ill-formed and must be rejected with
-`E_YIELD_OUTSIDE_GENERATOR`, as in test 9. Its final return ensures that
-missing-return checking is not the reason for rejection.
-
-```text
-class Main() {
-  int values() { yield 1; return 0; }
-  int main() { return 0; }
-}
+class Main() { gen int values() { yield 1; }            int main() { return 0; } }
+class Main() { int values()     { yield 1; return 0; }  int main() { return 0; } }
 ```
 
 ## 5. Dynamic semantics
@@ -140,135 +126,143 @@ abort with 102.
   except that Fresh runs the body from its start instead of aborting.
 - **`g.done()`.** `true` iff Done. Runs nothing.
 
-The generator body's side effects occur only inside `next` and `send`, up
-to and including evaluation of the returned `yield` operand. Receiver and
-argument expressions are evaluated eagerly when the generator is created;
-their own side effects are not deferred. Given
+The body's side effects occur only inside `next` and `send`, up to and
+including evaluation of the returned `yield` operand. Given
 `gen int one() { out.print_string("a"); yield 1; out.print_string("b"); }`,
 the code `x = g.next(); while ((! g.done())) { out.print_string("x"); out.print_int(x); x = g.next(); }`
 prints `ax1b`: the `b` is printed by the second `next`, which returns 0 and
 sets Done.
 
 **Other effects.** Field reads in the body see values at resume time;
-formals and locals are private to each generator. Creation performs one
-`lo_alloc` for the generator frame, in addition to allocations caused by
-evaluating the receiver and arguments. Suspension and resumption themselves
-allocate nothing; body expressions and calls may allocate normally. A live
-generator keeps `this` and its saved pointer fields reachable; on Done it
-clears them. `yield` may sit inside `while` and `if`; resumption
-re-enters the loop mid-iteration. `break` is unchanged; `return` is illegal
+formals and locals are private to each generator. Creation does one
+`lo_alloc`; suspending and resuming allocate nothing. `return` is illegal
 (§4), so a body finishes only by running off its end.
 
 ### Formal execution rules
 
-Let $H$ be the heap and let a generator reference $g$ identify a record
-$H(g)=(\rho,q,K,x)$. The environment $\rho$ holds the original receiver,
-parameters and locals; $q$ is the state; $K$ is the remaining computation;
-and $x$ is the pending receive target, or $\bot$ for a plain `yield`.
-The statically known output and input types are $T$ and $S$; for a plain
-`gen T`, the input is the dummy value $\bullet$ and is never assigned.
-Write $d(U)$ for LO's default of type $U$: 0, false, the empty string, or
-null for class and generator references. Define $d(S)=\bullet$ when there
-is no input type.
+**Records.** A generator reference $g$ names a heap record
+$H(g)=(\rho,q,K,x)$: environment $\rho$ (`this`, formals, locals), state
+$q$, continuation $K$, and pending receive target $x$ or $\bot$. $K$
+stands for the prose's suspension point $k$, so the state is written just
+$\mathsf{Suspended}$. $T$ and $S$ are the output and input types; $d(U)$ is
+LO's default of type $U$ (0, false, the empty string, or null), and
+$d(S)=\bullet$, never assigned, for a plain `gen T`.
 
-The transition $\langle H;C\rangle\longrightarrow\langle H';C'\rangle$
-is one execution step. $\operatorname{run}(g,K)$ executes the generator
-body under its saved environment; $\operatorname{result}(v)$ returns to
-the caller. Ordinary LO-4 statement steps, calls and expression evaluation
-apply unchanged while $q=\mathsf{Running}$. $K$ includes the surrounding
-loop/branch continuation, so resuming after a yield does not restart an
-enclosing loop. $H[g.q\mapsto q']$ updates only that record's state.
-An abort is terminal and propagates through the calling computation.
+**Continuations.** $K ::= \epsilon \mid s;K \mid \operatorname{loop}(c,b);K$,
+where $\operatorname{loop}(c,b)$ marks the end of an iteration of
+`while (c) b`, and $b;K$ prepends block $b$'s statements. Saving the loop
+markers in $K$ lets a resumed body re-enter a loop mid-iteration and lets
+`break` find its loop.
 
-**Creation.** Evaluate the receiver and then all actuals left to right,
-before the null check. Let $K_m$ be the body selected by normal method
-dispatch, and let $\rho_0$ bind `this` to $r$, formals to $\bar v$, and
-locals to their defaults. The evaluation premise below is ordinary
-expression evaluation and does not execute $K_m$.
+**Step relations.** $\langle H;C\rangle\longrightarrow\langle H';C'\rangle$
+steps a generator operation $C$ on evaluated operands: a creation
+$r.m(\bar v)$, $\operatorname{next}(g)$,
+$\operatorname{send}(g,v)$, $\operatorname{done}(g)$, or
+$\operatorname{run}(g,K)$ (the body of $g$ executing $K$), ending in
+$\operatorname{result}(v)$. $\langle H,\rho,K\rangle\Rightarrow\langle
+H',\rho',K'\rangle$ is one statement step, with LO-4's meaning for
+assignments, call statements and `if`, plus the loop rules below.
+$\operatorname{eval}(H,\rho,e)=(H',v)$ is LO-4's left-to-right evaluation;
+it never changes $\rho$. Generator operations appear only inside
+expressions (§4). $\operatorname{eval}$ evaluates an operation's operands
+left to right (receiver, then arguments), then runs it to completion: it
+gives $(H',v)$ iff $\langle H;C\rangle\longrightarrow^{*}\langle
+H';\operatorname{result}(v)\rangle$, so the rules need no evaluation
+context. An abort anywhere, including in a premise, ends the program.
 
-$$\frac{\operatorname{eval}_{L\to R}(H,o,\bar a)=(H_1,r,\bar v)
-\quad r\ne\mathsf{null}\quad g\notin\operatorname{dom}(H_1)}
-{\langle H;o.m(\bar a)\rangle\longrightarrow
- \langle H_1[g\mapsto(\rho_0,\mathsf{Fresh},K_m,\bot)];
- \operatorname{result}(g)\rangle}\ (\text{Create})$$
+**Loops.** $\operatorname{brk}$ drops everything through the innermost
+loop marker: $\operatorname{brk}(s;K)=\operatorname{brk}(K)$,
+$\operatorname{brk}(\operatorname{loop}(c,b);K)=K$.
 
-A null receiver instead aborts with 102 after those evaluations. For
-`next`, `send` and `done`, evaluate the generator receiver first; for
-`send`, also evaluate its argument before applying the state rules below.
-Those rules therefore operate on already evaluated references and values.
+$$\frac{\operatorname{eval}(H,\rho,c)=(H_1,\mathsf{true})}
+{\langle H,\rho,\texttt{while}\,(c)\,b;K\rangle\Rightarrow
+ \langle H_1,\rho,b;\operatorname{loop}(c,b);K\rangle}\ (\text{E-WhileT})$$
 
-**First next.** Only `next` may start a Fresh generator. It sets Running
-before the first body statement, so a recursive attempt to resume it is
-detected.
+$$\frac{\operatorname{eval}(H,\rho,c)=(H_1,\mathsf{false})}
+{\langle H,\rho,\texttt{while}\,(c)\,b;K\rangle\Rightarrow
+ \langle H_1,\rho,K\rangle}\ (\text{E-WhileF})$$
+
+$$\frac{}{\langle H,\rho,\operatorname{loop}(c,b);K\rangle\Rightarrow
+ \langle H,\rho,\texttt{while}\,(c)\,b;K\rangle}\ (\text{E-Loop})
+\qquad
+\frac{}{\langle H,\rho,\texttt{break;}\,K\rangle\Rightarrow
+ \langle H,\rho,\operatorname{brk}(K)\rangle}\ (\text{E-Break})$$
+
+**Body steps.** $Y$ ranges over `yield e;` (with $x=\bot$) and
+`x = yield e;`; $\Rightarrow$ has no step for a $Y$. While Running, the
+saved $K_0$ is stale; Yield and Complete replace it.
+
+$$\frac{H(g)=(\rho,\mathsf{Running},K_0,\bot)\quad
+ \langle H,\rho,K\rangle\Rightarrow\langle H',\rho',K'\rangle}
+{\langle H;\operatorname{run}(g,K)\rangle\longrightarrow
+ \langle H'[g.\rho\mapsto\rho'];\operatorname{run}(g,K')\rangle}\ (\text{E-Stmt})$$
+
+**Creation.** $K_m$ is the body of $m$ in the runtime class of $r$ (the
+static target for `super.m(...)`); $\rho_0$ binds `this` to $r$, the
+formals to $\bar v$, and each local of type $U$ to $d(U)$.
+
+$$\frac{r\ne\mathsf{null}\quad g\notin\operatorname{dom}(H)}
+{\langle H;r.m(\bar v)\rangle\longrightarrow
+ \langle H[g\mapsto(\rho_0,\mathsf{Fresh},K_m,\bot)];
+ \operatorname{result}(g)\rangle}\ (\text{E-Create})$$
+
+**Start and resume.** Start sets Running before the first statement, so a
+recursive resume hits E-Reentry. $R$ is $\operatorname{next}(g)$,
+delivering $w=d(S)$, or $\operatorname{send}(g,v)$, delivering $w=v$.
+$D(H,g,w)$ delivers $w$ to a suspended record
+$H(g)=(\rho,\mathsf{Suspended},K,x)$:
+$D(H,g,w)=H'[g\mapsto(\rho',\mathsf{Running},K,\bot)]$, where
+
+- $x=\bot$: $\rho'=\rho$, $H'=H$;
+- $x$ is a formal or local: $\rho'=\rho[x\mapsto w]$, $H'=H$;
+- $x$ is a field $f$: $\rho'=\rho$, $H'=H[\rho(\texttt{this}).f\mapsto w]$.
 
 $$\frac{H(g)=(\rho,\mathsf{Fresh},K,\bot)}
 {\langle H;\operatorname{next}(g)\rangle\longrightarrow
  \langle H[g.q\mapsto\mathsf{Running}];\operatorname{run}(g,K)\rangle}
-\ (\text{Start})$$
+\ (\text{E-Start})
+\qquad
+\frac{H(g)=(\rho,\mathsf{Suspended},K,x)}
+{\langle H;R\rangle\longrightarrow
+ \langle D(H,g,w);\operatorname{run}(g,K)\rangle}\ (\text{E-Next, E-Send})$$
 
-**Resumption.** For a suspended record, let $D(H,g,w)$ set Running and
-perform the saved assignment $x:=w$ if $x\ne\bot$; otherwise it ignores
-$w$. This assignment follows ordinary LO assignment semantics, including
-field stores through the saved original receiver, and clears the pending
-target. The two rules differ only in the delivered value.
+**Yield, completion, done.** $\rho_\emptyset$ is $\rho$ with `this` and
+every reference-typed formal and local set to null. The default returned
+on completion is not a sentinel; callers check `done()`.
 
-$$\frac{H(g)=(\rho,\mathsf{Suspended}(k),K,x)
-\quad H'=D(H,g,d(S))}
-{\langle H;\operatorname{next}(g)\rangle\longrightarrow
- \langle H';\operatorname{run}(g,K)\rangle}\ (\text{Next})$$
-
-$$\frac{H(g)=(\rho,\mathsf{Suspended}(k),K,x)
-\quad H'=D(H,g,v)}
-{\langle H;\operatorname{send}(g,v)\rangle\longrightarrow
- \langle H';\operatorname{run}(g,K)\rangle}\ (\text{Send})$$
-
-**Yield.** Let $Y$ be `yield e;` with $x=\bot$, or `x = yield e;`
-with that receive target. Label this suspension point $k$. Evaluate $e$
-exactly once while Running, including all its side effects. If evaluation
-produces heap $H_1$ and value $v$, let $\rho_1$ be the resulting saved
-environment. The assignment to $x$, if any, waits for the next resume.
-
-$$\frac{H(g).q=\mathsf{Running}\quad
-\operatorname{eval}(H,H(g).\rho,e)=(H_1,v)}
+$$\frac{H(g)=(\rho,\mathsf{Running},K_0,\bot)\quad
+\operatorname{eval}(H,\rho,e)=(H_1,v)}
 {\langle H;\operatorname{run}(g,Y;K)\rangle\longrightarrow
- \langle H_1[g\mapsto(\rho_1,\mathsf{Suspended}(k),K,x)];
- \operatorname{result}(v)\rangle}\ (\text{Yield})$$
+ \langle H_1[g\mapsto(\rho,\mathsf{Suspended},K,x)];
+ \operatorname{result}(v)\rangle}\ (\text{E-Yield})$$
 
-**Completion and observation.** Let $\rho_\emptyset$ clear the saved
-receiver and all reference-valued parameters and locals. Running off the
-end, written $\epsilon$, completes the generator and returns the output
-default. `done` reads the state without running the body or changing it.
-
-$$\frac{H(g).q=\mathsf{Running}}
+$$\frac{H(g)=(\rho,\mathsf{Running},K_0,\bot)}
 {\langle H;\operatorname{run}(g,\epsilon)\rangle\longrightarrow
  \langle H[g\mapsto(\rho_\emptyset,\mathsf{Done},\epsilon,\bot)];
- \operatorname{result}(d(T))\rangle}\ (\text{Complete})$$
+ \operatorname{result}(d(T))\rangle}\ (\text{E-Complete})$$
 
-$$\frac{g\ne\mathsf{null}\quad H(g).q=q}
+$$\frac{H(g).q=q}
 {\langle H;\operatorname{done}(g)\rangle\longrightarrow
- \langle H;\operatorname{result}(q=\mathsf{Done})\rangle}\ (\text{Done})$$
+ \langle H;\operatorname{result}(q=\mathsf{Done})\rangle}\ (\text{E-Done})$$
 
-Returning the last yielded value leaves the generator Suspended, not Done.
-Completion is observed only when a later resume reaches the end. The
-returned default is not a sentinel: callers inspect `done()` to distinguish
-completion from a legitimate yielded default value.
-
-**Aborts.** In the first two rules, $R$ is either `next(g)` or `send(g,v)`.
-The third rejects every `send` on a Fresh generator, even if its argument
-equals the input default. A null `next`, `send` or `done` receiver instead
-aborts with the existing null-dispatch signal 102.
+**Aborts.** The three protocol aborts, then null receivers.
 
 $$\frac{H(g).q=\mathsf{Done}}
 {\langle H;R\rangle\longrightarrow\operatorname{abort}(103)}
-\ (\text{Exhausted})$$
-
-$$\frac{H(g).q=\mathsf{Running}}
+\ (\text{E-Exhausted})
+\qquad
+\frac{H(g).q=\mathsf{Running}}
 {\langle H;R\rangle\longrightarrow\operatorname{abort}(104)}
-\ (\text{Reentry})$$
+\ (\text{E-Reentry})$$
 
 $$\frac{H(g).q=\mathsf{Fresh}}
 {\langle H;\operatorname{send}(g,v)\rangle\longrightarrow
- \operatorname{abort}(105)}\ (\text{UnstartedSend})$$
+ \operatorname{abort}(105)}\ (\text{E-UnstartedSend})$$
+
+$$\frac{C\in\{\mathsf{null}.m(\bar v),\ \operatorname{next}(\mathsf{null}),\
+ \operatorname{send}(\mathsf{null},v),\ \operatorname{done}(\mathsf{null})\}}
+{\langle H;C\rangle\longrightarrow\operatorname{abort}(102)}
+\ (\text{E-Null})$$
 
 ## 6. Implementation impact, per component
 
@@ -277,98 +271,101 @@ $$\frac{H(g).q=\mathsf{Fresh}}
 | Lexer | minor | `gen`, `yield` at LO-5 |
 | Parser | minor | P17, P54, P55 |
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
-| Shared DAST lowering | **substantial** | synthesize heap-frame classes and ordinary factory/resume functions before layout and LOIR |
-| WASM codegen | **substantial** | implement LOIR emission with structured block dispatch |
-| Native: LOIR emission | minor | compile the generated ordinary functions and classes |
-| Native: isel, MIR liveness, linear scan, frames | none | no suspension reaches these stages |
-| Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); GC unchanged |
+| Interpreter | done | runs `yield` directly with OCaml effects (#49) |
+| LOIR lowering | minor | generator constructs, a `Suspend` terminator |
+| Generator pass | **substantial** | LOIR→LOIR: frame classes, factories, resume functions; see below |
+| WASM codegen | **high** | consume LOIR instead of DAST; Ramsey structuring, irreducibility repair; see below |
+| Native: isel, MIR liveness, linear scan, frames | none | the pass emits ordinary functions and classes |
+| Shared runtime | minor | abort helpers for exits 103–105, provisional until agreed with Group 3 and recorded in `lo-testing/error-codes.md` (ABI §3.8); GC unchanged |
 | DWARF, debugger | none | not promised |
 
-**Target commitment.** Both native x86-64 and WASM execution are committed
-targets for generators and coroutines. The shared generator transformation
-runs on DAST before class layout and LOIR generation. It eliminates `yield`
-and generator protocol operations into ordinary classes, calls, field
-accesses, conditionals, loops and returns. LOIR needs no `Suspend`
-terminator or generator-specific machine instructions.
+**Where the transformation runs.** On LOIR, between DAST lowering and both
+backends. LOIR is a CFG, so suspending ends a block, resuming jumps to the
+next, and liveness on `Loir_cfg` finds what crosses a suspension. On DAST
+we would have to flatten every loop containing a `yield` by hand and could
+only save every local.
 
-**Frame and function generation (native-lowering sketch).** Each generator
-method becomes a factory that performs ordinary virtual/direct dispatch,
-allocates one synthesized frame object, captures the original receiver and
-arguments, initializes locals, and records Fresh. Generated resume functions
-operate on that object. The object contains the receiver, parameters,
-locals, an integer continuation identifier, and running/completed state.
-Source `this` and source receiver-field accesses refer to the captured
-receiver, not to the synthesized frame's own fields.
+**The interpreter.** `interpret -lo5` runs `yield` on DAST with OCaml
+effects, storing the captured continuation (§5's $K$) in the generator. It
+shares no code with the pass, so it is our reference implementation: every
+§7 test runs on it and on both targets, and a mismatch implicates the pass
+or a backend.
 
-The initial implementation stores all source parameters and locals in frame
-fields. A later optimization may retain only values required across a
-suspension, analyzed on DAST before `yield` is eliminated. Compiler-generated
-expression temporaries are confined to one invocation; receiving is allowed
-only at a statement boundary. A suspended generator therefore retains no
-native stack-frame address or register-resident local. Generated internal
-returns implement suspension even though source `return` in a generator is
-rejected by §4.
+**Native-lowering sketch.**
 
-The transformation splits the body into continuation cases, including the
-test, body and increment portions of enclosing loops. A resume checks the
-protocol state, sets Running, delivers any input, and executes a dispatcher
-over those cases using ordinary DAST conditionals and a loop. A yield saves
-the continuation after that yield, marks Suspended, and returns its output.
-Completion marks Done, clears saved references, and returns the output
-default. `next` and `send` share this resume logic; `done` only reads state.
-This dispatcher also handles a yield nested inside an `if` or `while`
-without restarting preceding statements.
+*LOIR lowering.* A `gen` body lowers to an ordinary LOIR function plus one
+terminator, `Suspend { value; resume; receive }`. `yield e;` evaluates `e`
+into a temp and ends the block with `Suspend` on it, `resume` naming a
+fresh block with the rest of the body. `x = yield e;` also sets `receive`
+to a fresh var `r`, and the resume block starts with `x = r` (a `Copy`, or
+a barriered field store). The body ends in `Ret None`. `g.next()` and
+`g.send(a)` become a `Nullcheck` and a `Call_indirect` through the
+`resume` slot of a synthesized root class `lo.gen`; `send` first aborts with
+105 if the state is Fresh. `g.done()` loads and compares the state.
 
-For example, `gen int count(int n)` with body
-`i = 0; while ((i < n)) { yield i; i = (i + 1); }` has frame fields
-`receiver`, `n`, `i`, `pc` and protocol state. Its Fresh case initializes
-`i`; its test case either completes or yields `i`; the saved continuation
-increments `i` and returns to the test. Thus repeated resumes produce
-0 through `n - 1`, followed by one completing resume. Native codegen then
-lowers the generated DAST to ordinary LOIR and uses the existing selection,
-liveness, allocation, calling convention and frame machinery unchanged.
+*Frame classes.* Each generator method `C.m` gets a class `lo.gen.C.m`
+extending `lo.gen` (`.` never appears in an LO identifier, so these never
+clash with user names). `lo.gen` has int
+fields `state` (0 = Fresh, so a zeroed allocation starts Fresh) and `pc`,
+and one vtable slot, `resume(input)`; plain generators pass a dummy input
+so every resume has one signature, as WASM's `call_indirect` requires.
+`lo.gen.C.m` adds fields for the receiver, formals, locals and receive vars: all
+of them in the baseline, only those live into some resume block once
+liveness lands. The classes join the program's class list, so
+descriptors, vtables and pointer-offset tables are emitted as usual.
 
-**GC and barriers (A3).** Generated frame classes enter normal class layout
-and descriptor emission. Their pointer-offset tables include the captured
-receiver and every reference-valued saved field, including String and
-generator references. A reachable suspended frame keeps these references
-reachable through ordinary heap tracing; it leaves no shadow-stack frame
-registered after returning. Pointer-field mutations, including received
-references and clearing completed frames, use the existing write-barrier
-path; scalar state updates use ordinary stores. Initialization follows the
-existing allocation/default-field rules. The P3 collector is moving
-mark-compact: its barrier currently performs a store, but generated code
-still respects the barrier interface.
+*Factory.* The original method keeps its symbol and vtable slot, so
+dispatch and overriding (test 8) are unchanged. It allocates `lo.gen.C.m`,
+stores the receiver and formals, and returns the frame. Local fields stay
+zeroed: the original entry block, which only the first resume runs,
+already sets each local to its default.
 
-During creation and resume, the frame reference, receiver, arguments and
-other live pointers follow the existing shadow-stack safepoint rules.
-After any collecting call, generated code reloads updated object references
-and recomputes field addresses; it does not retain interior pointers across
-calls or suspension. The yielded pointer remains rooted across any helper
-calls before it is returned. On completion, clearing captured references
-allows their objects to be collected even when the completed generator
-itself remains reachable. No new GC algorithm or object-header format is
-needed.
+*Resume function.* `lo.gen.C.m.resume(frame, input)` holds the original blocks.
+Its entry aborts with 103 on Done and 104 on Running, sets Running, and
+branches on `pc`: case 0 to the original entry, case $k$ to a stub that
+loads the saved vars live into resume block $k$ (including the receiver,
+which stands for source `this`), copies `input` into suspension $k$'s
+receive var, if any, and jumps to the block.
 
-**LOIR-to-WASM control flow.** WASM consumes the same ordinary LOIR as the
-native backend, rather than using a separate generator transformation.
-Values are stored in WASM locals and loaded onto the operand stack for
-operations; managed references additionally obey shadow-stack rooting at
-calls. To represent labeled LOIR branches, each function uses a structured
-dispatcher loop with a local block identifier. Each case executes one LOIR
-block; an unconditional branch selects one successor, and a conditional
-branch selects one of two successors before branching back to the dispatcher.
-A nested `block`/`br_table` dispatch, or an equivalent conditional ladder,
-expresses the cases using legal WASM structured control. Returns leave the
-dispatcher through the ordinary function epilogue.
+**Where locals live.** Within an activation, in ordinary LOIR vars:
+registers or stack homes from linear scan, rooted by the existing
+shadow-stack machinery. Across a suspension, only in frame fields: each
+`Suspend` stores the vars live into its resume block, writes `pc` and
+`state = Suspended`, and returns `value`, and the stub reloads them. No
+temp crosses a suspension (§2), so a suspended generator holds no stack
+address or register. `Ret None`
+becomes completion: `state = Done`, null every pointer field (§5's
+$\rho_\emptyset$), return $d(T)$.
 
-The dispatcher's block identifier exists only during the current function
-call; the generator object's continuation identifier persists between
-resumes. WASM locals and operand-stack values are not used to preserve
-state across yields. Pointer operands are rooted before a later call can
-collect, and frame field offsets use the WASM ABI rather than native byte
-offsets. Tests 1-10 run on both targets where applicable, with WASM runtime
-aborts emitted as documented diagnostics followed by traps.
+**GC and barriers (A3).** A suspended frame is an ordinary heap object:
+its pointer-offset table covers the receiver and every saved class,
+String or `gen` field. Every
+pointer-field store the pass emits (saves, factory stores, clearing at
+completion) uses `Gc_write_barrier`; scalars use `Store`. Our sliding
+mark-compact barrier is a bare store, but emitting it keeps codegen
+collector-independent. LOIR offsets are logical indices, so the moving
+collector never sees an interior pointer, and Safepoint spills and
+reloads the frame pointer across calls like any root.
+
+**LOIR-to-WASM control flow.** WASM stays a committed target. Its emitter,
+which reads DAST today, is rewritten to consume the post-pass LOIR. Vars and temps become WASM locals, pointer-typed ones
+rooted in the shadow stack at calls as now. Structured control comes from
+Ramsey's translation ("Beyond Relooper", ICFP 2022), driven by the
+dominator tree (Cooper, Harvey and Kennedy) and `Loir_cfg`'s reverse
+postorder: a loop header becomes a `loop`, a block with several forward
+predecessors becomes an enclosing `block`, nested in reverse postorder,
+and each LOIR branch becomes a `br` to its target's label; `Ret` and
+`Abort` leave through the epilogue or the helper's trap. No dispatch
+variable or duplicated code is needed for a reducible CFG, and every
+ordinary LO function is reducible (only `if`, `while` and `break`). A
+resume function is not: its branch on `pc` enters each loop containing a
+`yield` mid-body, bypassing the header. A LOIR→LOIR step repairs this
+first, as LLVM's `WebAssemblyFixIrreducibleControlFlow` does: each
+multi-entry loop, outermost first, gets a new header through which all
+its entries and back edges pass, branching on an i32 label var that each
+predecessor sets. Only loops containing a `yield` pay for this dispatch.
+Field offsets follow the WASM ABI. On
+WASM, the 103–105 helpers write their message, then trap.
 
 ## 7. Test plan
 
@@ -417,31 +414,28 @@ coverage is retained. Cuts, in order:
 
 ## 9. Team member roles
 
-- Abhinav Peri: type checking and generator-lowering interfaces.
-- Oleg Pittman: frontend grammar, parser/lexer and static-error tests.
-- Arnav Jain: shared DAST generator lowering and native integration tests.
+- Abhinav Peri: type checking and the LOIR lowering of generator constructs
+  (`Suspend`, protocol operations).
+- Oleg Pittman: frontend grammar, parser/lexer and static-error tests; the
+  effects interpreter as the reference implementation.
+- Arnav Jain: the LOIR→LOIR generator pass (frame classes, factories,
+  resume functions) and native integration tests.
 - Noah Schell: LOIR-to-WASM control-flow emission and coroutine integration.
 - Ravi Tej Guntuku: WASM values/rooting and cross-target integration tests.
-- Emily Liang: suspension liveness and saved-frame-field optimization,
+- Emily Liang: liveness on the LOIR CFG to minimize saved frame fields,
   with all-fields frame layout as the baseline.
 
 ## 10. Risk register
 
-1. **Incorrect continuation state or lost locals across yields.** Mitigation:
-   first integrate a two-yield generator with all locals in frame fields;
-   inspect transformed DAST and state transitions; then test yields inside
-   loops/branches, independent instances, `send`, completion and every abort.
-   Small-heap tests force collection while frames retain pointers. Frame-size
-   optimization is deferred until this baseline passes.
-2. **LOIR-to-WASM migration delays integration.** Mitigation: bring up the
-   dispatcher on existing LO-4 arithmetic, branches, loops and calls before
-   integrating generators; compare native and WASM outcomes on the same
-   transformed programs. Use a conditional dispatcher before optimizing to
-   `br_table`, and preserve both targets while cutting optional features in
-   §8 if needed.
-3. **Schedule conflicts and integration bottlenecks.** Mitigation: agree on
-   frame layout, continuation cases and resume interfaces before parallel
-   implementation; pair each primary owner with a backup reviewer. Integrate
-   the minimal generator on both targets before `send` and saved-field
-   optimization, keep runnable test commands in the repository, and record
-   scope cuts when decided rather than at the final demo.
+1. **Lost state across yields.** Mitigation: bring up a two-yield generator
+   with every local saved, inspecting the transformed LOIR, and diff every
+   compiled run against the effects interpreter. Then add yields in
+   loops and branches, independent instances, `send`, completion, every
+   abort, and small-heap tests that collect while frames hold pointers.
+2. **The LOIR-to-WASM rewrite delays integration.** Mitigation: bring
+   Ramsey's translation up on the existing LO-4 programs, all reducible,
+   comparing every run against native; then add the irreducibility repair
+   and test it on yields in nested loops.
+3. **Schedule conflicts and integration bottlenecks.** Mitigation: fix the
+   frame layout and resume interface before parallel work starts and land the
+   minimal generator on both targets before `send` and liveness.
