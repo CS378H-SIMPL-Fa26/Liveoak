@@ -46,8 +46,10 @@ type t = {
   back_edges : (Loir.label * Loir.label) list;
 }
 
-let use_def = function
+let use_def ~exits = function
   | Instruction instr -> Mir.use_def instr
+  | Terminator ((Ret _ | Abort _) as terminator) ->
+      (Vreg_set.union exits (Mir.terminator_uses terminator), Vreg_set.empty)
   | Terminator terminator -> (Mir.terminator_uses terminator, Vreg_set.empty)
 
 let operations (block : Mir.block) =
@@ -56,10 +58,10 @@ let operations (block : Mir.block) =
 
 (* The block read as one operation: what it reads before writing, and
    everything it writes. *)
-let summarize block =
+let summarize ~exits block =
   List.fold_left
     (fun (use, def) operation ->
-      let use', def' = use_def operation in
+      let use', def' = use_def ~exits operation in
       (Vreg_set.union use (Vreg_set.diff use' def), Vreg_set.union def def'))
     (Vreg_set.empty, Vreg_set.empty)
     (operations block)
@@ -110,7 +112,7 @@ let solve_blocks cfg summaries =
     summaries
 
 (* Walk each block backward from its live-out set; number forward. *)
-let instruction_liveness (f : Mir.func) code blocks =
+let instruction_liveness ~exits (f : Mir.func) code blocks =
   let next = ref 1 in
   List.concat_map
     (fun label ->
@@ -125,7 +127,7 @@ let instruction_liveness (f : Mir.func) code blocks =
       let live = ref (Label_map.find label blocks).live_out in
       List.fold_left
         (fun facts (point, position, operation) ->
-          let use, def = use_def operation in
+          let use, def = use_def ~exits operation in
           let after = !live in
           let before = Vreg_set.union use (Vreg_set.diff after def) in
           live := before;
@@ -204,8 +206,9 @@ let analyze cfg (f : Mir.func) =
     List.sort compare (Cfg.labels cfg)
     <> List.sort compare (List.map fst (Label_map.bindings code))
   then invalid_arg ("machine code does not match the graph of " ^ f.name);
-  let blocks = solve_blocks cfg (Label_map.map summarize code) in
-  let instructions = instruction_liveness f code blocks in
+  let exits = Vreg_set.of_list f.keep_alive in
+  let blocks = solve_blocks cfg (Label_map.map (summarize ~exits) code) in
+  let instructions = instruction_liveness ~exits f code blocks in
   let by_point =
     List.fold_left
       (fun by_point (facts : instruction_facts) ->

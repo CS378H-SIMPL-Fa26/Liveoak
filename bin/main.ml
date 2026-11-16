@@ -249,13 +249,13 @@ let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
   loir ctx ~level src |> Liveoak_backend.Wasm.Emit.program
   |> Liveoak_backend.Wasm.Assembly.to_string
 
-let selected (ctx : Pass.ctx) ~(level : Level.t) (src : string) :
-    Native.selected =
-  loir ctx ~level src |> Pass.apply ctx Native.select_pass
+let selected (ctx : Pass.ctx) ~(level : Level.t) ~(debug : Native.debug option)
+    (src : string) : Native.selected =
+  loir ctx ~level src |> Pass.apply ctx (Native.select_pass debug)
 
 let native_assembly (ctx : Pass.ctx) ~(level : Level.t)
     ~(debug : Native.debug option) (src : string) : string =
-  selected ctx ~level src |> Pass.apply ctx (Native.x86_pass debug)
+  selected ctx ~level ~debug src |> Pass.apply ctx (Native.x86_pass debug)
 
 (* Under -g, the source as the line table names it: the path as given, relative
    to the directory the compiler runs in. *)
@@ -273,7 +273,9 @@ let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
     unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a" Native.pp_selected (selected ctx ~level src)
+      try
+        Format.printf "%a" Native.pp_selected
+          (selected ctx ~level ~debug:None src)
       with Pass.Stop -> ())
 
 let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t)

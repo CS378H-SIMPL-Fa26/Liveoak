@@ -181,7 +181,7 @@ let lookup bindings name =
   | Some ty -> ty
   | None -> invalid_arg ("instruction selection: undeclared " ^ name)
 
-let func ~literals (f : Loir.Func.t) : Mir.func =
+let func ?(keep_named = false) ~literals (f : Loir.Func.t) : Mir.func =
   let registers =
     {
       next = 0;
@@ -194,4 +194,14 @@ let func ~literals (f : Loir.Func.t) : Mir.func =
   in
   let params = List.map (fun (name, _) -> var registers name) f.params in
   let blocks = List.map (block ~literals registers) (Tree.build f) in
-  { name = f.name; params; vregs = List.rev registers.all; ret = f.ret; blocks }
+  let keep_alive =
+    if keep_named then List.map (var registers) f.named else []
+  in
+  {
+    name = f.name;
+    params;
+    vregs = List.rev registers.all;
+    ret = f.ret;
+    blocks;
+    keep_alive;
+  }

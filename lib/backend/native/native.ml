@@ -23,19 +23,29 @@ let pp_error formatter error =
   Format.fprintf formatter "native code generation in %s: %a"
     error.function_name Prepared_function.pp_error error.cause
 
-let prepare (p : Liveoak_ir.Loir.t) =
+let prepare ~debug (p : Liveoak_ir.Loir.t) =
   Core.Result.all
     (List.map
        (fun (func : Liveoak_ir.Loir.Func.t) ->
          Result.map_error
            (fun cause -> { function_name = func.name; cause })
-           (Prepared_function.create ~literals:p.literals func))
+           (Prepared_function.create ~keep_named:(Option.is_some debug)
+              ~literals:p.literals func))
        p.functions)
 
 let linear_scan prepared =
   Linear_scan.allocate
     (Prepared_function.func prepared)
     (Prepared_function.liveness prepared)
+
+(* A debug build keeps every value in its stack home, so each variable has one
+   location for the whole function. *)
+let default_allocation debug =
+  match debug with
+  | Some _ ->
+      fun prepared ->
+        Allocation.spill_everything (Prepared_function.func prepared)
+  | None -> linear_scan
 
 let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   let b = Buffer.create 16384 in
@@ -67,8 +77,9 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   X86.non_executable_stack b;
   Buffer.contents b
 
-let program ?(allocate = linear_scan) ?debug (p : Liveoak_ir.Loir.t) =
-  Result.map (assemble ~allocate ~debug p) (prepare p)
+let program ?allocate ?debug (p : Liveoak_ir.Loir.t) =
+  let allocate = Option.value allocate ~default:(default_allocation debug) in
+  Result.map (assemble ~allocate ~debug p) (prepare ~debug p)
 
 let pp_selected formatter ((_, prepared) : selected) =
   List.iter
@@ -79,11 +90,11 @@ let pp_selected formatter ((_, prepared) : selected) =
 
 (* Every failure from here on is a compiler bug: lowering built a broken
    graph, or a later stage broke an invariant of its own. *)
-let select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t =
+let select_pass debug : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"select"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:pp_selected
     ~pp_in:Liveoak_ir.Loir_print.pp (fun p ->
-      match prepare p with
+      match prepare ~debug p with
       | Ok prepared -> (p, prepared)
       | Error error ->
           Liveoak_support.Diag.errorf ~code:E_INTERNAL "%a" pp_error error)
@@ -92,4 +103,4 @@ let x86_pass debug : (selected, string) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"x86"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Format.pp_print_string
     ~pp_in:pp_selected (fun (p, prepared) ->
-      assemble ~allocate:linear_scan ~debug p prepared)
+      assemble ~allocate:(default_allocation debug) ~debug p prepared)

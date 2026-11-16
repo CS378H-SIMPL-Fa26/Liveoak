@@ -117,6 +117,7 @@ let finish builder ~params ~locals ~ret ~line =
           ret;
           blocks = List.rev builder.blocks_rev;
           line;
+          named = List.map fst (params @ locals);
         }
       in
       Ok func

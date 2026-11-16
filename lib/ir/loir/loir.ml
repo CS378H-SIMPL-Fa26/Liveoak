@@ -97,6 +97,7 @@ module Func = struct
     ret : ty;
     blocks : Block.t list;
     line : Liveoak_support.Loc.t;
+    named : var list;
   }
 end
 

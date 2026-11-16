@@ -17,16 +17,16 @@ type class_name = string
 type field_name = string
 type method_name = string
 
-(** Static information retained at an indirect call site for whole-program
-    analyses. The runtime still selects the implementation from the receiver's
-    vtable; this record only bounds the implementations that may occupy the
-    selected slot. *)
 type virtual_dispatch = {
   receiver_class : class_name;
   method_owner : class_name;
   method_name : method_name;
   slot : int;
 }
+(** Static information retained at an indirect call site for whole-program
+    analyses. The runtime still selects the implementation from the receiver's
+    vtable; this record only bounds the implementations that may occupy the
+    selected slot. *)
 
 (** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
     [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
@@ -119,6 +119,10 @@ module Func : sig
     line : Liveoak_support.Loc.t;
         (** Where the source declares it; [Loc.dummy] for a function the
             compiler makes up. *)
+    named : var list;
+        (** The variables the source names, in slot order: the receiver, the
+            formals and the hoisted locals. The rest of [locals] are join
+            variables that lowering made. *)
   }
 end
 

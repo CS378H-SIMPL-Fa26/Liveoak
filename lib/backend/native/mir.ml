@@ -69,6 +69,7 @@ type func = {
   vregs : Vreg.t list;
   ret : Loir.ty;
   blocks : block list;
+  keep_alive : Vreg.t list;
 }
 
 let address_uses = function

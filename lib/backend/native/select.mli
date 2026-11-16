@@ -7,5 +7,8 @@
     variables and the temporaries that stay registers keep their names; the
     registers the tiles introduce are fresh. *)
 
-val func : literals:string list -> Liveoak_ir.Loir.Func.t -> Mir.func
-(** [literals] are the program's pooled strings, which name their labels. *)
+val func :
+  ?keep_named:bool -> literals:string list -> Liveoak_ir.Loir.Func.t -> Mir.func
+(** [literals] are the program's pooled strings, which name their labels. With
+    [keep_named], the variables the source names stay live until the function
+    leaves. *)

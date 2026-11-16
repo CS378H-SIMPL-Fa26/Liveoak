@@ -83,6 +83,8 @@ type func = {
   vregs : Vreg.t list;  (** Every virtual register, parameters included. *)
   ret : Loir.ty;
   blocks : block list;  (** In layout order; the first is the entry. *)
+  keep_alive : Vreg.t list;
+      (** Read by every [Ret] and [Abort], so live until the function leaves. *)
 }
 
 val use_def : instr -> Vreg_set.t * Vreg_set.t
