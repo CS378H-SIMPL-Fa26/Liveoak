@@ -29,7 +29,7 @@ let lower_method layout (method_ : T.Method.t) =
         finish builder
           ~params:(("this", TPtr) :: lower_vars method_.formals)
           ~locals:(lower_vars method_.locals)
-          ~ret
+          ~ret ~line:method_.loc
       in
       Ok (Some func)
 
@@ -59,7 +59,7 @@ let lower_constructor layout (constructor : T.Constructor.t) =
   finish builder
     ~params:(("this", TPtr) :: lower_vars constructor.formals)
     ~locals:(lower_vars constructor.locals)
-    ~ret:TVoid
+    ~ret:TVoid ~line:constructor.loc
 
 let lower_start layout =
   let constructor, method_ = Layout.entry layout in
@@ -76,7 +76,7 @@ let lower_start layout =
          })
   in
   let%bind builder = terminate builder (Ret (Some (Temp result))) in
-  finish builder ~params:[] ~locals:[] ~ret:TInt
+  finish builder ~params:[] ~locals:[] ~ret:TInt ~line:Liveoak_support.Loc.dummy
 
 let lower_class layout (c : T.Class.t) : Class.t =
   {

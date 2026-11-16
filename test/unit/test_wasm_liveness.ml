@@ -17,6 +17,7 @@ let () =
       locals = [ ("saved", TPtr) ];
       temps = [ ("result", TPtr) ];
       ret = TPtr;
+      line = Liveoak_support.Loc.dummy;
       blocks =
         [
           block "entry"

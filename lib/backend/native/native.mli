@@ -21,16 +21,23 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 
+type debug = { file : string; directory : string }
+(** What a debug build knows of its source: the file's name, and the directory
+    that name is relative to. *)
+
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
 (** The program alongside every function's machine code before register
     allocation. *)
 
 val program :
   ?allocate:(Prepared_function.t -> Allocation.t) ->
+  ?debug:debug ->
   Liveoak_ir.Loir.t ->
   (string, error) result
 (** Allocates with [allocate], linear scan by default; every strategy receives
-    the same prepared function. *)
+    the same prepared function. With [debug], each function the source declares
+    maps its code to the declaring line, and the assembler builds DWARF line
+    information from that. *)
 
 val pp_error : Format.formatter -> error -> unit
 
@@ -40,5 +47,5 @@ val pp_selected : Format.formatter -> selected -> unit
 val select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
 (** Prepares every function; a failure is reported as [E_INTERNAL]. *)
 
-val x86_pass : (selected, string) Liveoak_support.Pass.t
-(** Allocates by linear scan and emits the assembly. *)
+val x86_pass : debug option -> (selected, string) Liveoak_support.Pass.t
+(** Allocates by linear scan and emits the assembly, as [program] does. *)

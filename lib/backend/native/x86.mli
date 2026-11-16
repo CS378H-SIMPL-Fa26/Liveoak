@@ -56,6 +56,15 @@ val ud2 : Buffer.t -> unit
 val text : Buffer.t -> unit
 val intel_syntax : Buffer.t -> unit
 val non_executable_stack : Buffer.t -> unit
+
+val source_file : Buffer.t -> directory:string -> string -> unit
+(** The program's one source file in the line table: file 0, the primary file,
+    with the directory its name is relative to, and file 1, which {!source_line}
+    names. *)
+
+val source_line : Buffer.t -> int -> unit
+(** The code from here on comes from this line of file 1. *)
+
 val blank : Buffer.t -> unit
 val label : Buffer.t -> string -> unit
 val global : Buffer.t -> string -> unit

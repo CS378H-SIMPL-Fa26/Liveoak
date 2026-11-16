@@ -99,6 +99,7 @@ let func : L.Func.t =
     locals = [];
     temps = [ ("result", L.TPtr) ];
     ret = L.TPtr;
+    line = Liveoak_support.Loc.dummy;
     blocks =
       [
         block "entry"
@@ -207,6 +208,7 @@ let () =
       locals = [];
       temps = [];
       ret = L.TPtr;
+      line = Liveoak_support.Loc.dummy;
       blocks =
         [
           block "entry" [] (L.Terminator.Br "loop");

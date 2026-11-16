@@ -116,6 +116,9 @@ module Func : sig
         (** Types of generated temporaries, used to identify GC roots. *)
     ret : ty;
     blocks : Block.t list;  (** The first block is the entry. *)
+    line : Liveoak_support.Loc.t;
+        (** Where the source declares it; [Loc.dummy] for a function the
+            compiler makes up. *)
   }
 end
 

@@ -96,6 +96,7 @@ module Func = struct
     temps : (temp * ty) list;
     ret : ty;
     blocks : Block.t list;
+    line : Liveoak_support.Loc.t;
   }
 end
 

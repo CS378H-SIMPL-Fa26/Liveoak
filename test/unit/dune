@@ -21,17 +21,17 @@
 (test
  (name test_linear_scan)
  (modules test_linear_scan)
- (libraries liveoak_backend liveoak_ir))
+ (libraries liveoak_support liveoak_backend liveoak_ir))
 
 (test
  (name test_native)
  (modules test_native)
- (libraries liveoak_backend liveoak_ir))
+ (libraries liveoak_support liveoak_backend liveoak_ir))
 
 (test
  (name test_gc_safepoints)
  (modules test_gc_safepoints)
- (libraries liveoak_backend liveoak_ir))
+ (libraries liveoak_support liveoak_backend liveoak_ir))
 
 (test
  (name test_parallel_move)
@@ -46,9 +46,9 @@
 (test
  (name test_wasm_liveness)
  (modules test_wasm_liveness)
- (libraries liveoak_backend liveoak_ir))
+ (libraries liveoak_support liveoak_backend liveoak_ir))
 
 (test
  (name test_wasm_control_flow)
  (modules test_wasm_control_flow)
- (libraries liveoak_backend liveoak_ir))
+ (libraries liveoak_support liveoak_backend liveoak_ir))

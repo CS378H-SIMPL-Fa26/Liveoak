@@ -20,6 +20,7 @@ let func : L.Func.t =
     locals = [];
     temps = [ ("result", L.TInt) ];
     ret = L.TInt;
+    line = Liveoak_support.Loc.dummy;
     blocks =
       [
         block "entry"

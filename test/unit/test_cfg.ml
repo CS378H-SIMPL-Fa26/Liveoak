@@ -9,7 +9,7 @@ let block ?(instrs = []) label terminator : Block.t =
 
 let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks :
     Func.t =
-  { name; params; locals; temps; ret; blocks }
+  { name; params; locals; temps; ret; blocks; line = Liveoak_support.Loc.dummy }
 
 let return_block name = block name (Terminator.Ret None)
 

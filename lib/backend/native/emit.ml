@@ -539,7 +539,8 @@ let receive_parameters ctx (f : Mir.func) =
       | In _ | At _ -> ())
     placed
 
-let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
+let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
+    =
   let frame = Frame.create f liveness allocation in
   let ctx =
     {
@@ -640,6 +641,7 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
       (Frame.roots frame)
   in
   X86.label b f.name;
+  Option.iter (X86.source_line b) line;
   X86.push b Rbp;
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
   if Frame.size frame <> 0 then

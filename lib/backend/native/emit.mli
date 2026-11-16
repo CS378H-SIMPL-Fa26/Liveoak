@@ -10,6 +10,7 @@
     jump to the block laid out next is dropped. *)
 
 val function_ :
+  ?line:int ->
   Buffer.t ->
   method_names:string list ->
   ordinal:int ->
@@ -18,4 +19,5 @@ val function_ :
   Allocation.t ->
   unit
 (** [method_names] index the null-receiver messages; [ordinal] makes the
-    function's local labels unique. *)
+    function's local labels unique. With [line], the function's code maps to
+    that line of the source in the line table. *)

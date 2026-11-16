@@ -17,6 +17,7 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
+type debug = { file : string; directory : string }
 
 let pp_error formatter error =
   Format.fprintf formatter "native code generation in %s: %a"
@@ -36,27 +37,38 @@ let linear_scan prepared =
     (Prepared_function.func prepared)
     (Prepared_function.liveness prepared)
 
-let assemble ~allocate (p : Liveoak_ir.Loir.t) prepared =
+let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   let b = Buffer.create 16384 in
   let method_names =
     Support.method_names (List.map Prepared_function.func prepared)
   in
   X86.intel_syntax b;
+  Option.iter
+    (fun { file; directory } -> X86.source_file b ~directory file)
+    debug;
   Support.emit_data b p method_names;
   Support.emit_text b;
+  (* [prepare] keeps the program's order, one prepared function each. *)
   List.iteri
-    (fun ordinal prepared ->
-      Emit.function_ b ~method_names ~ordinal
+    (fun ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) ->
+      (* GNU as drops a row for line 0, so a function the compiler makes up
+         gets no row at all. *)
+      let line =
+        match (debug, Liveoak_support.Loc.line func.line) with
+        | Some _, line when line > 0 -> Some line
+        | Some _, _ | None, _ -> None
+      in
+      Emit.function_ ?line b ~method_names ~ordinal
         (Prepared_function.func prepared)
         (Prepared_function.liveness prepared)
         (allocate prepared))
-    prepared;
+    (List.combine p.functions prepared);
   Support.emit_entry b;
   X86.non_executable_stack b;
   Buffer.contents b
 
-let program ?(allocate = linear_scan) (p : Liveoak_ir.Loir.t) =
-  Result.map (assemble ~allocate p) (prepare p)
+let program ?(allocate = linear_scan) ?debug (p : Liveoak_ir.Loir.t) =
+  Result.map (assemble ~allocate ~debug p) (prepare p)
 
 let pp_selected formatter ((_, prepared) : selected) =
   List.iter
@@ -76,8 +88,8 @@ let select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t =
       | Error error ->
           Liveoak_support.Diag.errorf ~code:E_INTERNAL "%a" pp_error error)
 
-let x86_pass : (selected, string) Liveoak_support.Pass.t =
+let x86_pass debug : (selected, string) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"x86"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Format.pp_print_string
     ~pp_in:pp_selected (fun (p, prepared) ->
-      assemble ~allocate:linear_scan p prepared)
+      assemble ~allocate:linear_scan ~debug p prepared)
