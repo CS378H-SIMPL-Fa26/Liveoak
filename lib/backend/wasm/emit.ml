@@ -1,383 +1,223 @@
-module Dast = Liveoak_ir.Dast
+module Loir = Liveoak_ir.Loir
 open Assembly
-module Layout = Liveoak_ir.Layout
-module Ty = Liveoak_frontend.Ty
 
-let unsupported_generator ~loc =
-  Liveoak_support.Diag.errorf ~code:E_INTERNAL ~loc
-    "generator code generation is not implemented; use interpret -lo5"
+let i32 n = "i32.const " ^ string_of_int n
+let address symbol = "i32.const " ^ symbol
+let literal_object bytes = Abi_constants.literal_symbol bytes ^ ".object"
 
-type env = { layout : Layout.t; frame : Frame.t; claimed : Frame.claimed }
+let offset : Loir.Offset.t -> int = function
+  | Descriptor -> 0
+  | Vtable -> Abi_constants.descriptor_vtable_offset
+  | Field index -> Abi_constants.field_offset index
+  | Slot index -> 4 * index
 
-let temporary env ty =
-  let place, claimed = Frame.temporary env.frame env.claimed ty in
-  (place, { env with claimed })
+let operand frame : Loir.Operand.t -> Body.t = function
+  | Var name -> Frame.read frame (Frame.var frame name)
+  | Temp name -> Frame.read frame (Frame.temp frame name)
+  | Global symbol -> [ address symbol ]
+  | Str bytes -> [ address (literal_object bytes) ]
+  | Int n -> [ "i32.const " ^ Int32.to_string n ]
+  | Bool b -> [ i32 (if b then 1 else 0) ]
+  | Null -> [ i32 0 ]
 
-let literal bytes =
+let binary : Loir.Instr.binop -> string = function
+  | Iadd -> "i32.add"
+  | Isub -> "i32.sub"
+  | Imul -> "i32.mul"
+  | Idiv -> "call lo.idiv"
+  | Imod -> "call lo.imod"
+  | Ilt -> "i32.lt_s"
+  | Igt -> "i32.gt_s"
+  | Ieq | Req -> "i32.eq"
+
+let instruction frame (instruction : Loir.Instr.t) =
+  let read = operand frame in
+  let write dest value = Frame.write frame (Frame.temp frame dest) value in
+  let call dest code =
+    Option.fold ~none:code ~some:(fun dest -> write dest code) dest
+  in
+  match instruction with
+  | Binary { dest; op; lhs; rhs } ->
+      write dest (read lhs @ read rhs @ [ binary op ])
+  | Unary { dest; op = Ineg; operand } ->
+      write dest ((i32 0 :: read operand) @ [ "i32.sub" ])
+  | Unary { dest; op = Not; operand } ->
+      write dest (read operand @ [ "i32.eqz" ])
+  | Copy { dest; src } -> Frame.write frame (Frame.var frame dest) (read src)
+  | Load { dest; base; offset = off } ->
+      write dest (read base @ [ "i32.load " ^ string_of_int (offset off) ])
+  | Store { base; offset = off; value } ->
+      read base @ read value @ [ "i32.store " ^ string_of_int (offset off) ]
+  | Gc_write_barrier { base; offset = off; value } ->
+      read base
+      @ [ i32 (offset off) ]
+      @ read value
+      @ [ "call lo_gc_write_barrier" ]
+  | Call { dest; callee; args } ->
+      call dest (List.concat_map read args @ [ "call " ^ callee ])
+  | Call_indirect { dest; callee; args; _ } ->
+      let signature : Signature.t =
+        { params = List.length args; results = (if dest = None then 0 else 1) }
+      in
+      call dest
+        (List.concat_map read args @ read callee
+        @ [ "call_indirect " ^ Signature.to_string signature ])
+  | Nullcheck { ptr; method_name } ->
+      read ptr @ [ "i32.eqz" ]
+      @ Body.if_
+          [
+            address (Abi_constants.literal_symbol method_name);
+            i32 (String.length method_name);
+            "call lo_abort_null_receiver";
+            "unreachable";
+          ]
+          []
+
+let cfg_result name = function
+  | Ok value -> value
+  | Error errors ->
+      Liveoak_support.Diag.errorf ~code:E_INTERNAL "Wasm CFG %s: %s" name
+        (String.concat "; "
+           (List.map (Format.asprintf "%a" Liveoak_ir.Loir_cfg.pp_error) errors))
+
+(* Repair only multi-entry loops, then translate the reducible dominator
+   tree. Symbolic branch targets become depths here, where all surrounding
+   blocks, loops and conditionals are known. The frame owns the outer return
+   block, one level beyond this lexical context. *)
+let function_ (source : Loir.Func.t) =
+  let module Cfg = Liveoak_ir.Loir_cfg in
+  let func = cfg_result source.name (Liveoak_ir.Loir_reducible.func source) in
+  let cfg = cfg_result func.name (Cfg.build func) in
+  let structured =
+    match Control_flow.of_cfg cfg with
+    | Ok structured -> structured
+    | Error _ ->
+        Liveoak_support.Diag.errorf ~code:E_INTERNAL
+          "Wasm CFG %s remains irreducible after repair" func.name
+  in
+  let frame = Frame.of_function func in
+  let branch_depth target context =
+    let rec find depth = function
+      | [] ->
+          Liveoak_support.Diag.errorf ~code:E_INTERNAL
+            "Wasm CFG %s: branch target %s is outside its lexical scope"
+            func.name target
+      | Some label :: _ when label = target -> depth
+      | _ :: rest -> find (depth + 1) rest
+    in
+    find 0 context
+  in
+  let instructions instrs = List.concat_map (instruction frame) instrs in
+  let rec emit context code = List.concat_map (node context) code
+  and node context : Control_flow.t -> Body.t = function
+    | Actions (_, instrs) -> instructions instrs
+    | Block (label, body) -> Body.block (emit (Some label :: context) body)
+    | Loop (label, body) -> Body.loop (emit (Some label :: context) body)
+    | If (cond, yes, no) ->
+        operand frame cond
+        @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
+    | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
+    | Ret (_, value) ->
+        Option.fold ~none:[]
+          ~some:(fun value ->
+            Frame.write frame (Frame.result frame) (operand frame value))
+          value
+        @ [ "br " ^ string_of_int (List.length context) ]
+    | Abort (_, callee, args) ->
+        List.concat_map (operand frame) args
+        @ [ "call " ^ callee; "unreachable" ]
+  in
+  Frame.define frame (emit [] structured @ [ "unreachable" ])
+
+let class_ (c : Loir.Class.t) =
+  let ptrs =
+    List.filter_map Fun.id
+      (List.mapi
+         (fun index (f : Loir.Field.t) ->
+           if f.ty = TPtr then Some (Abi_constants.field_offset index) else None)
+         c.fields)
+  in
+  let rodata symbol contents = { Data.symbol; section = Rodata; contents } in
   [
-    "i32.const " ^ Abi_constants.literal_symbol bytes;
-    "i32.const " ^ Int.to_string (String.length bytes);
+    rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
+    rodata
+      (Abi_constants.pointers_symbol c.name)
+      (List.map (fun o -> Data.Int32 o) ptrs);
+    rodata
+      (Abi_constants.vtable_symbol c.name)
+      (List.map
+         (fun (m : Loir.Method_ref.t) ->
+           Data.Address (Abi_constants.method_symbol ~owner:m.owner m.name))
+         c.vtable);
+    rodata
+      (Abi_constants.class_symbol c.name)
+      [
+        Address (Abi_constants.name_symbol c.name);
+        Int32 (String.length c.name);
+        (match c.parent with
+        | None -> Int32 0
+        | Some parent -> Address (Abi_constants.class_symbol parent));
+        Int32
+          (Abi_constants.header_size
+          + (4 * List.length c.fields)
+          + if c.name = "Output" then 4 else 0);
+        Address (Abi_constants.pointers_symbol c.name);
+        Int32 (List.length ptrs);
+        Int32 (List.length c.vtable);
+        Address (Abi_constants.vtable_symbol c.name);
+      ];
   ]
 
-(* ------------------------------------------------------------------------ *)
-(* Expr                                                                      *)
-
-let i32 n = "i32.const " ^ Int.to_string n
-let address symbol = "i32.const " ^ symbol
-let load offset = "i32.load " ^ Int.to_string offset
-let store offset = "i32.store " ^ Int.to_string offset
-
-let binary : Dast.Expr.binop -> Body.t = function
-  | Iadd -> [ "i32.add" ]
-  | Isub -> [ "i32.sub" ]
-  | Imul -> [ "i32.mul" ]
-  | Idiv -> [ "call lo.idiv" ]
-  | Imod -> [ "call lo.imod" ]
-  | Ilt -> [ "i32.lt_s" ]
-  | Igt -> [ "i32.gt_s" ]
-  | Ieq | Req -> [ "i32.eq" ]
-
-let prim : Dast.Expr.prim -> Body.t = function
-  | String_concat -> [ "call lo_string_concat" ]
-  | String_repeat -> [ "call lo_string_repeat" ]
-  | String_compare -> [ "call lo_string_compare" ]
-  | String_reverse -> [ "call lo_string_reverse" ]
-  | Cast_check target ->
-      [ address (Abi_constants.class_symbol target); "call lo_cast_check" ]
-  | Instance_of target ->
-      [ address (Abi_constants.class_symbol target); "call lo_instanceof" ]
-
-(* Runs nothing, and no collection can move it. *)
-let constant (e : Dast.Expr.t) =
-  match e.desc with Lit (LInt _ | LBool _) | Null -> true | _ -> false
-
-let rec expr env (e : Dast.Expr.t) : Body.t * env =
-  match e.desc with
-  | Lit (LInt n) -> ([ "i32.const " ^ Int32.to_string n ], env)
-  | Lit (LBool b) -> ([ i32 (if b then 1 else 0) ], env)
-  | Lit (LString "") -> ([ address Abi_constants.empty_string ], env)
-  | Lit (LString s) -> (literal s @ [ "call lo_string_new" ], env)
-  | Var (Local v) -> (Frame.read env.frame (Frame.place env.frame v), env)
-  | Var (Field f) ->
-      ( Frame.read env.frame (Frame.self env.frame)
-        @ [ load (Abi_constants.field_offset f.index) ],
-        env )
-  | Var (Global g) -> ([ address (Abi_constants.global_symbol g) ], env)
-  | This -> (Frame.read env.frame (Frame.self env.frame), env)
-  | Null -> ([ i32 0 ], env)
-  | New (target, actuals) ->
-      let obj, env = temporary env e.ty in
-      let (stores, loads), env = stage env actuals in
-      ( stores
-        @ Frame.write env.frame obj
-            [
-              address (Abi_constants.class_symbol target.owner); "call lo_alloc";
-            ]
-        @ Frame.read env.frame obj @ loads
-        @ [
-            "call "
-            ^ Abi_constants.constructor_symbol ~owner:target.owner
-                (List.length actuals);
-          ]
-        @ Frame.read env.frame obj,
-        env )
-  | MethodCall c -> call env c
-  | Unary (Ineg, x) ->
-      let x, env = expr env x in
-      ((i32 0 :: x) @ [ "i32.sub" ], env)
-  | Unary (Not, x) ->
-      let x, env = expr env x in
-      (x @ [ "i32.eqz" ], env)
-  | Binary (op, l, r) ->
-      let code, env = operands env [ l; r ] in
-      (code @ binary op, env)
-  | Cond (c, yes, no) ->
-      let c, env = expr env c in
-      let yes, env = expr env yes in
-      let no, env = expr env no in
-      (c @ Body.if_ ~result:true yes no, env)
-  | Prim (p, es) ->
-      let code, env = operands env es in
-      (code @ prim p, env)
-  | Resume _ | Is_done _ -> unsupported_generator ~loc:e.loc
-
-(* Receiver, actuals, null check, dispatch. A direct call (super.m) needs
-   neither the check nor the vtable. *)
-and call env ({ receiver; target; actuals; dispatch } : Dast.Expr.call) =
-  let self, env = temporary env receiver.ty in
-  let receiver, env = expr env receiver in
-  let receiver = Frame.write env.frame self receiver in
-  let (stores, loads), env = stage ~receiver:self env actuals in
-  ( (match dispatch with
-    | Direct ->
-        receiver @ stores @ loads
-        @ [
-            "call "
-            ^ Abi_constants.method_symbol ~owner:target.owner target.name;
-          ]
-    | Virtual ->
-        let abort =
-          literal target.name @ [ "call lo_abort_null_receiver"; "unreachable" ]
-        in
-        receiver @ stores @ Frame.read env.frame self @ [ "i32.eqz" ]
-        @ Body.if_ abort [] @ loads @ Frame.read env.frame self
-        @ [
-            load 0;
-            load Abi_constants.descriptor_vtable_offset;
-            load (4 * Layout.slot env.layout target);
-            "call_indirect "
-            ^ Signature.to_string (Abi_constants.signature_of target);
-          ]),
-    env )
-
-(* The operands of an operator or a runtime primitive, which consumes them
-   at once. When at most one runs code, nothing a collection could move waits
-   on the stack while it does, so they are pushed in order. *)
-and operands env (es : Dast.Expr.t list) =
-  if List.length (List.filter (fun e -> not (constant e)) es) <= 1 then
-    let codes, env =
-      List.fold_left
-        (fun (codes, env) e ->
-          let code, env = expr env e in
-          (code :: codes, env))
-        ([], env) es
-    in
-    (List.concat (List.rev codes), env)
-  else
-    let (stores, loads), env = stage env es in
-    (stores @ loads, env)
-
-(* Evaluate the actuals into temporaries, then push them (after the
-   receiver, if any): a pointer never waits on the operand stack across a
-   collection. A constant needs no temporary, so it is pushed in its place. *)
-and stage ?receiver env (actuals : Dast.Expr.t list) =
-  let push_receiver =
-    match receiver with Some self -> Frame.read env.frame self | None -> []
+let program (program : Loir.t) : Assembly.t =
+  let names =
+    List.concat_map
+      (fun (f : Loir.Func.t) ->
+        List.concat_map
+          (fun (b : Loir.Block.t) ->
+            List.filter_map
+              (function
+                | Loir.Instr.Nullcheck { method_name; _ } -> Some method_name
+                | _ -> None)
+              b.instrs)
+          f.blocks)
+      program.functions
+    |> List.sort_uniq String.compare
   in
-  let stores, loads, env =
-    List.fold_left
-      (fun (stores, loads, env) (e : Dast.Expr.t) ->
-        if constant e then
-          let value, env = expr env e in
-          (stores, value :: loads, env)
-        else
-          let held, env = temporary env e.ty in
-          let value, env = expr env e in
-          ( Frame.write env.frame held value :: stores,
-            Frame.read env.frame held :: loads,
-            env ))
-      ([], [], env) actuals
+  let skeleton =
+    Skeleton.assembly ~literals:(List.map literal_object program.literals)
   in
-  ( (List.concat (List.rev stores), push_receiver @ List.concat (List.rev loads)),
-    env )
-
-(* ------------------------------------------------------------------------ *)
-(* Stmt                                                                      *)
-
-(* Labels are counted from the body's block, index 0, which a return
-   branches to; [depth] is how many enclose the current statement. *)
-type control = { depth : int; loop_exit : int option }
-
-let body = { depth = 1; loop_exit = None }
-let branch control index = [ "br " ^ Int.to_string (control.depth - 1 - index) ]
-
-let return_ env value =
-  Frame.write env.frame (Frame.result env.frame) value @ branch body 0
-
-let rec stmt env control (s : Dast.Stmt.t) : Body.t * env =
-  match s.desc with
-  | Assign (Local v, e) ->
-      let value, env = expr env e in
-      (Frame.write env.frame (Frame.place env.frame v) value, env)
-  | Assign (Field f, e) ->
-      (* the value first: computing it may move `this` *)
-      let value, env = temporary env f.ty in
-      let e, env = expr env e in
-      let store =
-        if Abi_constants.is_pointer f.ty then
-          i32 (Abi_constants.field_offset f.index)
-          :: Frame.read env.frame value
-          @ [ "call lo_gc_write_barrier" ]
-        else
-          Frame.read env.frame value
-          @ [ store (Abi_constants.field_offset f.index) ]
-      in
-      ( Frame.write env.frame value e
-        @ Frame.read env.frame (Frame.self env.frame)
-        @ store,
-        env )
-  | CallStmt c -> call env c
-  | If (c, yes, no) ->
-      let inner = { control with depth = control.depth + 1 } in
-      let c, env = expr env c in
-      let yes, env = block env inner yes in
-      let no, env = block env inner no in
-      (c @ Body.if_ yes no, env)
-  | While (c, b) ->
-      (* the block is the loop's exit: inside, br 0 repeats, br 1 leaves *)
-      let inner =
-        { depth = control.depth + 2; loop_exit = Some control.depth }
-      in
-      let c, env = expr env c in
-      let b, env = block env inner b in
-      ( Body.block (Body.loop (c @ [ "i32.eqz"; "br_if 1" ] @ b @ [ "br 0" ])),
-        env )
-  | Break -> (
-      match control.loop_exit with
-      | Some index -> (branch control index, env)
-      | None -> invalid_arg "Emit.stmt: break outside a loop")
-  | Return e ->
-      let e, env = expr env e in
-      (Frame.write env.frame (Frame.result env.frame) e @ branch control 0, env)
-  | Yield _ | Receive _ -> unsupported_generator ~loc:s.loc
-  | Skip -> ([], env)
-
-and block env control (b : Dast.Stmt.block) =
-  stmts env control (Liveoak_support.Nonempty.to_list b)
-
-and stmts env control (ss : Dast.Stmt.t list) =
-  let chunks, env =
-    List.fold_left
-      (fun (chunks, env) s ->
-        let code, env = stmt env control s in
-        (code :: chunks, env))
-      ([], env) ss
-  in
-  (List.concat (List.rev chunks), env)
-
-let block env b = block env body b
-
-(* ------------------------------------------------------------------------ *)
-(* Method                                                                    *)
-
-(* The preamble's bodies: Input reads through the runtime. Output passes the
-   receiver's stream selector to the runtime, so dynamically held [Output]
-   values preserve whether they denote [out] or [err]. *)
-let intrinsic env : Dast.Method.intrinsic -> Body.t =
-  let stream = [ "local.get 0"; load Abi_constants.stream_offset ] in
-  let print argument callee = argument @ stream @ [ "call " ^ callee ] in
-  function
-  | Read_int -> return_ env [ "call lo_read_int" ]
-  | Read_bool -> return_ env [ "call lo_read_bool" ]
-  | Read_string -> return_ env [ "call lo_read_string" ]
-  | Eof -> return_ env [ "call lo_eof" ]
-  | Print_int -> print [ "local.get 1" ] "lo_print_int"
-  | Print_bool -> print [ "local.get 1" ] "lo_print_bool"
-  | Print_string -> print [ "local.get 1" ] "lo_print_string"
-  | Println -> print [] "lo_println"
-
-let method_ layout (m : Dast.Method.t) =
-  (match m.target.ret with
-  (* Emitted as an ordinary method, the body would run eagerly. *)
-  | Ty.Gen _ -> unsupported_generator ~loc:m.loc
-  | _ -> ());
-  let env =
-    { layout; frame = Frame.of_method m; claimed = Frame.none_claimed }
-  in
-  let code, env =
-    match m.body with
-    | Source b -> block env b
-    | Intrinsic i -> (intrinsic env i, env)
-  in
-  Frame.define env.frame env.claimed code
-
-(* ------------------------------------------------------------------------ *)
-(* Constructor                                                               *)
-
-let delegation env (d : Dast.Constructor.delegation) =
-  let self, env = temporary env (Ty.Class d.target.owner) in
-  let (stores, loads), env = stage ~receiver:self env d.actuals in
-  ( Frame.write env.frame self (Frame.read env.frame (Frame.self env.frame))
-    @ stores @ loads
-    @ [
-        "call "
-        ^ Abi_constants.constructor_symbol ~owner:d.target.owner
-            (List.length d.actuals);
-      ],
-    env )
-
-(* String fields default to "" (lo_alloc zero-fills), then the delegation,
-   then the body. *)
-let constructor layout (c : Dast.Constructor.t) =
-  let env =
-    { layout; frame = Frame.of_constructor c; claimed = Frame.none_claimed }
-  in
-  let empty_string (f : Dast.Field.t) =
-    Frame.read env.frame (Frame.self env.frame)
-    @ [
-        address Abi_constants.empty_string;
-        store (Abi_constants.field_offset f.index);
-      ]
-  in
-  let delegation, env =
-    Option.fold ~none:([], env) ~some:(delegation env) c.delegate
-  in
-  let body, env = stmts env body c.body in
-  Frame.define env.frame env.claimed
-    (List.concat_map empty_string
-       (Abi_constants.string_fields layout c.target.owner)
-    @ delegation @ body)
-
-(* ------------------------------------------------------------------------ *)
-(* Class                                                                     *)
-
-let class_ layout (c : Dast.Class.t) =
-  let vtable =
-    List.map
-      (fun (target : Dast.Method_ref.t) ->
-        Abi_constants.method_symbol ~owner:target.owner target.name)
-      (Layout.vtable layout c.name)
-  in
-  let pointer_offsets = Abi_constants.pointer_offsets layout c.name in
-  let rodata symbol contents = { Data.symbol; section = Rodata; contents } in
-  let parent =
-    match c.parent with
-    | Some parent -> Data.Address (Abi_constants.class_symbol parent)
-    | None -> Int32 0
-  in
-  ( List.map (method_ layout) c.methods
-    @ List.map (constructor layout) c.constructors,
-    [
-      rodata (Abi_constants.name_symbol c.name) [ Ascii c.name; Byte 0 ];
-      rodata
-        (Abi_constants.pointers_symbol c.name)
-        (List.map (fun o -> Data.Int32 o) pointer_offsets);
-      rodata
-        (Abi_constants.vtable_symbol c.name)
-        (List.map (fun m -> Data.Address m) vtable);
-      rodata
-        (Abi_constants.class_symbol c.name)
-        [
-          Address (Abi_constants.name_symbol c.name);
-          Int32 (String.length c.name);
-          parent;
-          Int32 (Abi_constants.instance_size layout c.name);
-          Address (Abi_constants.pointers_symbol c.name);
-          Int32 (List.length pointer_offsets);
-          Int32 (List.length vtable);
-          Address (Abi_constants.vtable_symbol c.name);
-        ];
-    ] )
-
-(* ------------------------------------------------------------------------ *)
-(* Program                                                                   *)
-
-let program (Dast.Program classes, layout) : Assembly.t =
-  let functions, data = List.split (List.map (class_ layout) classes) in
-  let functions = Skeleton.assembly.functions @ List.concat functions in
-  let declare (f : Func.t) = Decl.Functype (f.symbol, f.signature) in
-  (* one pooled object per string the program names *)
-  let literal bytes =
+  let functions = skeleton.functions @ List.map function_ program.functions in
+  let bytes value =
     {
-      Data.symbol = Abi_constants.literal_symbol bytes;
+      Data.symbol = Abi_constants.literal_symbol value;
       section = Rodata;
-      contents = [ Bytes bytes ];
+      contents = [ Bytes value ];
+    }
+  in
+  let literal value =
+    {
+      Data.symbol = literal_object value;
+      section = Rodata;
+      contents =
+        [
+          Address "LO_STRING_CLASS";
+          Int32 0;
+          Int32 0;
+          Int32 (String.length value);
+          Bytes value;
+        ];
     }
   in
   {
-    declarations = Skeleton.assembly.declarations @ List.map declare functions;
+    declarations =
+      skeleton.declarations
+      @ List.map
+          (fun (f : Func.t) -> Decl.Functype (f.symbol, f.signature))
+          functions;
     functions;
     data =
-      Skeleton.assembly.data @ List.concat data
-      @ List.map literal (Layout.literals layout);
+      skeleton.data
+      @ List.concat_map class_ program.classes
+      @ List.map bytes names
+      @ List.map literal program.literals;
   }

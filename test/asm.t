@@ -1,6 +1,6 @@
-A constructor registers a shadow-stack frame holding `this`, defaults its
-class's String field to the empty string, assigns its formal through `this`,
-and releases the frame. Assembly for the class's
+A constructor registers a shadow-stack frame holding `this`, assigns its
+formal through `this`, and releases the frame. LOIR initializes String fields
+at the allocation site before calling the constructor. Assembly for the class's
 descriptor follows: name, pointer offsets, vtable, then the descriptor itself
 (name, name length, parent, instance size, pointer offsets and count, vtable
 size and address).
@@ -19,34 +19,27 @@ size and address).
   $ sed -n '/^lo.ctor.Counter.1:/,/end_function/p' counter.s
   lo.ctor.Counter.1:
     .functype lo.ctor.Counter.1 (i32, i32) -> ()
-    .local i32, i32, i32
+    .local i32, i32
     global.get __stack_pointer
     i32.const 16
     i32.sub
     local.tee 2
     global.set __stack_pointer
     local.get 2
-    i32.const 2
+    i32.const 1
     i32.store 4
     local.get 2
     local.get 0
     i32.store 8
     local.get 2
-    i32.const 0
-    i32.store 12
-    local.get 2
     call lo_push_frame
     block
     local.get 2
     i32.load 8
-    i32.const LO_EMPTY_STRING
-    i32.store 16
     local.get 1
-    local.set 4
-    local.get 2
-    i32.load 8
-    local.get 4
     i32.store 12
+    br 0
+    unreachable
     end_block
     call lo_pop_frame
     local.get 2
@@ -91,7 +84,7 @@ size and address).
     .int32 lo.vtable.Counter
   .size lo.class.Counter, 32
 
-`new` evaluates the actuals into temporaries, allocates, runs the
+`new` evaluates the actuals, allocates, initializes String fields, runs the
 constructor, and yields the object. The call that follows parks its receiver in a root, checks it for null once the
 actuals are in, and dispatches through the descriptor's vtable. The return
 leaves its value in a local and branches out of the body block; the value is
@@ -101,19 +94,20 @@ pushed after the frame is released.
     i32.const lo.class.Counter
     call lo_alloc
     i32.store 16
-    local.get 2
+    local.get 5
+    i32.load 16
+    i32.const LO_EMPTY_STRING
+    i32.store 16
+    local.get 5
     i32.load 16
     i32.const 41
     call lo.ctor.Counter.1
-    local.get 2
+    local.get 5
+    local.get 5
     i32.load 16
     i32.store 12
-    local.get 2
-    local.get 2
+    local.get 5
     i32.load 12
-    i32.store 20
-    local.get 2
-    i32.load 20
     i32.eqz
     if
     i32.const .L.str.6e657874
@@ -121,34 +115,50 @@ pushed after the frame is released.
     call lo_abort_null_receiver
     unreachable
     end_if
-    local.get 2
-    i32.load 20
-    local.get 2
-    i32.load 20
+    local.get 5
+    i32.load 12
     i32.load 0
+    local.set 2
+    local.get 2
     i32.load 28
-    i32.load 0
-    call_indirect (i32) -> (i32)
     local.set 3
+    local.get 3
+    i32.load 0
+    local.set 4
+    local.get 5
+    i32.load 12
+    local.get 4
+    call_indirect (i32) -> (i32)
+    local.set 1
+    local.get 1
+    local.set 6
     br 0
     unreachable
     end_block
     call lo_pop_frame
-    local.get 2
+    local.get 5
     i32.const 32
     i32.add
     global.set __stack_pointer
-    local.get 3
+    local.get 6
     end_function
 
-The entry point initializes the runtime before any frame exists, then hands
-over to `lo.start`, a framed function that constructs `Main` and returns what
+The entry point initializes the runtime, registers the preamble and pooled
+literal objects with the GC verifier, then hands over to `lo.start`, a framed function that constructs `Main` and returns what
 `main` returns.
 
   $ sed -n '/^lo_entry:/,/end_function/p' counter.s
   lo_entry:
     .functype lo_entry () -> (i32)
     call lo_runtime_init
+    i32.const lo.preamble.in
+    call lo_gc_register_static
+    i32.const lo.preamble.out
+    call lo_gc_register_static
+    i32.const lo.preamble.err
+    call lo_gc_register_static
+    i32.const .L.str.6e657874.object
+    call lo_gc_register_static
     call lo.start
     end_function
 
@@ -186,3 +196,11 @@ Downcasts and `instanceof` call their respective runtime helpers.
     call lo_cast_check
   $ liveoakc asm examples/lo4/test_10_instanceof_unrelated_classes.lo | grep '^  call lo_instanceof$'
     call lo_instanceof
+
+Wasm uses the shared lowering pass and honors its pipeline controls.
+
+  $ liveoakc asm -dump-after lower counter.lo > /dev/null 2> lower.dump
+  $ head -n 1 lower.dump
+  === after lower ===
+  $ liveoakc asm -stop-after lower counter.lo > stopped.s
+  $ test ! -s stopped.s

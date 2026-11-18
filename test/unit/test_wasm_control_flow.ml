@@ -2,6 +2,7 @@ module L = Liveoak_ir.Loir
 module Cfg = Liveoak_ir.Loir_cfg
 module Dom = Liveoak_ir.Loir_dominators
 module Repair = Liveoak_ir.Loir_reducible
+module Flow = Liveoak_backend.Wasm.Control_flow
 module S = Cfg.Label_set
 
 let check condition message = if not condition then failwith message
@@ -22,8 +23,15 @@ let repair_exn f =
   | Ok f -> f
   | Error _ -> failwith "repair rejected fixture"
 
-(* Compare source and repaired LOIR execution traces as well as return values. *)
+let flow_exn cfg =
+  match Flow.of_cfg cfg with
+  | Ok body -> body
+  | Error _ -> failwith "CFG is irreducible"
+
+(* A small scalar LOIR evaluator and an independent interpreter of the
+   structured tree compare execution traces as well as returned values. *)
 exception Returned of int32
+exception Branch of string
 
 type machine = {
   vars : (string, int32) Hashtbl.t;
@@ -92,6 +100,38 @@ let run_cfg f params =
   try run (List.hd f.blocks).label
   with Returned value -> (value, List.rev m.trace)
 
+let run_structured body params =
+  let m = machine params in
+  let rec run body = List.iter node body
+  and node : Flow.t -> unit = function
+    | Actions (label, instrs) -> actions m label instrs
+    | Block (label, body) -> (
+        try run body with Branch target when target = label -> ())
+    | Loop (label, body) ->
+        let rec again () =
+          try run body with Branch target when target = label -> again ()
+        in
+        again ()
+    | If (cond, yes, no) -> run (if operand m cond <> 0l then yes else no)
+    | Br target -> raise (Branch target)
+    | Ret (_, value) ->
+        raise (Returned (Option.fold ~none:0l ~some:(operand m) value))
+    | Abort _ -> failwith "unexpected structured abort"
+  in
+  try
+    run body;
+    failwith "structured fixture fell through"
+  with Returned value -> (value, List.rev m.trace)
+
+let all_actions body =
+  let rec collect = function
+    | Flow.Actions (label, _) -> [ label ]
+    | Block (_, body) | Loop (_, body) -> List.concat_map collect body
+    | If (_, yes, no) -> List.concat_map collect (yes @ no)
+    | Br _ | Ret _ | Abort _ -> []
+  in
+  List.concat_map collect body
+
 let verify f inputs =
   let lowered = repair_exn f in
   check (lowered = repair_exn f) "repair is not deterministic";
@@ -100,6 +140,14 @@ let verify f inputs =
   check
     (Dom.irreducible_edges cfg (Dom.compute cfg) = [])
     "repair left an irreducible backedge";
+  let body = flow_exn cfg in
+  let labels = all_actions body in
+  check
+    (List.length labels = S.cardinal (Cfg.reachable cfg))
+    "structured code duplicates or drops blocks";
+  check
+    (S.equal (S.of_list labels) (Cfg.reachable cfg))
+    "structured code has the wrong blocks";
   let source_labels =
     S.of_list (List.map (fun (b : L.Block.t) -> b.label) f.blocks)
   in
@@ -119,7 +167,10 @@ let verify f inputs =
       in
       check
         (filter (run_cfg lowered params) = expected)
-        "repair changed execution")
+        "repair changed execution";
+      check
+        (filter (run_structured body params) = expected)
+        "structured code changed execution")
     inputs;
   lowered
 
@@ -198,10 +249,11 @@ let () =
         :: List.tl normal_loop.blocks;
     }
   in
-  let resume_cfg = cfg_exn resume_loop in
   check
-    (Dom.irreducible_edges resume_cfg (Dom.compute resume_cfg) <> [])
-    "resume fixture must have irreducible control flow";
+    (match Flow.of_cfg (cfg_exn resume_loop) with
+    | Error (_ :: _) -> true
+    | _ -> false)
+    "structurer accepted irreducible input";
   let repaired = verify resume_loop inputs in
   check
     (List.length repaired.locals = List.length resume_loop.locals + 1)

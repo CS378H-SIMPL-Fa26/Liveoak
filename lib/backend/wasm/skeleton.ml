@@ -15,6 +15,7 @@ let entry_points =
     ("lo_push_frame", 1, 0);
     ("lo_pop_frame", 0, 0);
     ("lo_gc_write_barrier", 3, 0);
+    ("lo_gc_register_static", 1, 0);
     ("lo_abort_null_receiver", 2, 0);
     ("lo_cast_check", 2, 1);
     ("lo_instanceof", 2, 1);
@@ -97,33 +98,63 @@ let imod : Func.t =
         |};
   }
 
-(* lo.start: new Main(), main(), return — a framed function like any
-   other, its one root holding Main across its constructor. *)
-let start : Func.t =
-  let frame = Frame.of_entry () in
-  let main, claimed =
-    Frame.temporary frame Frame.none_claimed (Liveoak_frontend.Ty.Class "Main")
+(* Preamble bodies are deliberately absent from LOIR. These adapters contain
+   no safepoint before their runtime call, so parameters can be read directly. *)
+let intrinsics =
+  let input (name, callee) : Func.t =
+    {
+      symbol = Abi_constants.method_symbol ~owner:"Input" name;
+      signature = { params = 1; results = 1 };
+      locals = 0;
+      body = [ "call " ^ callee ];
+    }
   in
-  Frame.define frame claimed
-    (Frame.write frame (Frame.result frame)
-       (Frame.write frame main
-          [ "i32.const " ^ Abi_constants.class_symbol "Main"; "call lo_alloc" ]
-       @ Frame.read frame main
-       @ [ "call " ^ Abi_constants.constructor_symbol ~owner:"Main" 0 ]
-       @ Frame.read frame main
-       @ [ "call " ^ Abi_constants.method_symbol ~owner:"Main" "main" ])
-    @ [ "br 0" (* leave the body's block: return *) ])
+  let output (name, callee, argument) : Func.t =
+    {
+      symbol = Abi_constants.method_symbol ~owner:"Output" name;
+      signature = { params = (if argument then 2 else 1); results = 0 };
+      locals = 0;
+      body =
+        (if argument then [ "local.get 1" ] else [])
+        @ [
+            "local.get 0";
+            "i32.load " ^ string_of_int Abi_constants.stream_offset;
+            "call " ^ callee;
+          ];
+    }
+  in
+  List.map input
+    [
+      ("read_int", "lo_read_int");
+      ("read_bool", "lo_read_bool");
+      ("read_string", "lo_read_string");
+      ("eof", "lo_eof");
+    ]
+  @ List.map output
+      [
+        ("print_int", "lo_print_int", true);
+        ("print_bool", "lo_print_bool", true);
+        ("print_string", "lo_print_string", true);
+        ("println", "lo_println", false);
+      ]
 
-(* The exported entry: the runtime is initialized before any frame exists. *)
-let entry : Func.t =
+(* Register compiler-owned immortal objects after runtime initialization and
+   before a source function can expose them to roots or object fields. The
+   runtime registers its own LO_EMPTY_STRING. Metadata and raw diagnostic bytes
+   are not objects and must not be passed to lo_gc_register_static. *)
+let entry static_objects : Func.t =
   {
     symbol = "lo_entry";
     signature = { params = 0; results = 1 };
     locals = 0;
-    body = [ "call lo_runtime_init"; "call lo.start" ];
+    body =
+      [ "call lo_runtime_init" ]
+      @ List.concat_map
+          (fun symbol ->
+            [ "i32.const " ^ symbol; "call lo_gc_register_static" ])
+          static_objects
+      @ [ "call lo.start" ];
   }
-
-let functions : Func.t list = [ entry; start; idiv; imod ]
 
 (* -------------------------------------------------------------------- *)
 (* 3. Data                                                              *)
@@ -149,4 +180,12 @@ let data : Data.t list =
 (* 4. The object                                                        *)
 (* -------------------------------------------------------------------- *)
 
-let assembly : Assembly.t = { declarations; functions; data }
+let assembly ~literals : Assembly.t =
+  let static_objects =
+    List.map (fun (object_ : Data.t) -> object_.symbol) data @ literals
+  in
+  {
+    declarations;
+    functions = [ entry static_objects; idiv; imod ] @ intrinsics;
+    data;
+  }

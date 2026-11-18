@@ -240,16 +240,14 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
       try ignore (checked_program ctx ~level src : Dast.t * Layout.t)
       with Pass.Stop -> ())
 
-(* The assembly text for a checked program. *)
-let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
-  Liveoak_backend.Wasm.Assembly.to_string
-    (Liveoak_backend.Wasm.Emit.program (checked_program ctx ~level src))
-
-(* Only the native backend consumes LOIR, so lowering stays out of
-   [checked_program]. *)
+(* Both code generators consume the shared target-independent lowering. *)
 let loir (ctx : Pass.ctx) ~(level : Level.t) (src : string) : Liveoak_ir.Loir.t
     =
   checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+
+let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
+  loir ctx ~level src |> Liveoak_backend.Wasm.Emit.program
+  |> Liveoak_backend.Wasm.Assembly.to_string
 
 let selected (ctx : Pass.ctx) ~(level : Level.t) (src : string) :
     Native.selected =

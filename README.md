@@ -139,10 +139,11 @@ an accessible course-provided mirror can be selected with
   subtype checks, virtual dispatch, body lookup, and the entry point. Each call gets a fresh slot-indexed frame,
   while statement execution propagates normal, break, and return control flow.
 - `lib/backend/`: library `liveoak_backend`, with qualified target namespaces.
-  - `wasm/`: `Wasm.Emit.program` lowers the checked AST and class layout
-    to `Wasm.Assembly.t`. `Assembly` describes and formats relocatable Wasm
-    objects; `Frame`, `Abi_constants`, and `Skeleton` supply frame handling,
-    runtime layouts, and shared declarations/helpers.
+  - `wasm/`: `Wasm.Emit.program` lowers LOIR to `Wasm.Assembly.t`.
+    `Assembly` describes and formats relocatable Wasm objects; `Frame`,
+    `Abi_constants`, and `Skeleton` supply frame handling, runtime layouts,
+    and shared declarations/helpers. CFG repair removes
+    irreducible loops before dominator-based structured control emission.
   - `native/`: `Native.program` lowers LOIR to Intel-syntax x86-64 assembly.
     `Register` and `X86` provide typed register views and assembly emission;
     `Abi` defines native conventions; `Frame` assigns stack homes; `Support`
@@ -251,16 +252,15 @@ What the generated code looks like, following the runtime ABI on wasm32:
   receiver for null (`lo_abort_null_receiver`) and dispatch through the
   receiver's descriptor with `call_indirect`. Constructors and the runtime
   are called directly, as are `super` method calls. `new` allocates with
-  `lo_alloc` and runs the constructor, which first stores `LO_EMPTY_STRING`
-  into all effective String fields (including inherited fields), then runs
-  constructor delegation and its body.
+  `lo_alloc`, initializes all effective String fields (including inherited
+  fields) to `LO_EMPTY_STRING`, then runs the constructor delegation and body.
 - Every function registers a shadow-stack frame (`lo_push_frame`) carved from
-  the linker's `__stack_pointer` stack. Pointer-typed variables live only in
-  the frame's roots, so the collector sees and updates them; scalars live in
-  wasm locals. When a pointer would otherwise sit on the operand stack while
-  a later operand may collect, the operands are parked in the frame's
-  temporary roots until all are computed. Pointer stores into fields go
-  through `lo_gc_write_barrier`.
+  the linker's `__stack_pointer` stack. LOIR pointer variables and temporaries
+  live in the frame's roots, so the collector sees and updates them; scalars and
+  untraced addresses live in wasm locals. Operands are loaded from these
+  homes immediately before use. String
+  literals and preamble objects are registered as static objects after runtime
+  initialization. Pointer stores into fields go through `lo_gc_write_barrier`.
 - `in`, `out` and `err` are static `Input`/`Output` objects in `.data`; the
   preamble methods are ordinary vtable entries whose bodies call the
   `lo_read_*`/`lo_print_*` entry points. Each print passes the receiver's stream
