@@ -57,6 +57,32 @@ The runner finds its tools on PATH and never guesses at their locations:
 The runner checks the directories, the archive and the tools it needs for the
 selected modes before starting, and exits 2 naming whatever is missing.
 
+## GC verification
+
+The existing `test/programs/LO-4/` cases include static strings and preamble
+objects surviving collection (`test_8_static_roots`) and dead-root reclamation
+with live call arguments (`test_9_pointer_liveness`). Run them with the same
+runner.
+
+For a deterministic 4 KiB Wasm heap with the real collector and heap verifier,
+build the pinned runtime with `gc-stress` and select that archive:
+
+```sh
+cargo build --manifest-path runtime/rust/Cargo.toml --release --lib \
+  --target wasm32-unknown-unknown --features gc-stress \
+  --target-dir /tmp/liveoak-wasm-gc
+
+LO_RUNTIME_LIB=/tmp/liveoak-wasm-gc/wasm32-unknown-unknown/release/liblo_runtime.a \
+  dune exec -- lo_test_runner --tests test/programs --level LO-4 \
+  --mode check,interpret,compile --no-docker --no-tui --out test-outputs/wasm-gc
+```
+
+This requires the Wasm tools listed above and Rust's `wasm32-unknown-unknown`
+target. For a separate checkout of the pinned runtime, change `--manifest-path`
+and pass its root with `--runtime DIR`. The archive is built separately from
+the default release runtime. Use LO-4 for this small-heap run: some LO-3 stress
+programs deliberately retain live graphs larger than 4 KiB.
+
 ## What runs
 
 The suite is laid out as `LO-<n>/<Category>/test_<k>[_<name>].lo`, and each

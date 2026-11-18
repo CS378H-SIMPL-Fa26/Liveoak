@@ -4,7 +4,7 @@ open Assembly
 (* Every LOIR value has a stable home. Only traced pointers occupy roots;
    addresses (including loaded vtable entries) remain ordinary wasm locals. *)
 type place = Slot of int | Local of int
-type root = { slot : int; parameter : int option }
+type root = { slot : int; value : Liveness.Value.t; parameter : int option }
 
 type t = {
   func : Loir.Func.t;
@@ -20,11 +20,11 @@ let of_function (func : Loir.Func.t) =
   let next_local = ref (List.length func.params) in
   let roots = ref [] in
   let next_root = ref 0 in
-  let allocate parameter ty =
+  let allocate value parameter ty =
     if ty = Loir.TPtr then (
       let slot = !next_root in
       incr next_root;
-      roots := { slot; parameter } :: !roots;
+      roots := { slot; value; parameter } :: !roots;
       Slot slot)
     else
       match parameter with
@@ -35,13 +35,15 @@ let of_function (func : Loir.Func.t) =
           Local index
   in
   let params =
-    List.mapi (fun i (name, ty) -> (name, allocate (Some i) ty)) func.params
+    List.mapi
+      (fun i (name, ty) -> (name, allocate (Var name) (Some i) ty))
+      func.params
   in
   let locals =
-    List.map (fun (name, ty) -> (name, allocate None ty)) func.locals
+    List.map (fun (name, ty) -> (name, allocate (Var name) None ty)) func.locals
   in
   let temps =
-    List.map (fun (name, ty) -> (name, allocate None ty)) func.temps
+    List.map (fun (name, ty) -> (name, allocate (Temp name) None ty)) func.temps
   in
   let fp = !next_local in
   {
@@ -75,7 +77,14 @@ let write frame place value =
       (local_get frame.fp :: value)
       @ [ "i32.store " ^ string_of_int (Abi_constants.root_offset n) ]
 
-let define frame body : Func.t =
+let clear_dead frame live =
+  List.concat_map
+    (fun root ->
+      if Liveness.Value_set.mem root.value live then []
+      else write frame (Slot root.slot) [ i32 0 ])
+    frame.roots
+
+let define frame ~live body : Func.t =
   let size = Abi_constants.frame_size (List.length frame.roots) in
   let prologue =
     [
@@ -90,8 +99,12 @@ let define frame body : Func.t =
     ]
     @ List.concat_map
         (fun root ->
-          write frame (Slot root.slot)
-            [ Option.fold ~none:(i32 0) ~some:local_get root.parameter ])
+          let initial =
+            if Liveness.Value_set.mem root.value live then
+              Option.fold ~none:(i32 0) ~some:local_get root.parameter
+            else i32 0
+          in
+          write frame (Slot root.slot) [ initial ])
         frame.roots
     @ [ local_get frame.fp; "call lo_push_frame" ]
   in

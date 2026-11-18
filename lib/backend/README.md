@@ -108,7 +108,8 @@ The linker combines that object with the course runtime.
 | --- | --- |
 | `Wasm.Emit` | Emit LOIR instructions and structured control, class data, literals and built-in adapters |
 | `Wasm.Control_flow` | Beyond Relooper translation from reducible CFGs to symbolic blocks, loops and branches |
-| `Wasm.Frame` | Assign LOIR value homes and generate frame setup and teardown |
+| `Wasm.Frame` | Assign LOIR value homes, clear dead roots and generate frame setup and teardown |
+| `Wasm.Liveness` | Compute pointer live sets through LOIR instructions and CFG edges |
 | `Wasm.Assembly` | Represent declarations, functions, and data; format assembly |
 | `Wasm.Abi_constants` | Define wasm32 runtime offsets and symbol names |
 | `Wasm.Skeleton` | Supply runtime declarations, exported entry, arithmetic helpers and static I/O objects |
@@ -123,9 +124,13 @@ and vtable. LOIR's logical field and slot indices become byte offsets here.
 Each LOIR variable and temporary has a stable home. `TPtr` values live in
 shadow-stack roots so the moving collector can update them; scalars and
 untraced `TAddr` values live in Wasm locals. Pointer parameters are copied
-into roots; all other roots start at null before `lo_push_frame` registers
-the frame. This baseline retains roots until function exit. Frames use the
-linker's `__stack_pointer` and are aligned to 16 bytes.
+into roots when live on entry; all other roots start at null before
+`lo_push_frame` registers the frame. A backward fixed-point analysis includes
+branch successors and loop backedges. Before calls, write barriers and null
+checks, the emitter clears every root outside the live set, keeping call
+operands and values needed afterwards. Returns clear all roots except the
+returned pointer before the frame is released. Root slots are not reused.
+Frames use the linker's `__stack_pointer` and are aligned to 16 bytes.
 
 Instructions load operands from homes or constants immediately before use.
 Operand reads never allocate, so no pointer waits on the operand stack while
@@ -153,7 +158,9 @@ is emitted once. Branch targets remain symbolic until `Emit` resolves them
 against the lexical stack of blocks, loops and conditionals. There is no
 whole-function dispatcher or dedicated program-counter local.
 
-A return stores its value and exits the frame's outer block using the current lexical depth; the
+Pointer liveness is recomputed on the repaired CFG, including its new routing
+edges, before frame setup or root clearing is emitted. A return stores its
+value and exits the frame's outer block using the current lexical depth; the
 shared epilogue releases the frame and loads the result.
 
 LOIR supplies source methods, constructors and `lo.start`, including local
@@ -192,13 +199,13 @@ them.
 
 ## Verification and references
 
-`test/asm.t` checks representative Wasm assembly. Unit tests cover dominance
-and CFG repair. Synthetic CFG tests
+`test/asm.t` checks representative Wasm assembly. Unit tests cover pointer
+liveness, static registration, dominance and CFG repair. Synthetic CFG tests
 compare source, repaired and structured execution traces, including nested
 irreducible loops and generator-style resume edges. The
 [conformance runner](../../test/conformance/README.md) compiles, links, and
-executes `test/programs/` against the runtime, including GC stress, static
-roots and control-flow regressions.
+executes `test/programs/` against the runtime, including GC stress, pointer
+liveness, static roots and control-flow regressions.
 
 The course reference's chapter 7 defines the backend requirements. Further
 references are the [WebAssembly instruction syntax](https://webassembly.github.io/spec/core/syntax/instructions.html),

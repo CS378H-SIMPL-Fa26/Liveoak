@@ -258,7 +258,7 @@ What the generated code looks like, following the runtime ABI on wasm32:
   the linker's `__stack_pointer` stack. LOIR pointer variables and temporaries
   live in the frame's roots, so the collector sees and updates them; scalars and
   untraced addresses live in wasm locals. Operands are loaded from these
-  homes immediately before use. String
+  homes immediately before use; dead roots are cleared at safepoints. String
   literals and preamble objects are registered as static objects after runtime
   initialization. Pointer stores into fields go through `lo_gc_write_barrier`.
 - `in`, `out` and `err` are static `Input`/`Output` objects in `.data`; the

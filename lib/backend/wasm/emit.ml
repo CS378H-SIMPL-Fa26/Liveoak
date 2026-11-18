@@ -96,6 +96,7 @@ let function_ (source : Loir.Func.t) =
           "Wasm CFG %s remains irreducible after repair" func.name
   in
   let frame = Frame.of_function func in
+  let liveness = Liveness.analyze func in
   let branch_depth target context =
     let rec find depth = function
       | [] ->
@@ -107,27 +108,45 @@ let function_ (source : Loir.Func.t) =
     in
     find 0 context
   in
-  let instructions instrs = List.concat_map (instruction frame) instrs in
+  let instructions label instrs =
+    List.concat
+      (List.map2
+         (fun live instr ->
+           let clear =
+             match instr with
+             | Loir.Instr.Call _ | Call_indirect _ | Gc_write_barrier _
+             | Nullcheck _ ->
+                 Frame.clear_dead frame live
+             | _ -> []
+           in
+           clear @ instruction frame instr)
+         (Liveness.before liveness label)
+         instrs)
+  in
   let rec emit context code = List.concat_map (node context) code
   and node context : Control_flow.t -> Body.t = function
-    | Actions (_, instrs) -> instructions instrs
+    | Actions (label, instrs) -> instructions label instrs
     | Block (label, body) -> Body.block (emit (Some label :: context) body)
     | Loop (label, body) -> Body.loop (emit (Some label :: context) body)
     | If (cond, yes, no) ->
         operand frame cond
         @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
     | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
-    | Ret (_, value) ->
-        Option.fold ~none:[]
-          ~some:(fun value ->
-            Frame.write frame (Frame.result frame) (operand frame value))
-          value
+    | Ret (label, value) ->
+        Frame.clear_dead frame (Liveness.before_terminator liveness label)
+        @ Option.fold ~none:[]
+            ~some:(fun value ->
+              Frame.write frame (Frame.result frame) (operand frame value))
+            value
         @ [ "br " ^ string_of_int (List.length context) ]
-    | Abort (_, callee, args) ->
-        List.concat_map (operand frame) args
+    | Abort (label, callee, args) ->
+        Frame.clear_dead frame (Liveness.before_terminator liveness label)
+        @ List.concat_map (operand frame) args
         @ [ "call " ^ callee; "unreachable" ]
   in
-  Frame.define frame (emit [] structured @ [ "unreachable" ])
+  Frame.define frame
+    ~live:(Liveness.entry liveness (Cfg.entry cfg))
+    (emit [] structured @ [ "unreachable" ])
 
 let class_ (c : Loir.Class.t) =
   let ptrs =

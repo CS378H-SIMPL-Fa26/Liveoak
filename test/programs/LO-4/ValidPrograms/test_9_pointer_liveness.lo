@@ -1,0 +1,42 @@
+// good test case
+// main method return value: 42
+// Two 90-node lists do not fit together in the 4 KiB gc-stress heap.
+// The first must become collectible, while the second survives allocation
+// in later call arguments and loop backedges.
+
+class Node(int value; Node next;) {
+    int head() { return value; }
+    Node tail() { return next; }
+}
+class Main() {
+    Node chain(int count) {
+        Node result;
+        while ((0 < count)) {
+            result = new Node(count, result);
+            count = (count - 1);
+        }
+        return result;
+    }
+    Node trash(int count) {
+        Node junk; int i;
+        while ((i < count)) { junk = new Node(i, null); i = (i + 1); }
+        return junk;
+    }
+    int sum(Node node) {
+        int result;
+        while ((!(node = null))) {
+            result = (result + node.head()); node = node.tail();
+        }
+        return result;
+    }
+    int first(Node a, Node unused) { return this.sum(a); }
+    int main() {
+        Node dead; Node keep;
+        dead = this.chain(90);
+        if ((!(this.sum(dead) = 4095))) { return 1; } else { ; }
+        keep = this.chain(90);
+        if ((!(this.first(this.chain(5), this.trash(1500)) = 15))) { return 2; } else { ; }
+        if ((!(this.sum(keep) = 4095))) { return 3; } else { ; }
+        return 42;
+    }
+}
