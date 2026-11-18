@@ -42,3 +42,8 @@
  (name test_generators)
  (modules test_generators)
  (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp))
+
+(test
+ (name test_reducible)
+ (modules test_reducible)
+ (libraries liveoak_ir))
