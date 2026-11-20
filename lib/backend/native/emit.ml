@@ -469,7 +469,7 @@ let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
       else (
         X86.branch ctx.b (x86_condition cond) (target if_true);
         X86.jump ctx.b (target if_false))
-  | Ret value ->
+  | Ret { value; keep = _ } ->
       (match (value, Frame.return_home ctx.frame) with
       | None, None -> ()
       | Some value, Some home -> (
@@ -485,7 +485,7 @@ let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
       | None, Some _ ->
           invalid_arg "native emission: a return that does not match");
       if next <> None then X86.jump ctx.b epilogue
-  | Abort { callee; args } ->
+  | Abort { callee; args; keep = _ } ->
       let facts = facts ctx point in
       Safepoint.save ctx.b ctx.frame ctx.allocation ~position:facts.position
         ~live:facts.before;
@@ -539,7 +539,8 @@ let receive_parameters ctx (f : Mir.func) =
       | In _ | At _ -> ())
     placed
 
-let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
+let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
+    =
   let frame = Frame.create f liveness allocation in
   let ctx =
     {
@@ -640,6 +641,7 @@ let function_ b ~method_names ~ordinal (f : Mir.func) liveness allocation =
       (Frame.roots frame)
   in
   X86.label b f.name;
+  Option.iter (X86.source_line b) line;
   X86.push b Rbp;
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
   if Frame.size frame <> 0 then

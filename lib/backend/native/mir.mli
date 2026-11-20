@@ -68,8 +68,10 @@ type terminator =
   | Jmp of Loir.label
   | Jcc of { cond : condition; if_true : Loir.label; if_false : Loir.label }
       (** Reads the flags the block's last instruction set. *)
-  | Ret of operand option
-  | Abort of { callee : string; args : operand list }
+  | Ret of { value : operand option; keep : Vreg.t list }
+  | Abort of { callee : string; args : operand list; keep : Vreg.t list }
+      (** An exit also reads [keep], which generates no code: the variables a
+          debug build keeps alive until the function leaves. *)
 
 type block = {
   label : Loir.label;

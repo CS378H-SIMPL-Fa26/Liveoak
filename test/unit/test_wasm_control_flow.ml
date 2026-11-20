@@ -11,7 +11,16 @@ let block ?(instrs = []) label terminator : L.Block.t =
   { label; hint = None; instrs; terminator }
 
 let func ?(params = []) ?(locals = []) ?(temps = []) name blocks : L.Func.t =
-  { name; params; locals; temps; ret = TInt; blocks }
+  {
+    name;
+    params;
+    locals;
+    temps;
+    ret = TInt;
+    blocks;
+    line = Liveoak_support.Loc.dummy;
+    named = [];
+  }
 
 let cfg_exn f =
   match Cfg.build f with

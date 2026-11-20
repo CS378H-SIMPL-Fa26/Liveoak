@@ -104,7 +104,7 @@ let terminate builder terminator =
           current = None;
         }
 
-let finish builder ~params ~locals ~ret =
+let finish builder ~params ~locals ~ret ~line =
   match builder.current with
   | Some _ -> Error Lower_error.Unfinished_block
   | None ->
@@ -116,6 +116,8 @@ let finish builder ~params ~locals ~ret =
           temps = List.rev builder.temps_rev;
           ret;
           blocks = List.rev builder.blocks_rev;
+          line;
+          named = List.map fst (params @ locals);
         }
       in
       Ok func

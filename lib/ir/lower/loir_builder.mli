@@ -46,9 +46,11 @@ val finish :
   params:(Loir.var * Loir.ty) list ->
   locals:(Loir.var * Loir.ty) list ->
   ret:Loir.ty ->
+  line:Liveoak_support.Loc.t ->
   (Loir.Func.t, Lower_error.t) result
 (** The finished function, with [locals] extended by those [fresh_local] made,
-    or [Unfinished_block] if a block is still open. *)
+    or [Unfinished_block] if a block is still open. The [params] and [locals]
+    given are the variables the source names. *)
 
 val fresh_blocks :
   t -> string -> string -> string -> t * block_ref * block_ref * block_ref

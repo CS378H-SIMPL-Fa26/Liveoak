@@ -40,6 +40,8 @@ let func blocks : L.Func.t =
     locals = [ ("unused", L.TInt) ];
     temps = [];
     ret = L.TVoid;
+    line = Liveoak_support.Loc.dummy;
+    named = [];
     blocks;
   }
 
@@ -233,6 +235,8 @@ let () =
         params = [ ("a", L.TInt); ("b", L.TInt) ];
         temps = [ ("sum", L.TInt) ];
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   let liveness = Prepared.liveness prepared in
@@ -247,7 +251,7 @@ let () =
     "dead instructions analyzed";
   let result =
     match (List.hd f.blocks).terminator with
-    | Ret (Some (Reg v)) -> v
+    | Ret { value = Some (Reg v); _ } -> v
     | _ -> failwith "return operand lost"
   in
   (* Written by the addition at 1, read by the return at 2. *)
@@ -365,6 +369,8 @@ let () =
         locals = [ ("a", L.TInt); ("b", L.TInt); ("c", L.TInt) ];
         temps = [ ("t", L.TInt) ];
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   let allocation = allocate prepared in
@@ -468,6 +474,8 @@ let () =
         locals = List.map (fun name -> (name, L.TInt)) ("r" :: names);
         temps = temps ("r" :: names);
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   let allocation =
@@ -511,6 +519,8 @@ let () =
         locals = [ ("q", L.TInt); ("r", L.TInt) ];
         temps = temps [ "q"; "r" ];
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   let allocation =
@@ -559,6 +569,8 @@ let () =
         locals = [ ("x", L.TInt); ("y", L.TInt) ];
         temps = temps [ "x"; "y" ];
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   check (List.length (ranges prepared "x") = 2) "x has no hole";
@@ -611,6 +623,8 @@ let () =
         locals = [ ("i", L.TInt); ("far", L.TInt); ("r", L.TInt) ];
         temps = ("c", L.TBool) :: temps [ "i"; "r" ];
         ret = L.TInt;
+        line = Liveoak_support.Loc.dummy;
+        named = [];
       }
   in
   let allocation =

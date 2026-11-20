@@ -99,6 +99,8 @@ let func : L.Func.t =
     locals = [];
     temps = [ ("result", L.TPtr) ];
     ret = L.TPtr;
+    line = Liveoak_support.Loc.dummy;
+    named = [];
     blocks =
       [
         block "entry"
@@ -207,6 +209,8 @@ let () =
       locals = [];
       temps = [];
       ret = L.TPtr;
+      line = Liveoak_support.Loc.dummy;
+      named = [];
       blocks =
         [
           block "entry" [] (L.Terminator.Br "loop");
@@ -293,3 +297,41 @@ let () =
   check
     (disjoint A.registers R.[ R10; R11; Rsp; Rbp ])
     "the pool holds a reserved register"
+
+(* A debug build keeps the named variables live until the function leaves, so a
+   pointer dead before a call is still a root there, its slot never cleared.
+   Only the IR says so: preparation is the same for both builds. *)
+let () =
+  let named_dead_before_call : L.Func.t =
+    {
+      name = "debug_roots";
+      params = [ ("this", L.TPtr); ("p", L.TPtr) ];
+      locals = [ ("q", L.TPtr) ];
+      temps = [];
+      ret = L.TVoid;
+      line = Liveoak_support.Loc.dummy;
+      named = [ "this"; "p"; "q" ];
+      blocks =
+        [
+          block "entry"
+            [
+              L.Instr.Copy { dest = "q"; src = L.Operand.Null };
+              L.Instr.Call { dest = None; callee = "lo_gc_collect"; args = [] };
+            ]
+            (L.Terminator.Ret None);
+        ];
+    }
+  in
+  let roots prepared =
+    List.map
+      (fun (v : N.Mir.Vreg.t) -> v.name)
+      (N.Frame.rooted
+         (N.Prepared_function.func prepared)
+         (N.Prepared_function.liveness prepared))
+  in
+  check (roots (prepare named_dead_before_call) = []) "dead pointer rooted";
+  let kept = prepare (Liveoak_ir.Loir_keep_named.func named_dead_before_call) in
+  check
+    (List.sort compare (roots kept) = [ "p"; "q"; "this" ])
+    "named pointer not rooted in a debug build";
+  ignore (emit kept (A.spill_everything (N.Prepared_function.func kept)))

@@ -240,49 +240,71 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
       try ignore (checked_program ctx ~level src : Dast.t * Layout.t)
       with Pass.Stop -> ())
 
-(* Both code generators consume the shared target-independent lowering. *)
-let loir (ctx : Pass.ctx) ~(level : Level.t) (src : string) : Liveoak_ir.Loir.t
-    =
-  checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+(* Both code generators consume the shared target-independent lowering. A debug
+   build states in the IR what it needs from every later analysis. *)
+let loir (ctx : Pass.ctx) ~(level : Level.t) ~(debug : bool) (src : string) :
+    Liveoak_ir.Loir.t =
+  let program =
+    checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+  in
+  if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
+  else program
 
 let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
-  loir ctx ~level src |> Liveoak_backend.Wasm.Emit.program
+  loir ctx ~level ~debug:false src
+  |> Liveoak_backend.Wasm.Emit.program
   |> Liveoak_backend.Wasm.Assembly.to_string
 
-let selected (ctx : Pass.ctx) ~(level : Level.t) (src : string) :
-    Native.selected =
-  loir ctx ~level src |> Pass.apply ctx Native.select_pass
+let selected (ctx : Pass.ctx) ~(level : Level.t) ~(debug : Native.debug option)
+    (src : string) : Native.selected =
+  loir ctx ~level ~debug:(Option.is_some debug) src
+  |> Pass.apply ctx Native.select_pass
 
-let native_assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string
-    =
-  selected ctx ~level src |> Pass.apply ctx Native.x86_pass
+let native_assembly (ctx : Pass.ctx) ~(level : Level.t)
+    ~(debug : Native.debug option) (src : string) : string =
+  selected ctx ~level ~debug src |> Pass.apply ctx (Native.x86_pass debug)
+
+(* Under -g, the source as the line table names it: the path as given, relative
+   to the directory the compiler runs in. *)
+let debug_source ~(debug : bool) (name : string) : Native.debug option =
+  if debug then Some { Native.file = name; directory = Sys.getcwd () } else None
 
 let cmd_loir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
     =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx ~level src)
+      try
+        Format.printf "%a@." Liveoak_ir.Loir_print.pp
+          (loir ctx ~level ~debug:false src)
       with Pass.Stop -> ())
 
 let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
     unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a" Native.pp_selected (selected ctx ~level src)
+      try
+        Format.printf "%a" Native.pp_selected
+          (selected ctx ~level ~debug:None src)
       with Pass.Stop -> ())
 
-let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
-    unit =
-  let name, src = read_input file in
-  with_diagnostics ~file:name (fun () ->
-      try print_string (native_assembly ctx ~level src) with Pass.Stop -> ())
-
-let cmd_native_compile (file : string option) ~(ctx : Pass.ctx)
-    ~(level : Level.t) ~(out : string) ~(runtime_lib : string) : unit =
+let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t)
+    ~(debug : bool) : unit =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
       try
-        let text = native_assembly ctx ~level src in
+        print_string
+          (native_assembly ctx ~level ~debug:(debug_source ~debug name) src)
+      with Pass.Stop -> ())
+
+let cmd_native_compile (file : string option) ~(ctx : Pass.ctx)
+    ~(level : Level.t) ~(debug : bool) ~(out : string) ~(runtime_lib : string) :
+    unit =
+  let name, src = read_input file in
+  with_diagnostics ~file:name (fun () ->
+      try
+        let text =
+          native_assembly ctx ~level ~debug:(debug_source ~debug name) src
+        in
         let asm = Filename.temp_file "liveoakc-native" ".s" in
         Out_channel.with_open_bin asm (fun oc -> output_string oc text);
         let status =
@@ -345,6 +367,13 @@ let level_param : Level.t Command.Param.t =
       ~doc:" accept the LO-5 extensions (generators: gen, yield)"
   in
   if lo5 then Level.Lo5 else Level.Lo4
+
+(* A native debug build. *)
+let debug_param : bool Command.Param.t =
+  let%map_open.Command debug =
+    flag "-g" no_arg ~doc:" emit debugging information for the source"
+  in
+  debug
 
 (* The pass-framework flags shared by every subcommand that runs the
    pipeline. *)
@@ -434,19 +463,21 @@ let native_asm_command : Command.t =
   Command.basic ~summary:"emit x86-64 System V assembly"
     (let%map_open.Command file = file_param
      and ctx = pipeline_params
-     and level = level_param in
-     fun () -> cmd_native_asm file ~ctx ~level)
+     and level = level_param
+     and debug = debug_param in
+     fun () -> cmd_native_asm file ~ctx ~level ~debug)
 
 let native_compile_command : Command.t =
   Command.basic ~summary:"compile and statically link a native executable"
     (let%map_open.Command file = file_param
      and ctx = pipeline_params
      and level = level_param
+     and debug = debug_param
      and out = flag "-o" (required string) ~doc:"FILE executable to write"
      and runtime_lib =
        flag "-runtime-lib" (required string) ~doc:"FILE native liblo_runtime.a"
      in
-     fun () -> cmd_native_compile file ~ctx ~level ~out ~runtime_lib)
+     fun () -> cmd_native_compile file ~ctx ~level ~debug ~out ~runtime_lib)
 
 let command : Command.t =
   Command.group ~summary:"The LiveOak compiler"

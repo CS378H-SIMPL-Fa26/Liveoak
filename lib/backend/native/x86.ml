@@ -101,6 +101,25 @@ let text b = line b ".text"
 let intel_syntax b = line b ".intel_syntax noprefix"
 let non_executable_stack b = line b ".section .note.GNU-stack,\"\",@progbits"
 let blank b = line b ""
+
+let quoted text =
+  let b = Buffer.create (String.length text + 2) in
+  Buffer.add_char b '"';
+  String.iter
+    (function
+      | ('"' | '\\') as c ->
+          Buffer.add_char b '\\';
+          Buffer.add_char b c
+      | c -> Buffer.add_char b c)
+    text;
+  Buffer.add_char b '"';
+  Buffer.contents b
+
+let source_file b ~directory name =
+  line b ".file 0 %s %s" (quoted directory) (quoted name);
+  line b ".file 1 %s" (quoted name)
+
+let source_line b number = line b ".loc 1 %d" number
 let long b value = line b "  .long %d" value
 let quad b value = line b "  .quad %Ld" value
 let quad_symbol b symbol = line b "  .quad %s" symbol

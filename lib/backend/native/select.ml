@@ -138,7 +138,7 @@ let fixed ~literals registers code instr =
       emit
         (Nullcheck
            { ptr = in_register ~literals registers code ptr; method_name })
-  | Binary _ | Unary _ | Copy _ | Load _ | Store _ ->
+  | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Keep_alive _ ->
       invalid_arg "instruction selection: a tree instruction left unfolded"
 
 let block ~literals registers (tree_block : Tree.block) : Mir.block =
@@ -166,13 +166,16 @@ let block ~literals registers (tree_block : Tree.block) : Mir.block =
   | Jump label -> code.terminator <- Some (Jmp label)
   | Abort { callee; args } ->
       let args = List.map (operand ~literals registers code) args in
-      code.terminator <- Some (Abort { callee; args }));
+      code.terminator <- Some (Abort { callee; args; keep = [] }));
+  let keep = List.map (var registers) tree_block.keep in
   {
     label = tree_block.label;
     instrs = List.rev code.instrs_rev;
     terminator =
       (match code.terminator with
-      | Some terminator -> terminator
+      | Some (Ret ret) -> Ret { ret with keep }
+      | Some (Abort abort) -> Abort { abort with keep }
+      | Some ((Jmp _ | Jcc _) as branch) -> branch
       | None -> invalid_arg "instruction selection: a block without an exit");
   }
 

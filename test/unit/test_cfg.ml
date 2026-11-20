@@ -7,9 +7,18 @@ open Loir
 let block ?(instrs = []) label terminator : Block.t =
   { label; hint = None; instrs; terminator }
 
-let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks :
-    Func.t =
-  { name; params; locals; temps; ret; blocks }
+let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks
+    : Func.t =
+  {
+    name;
+    params;
+    locals;
+    temps;
+    ret;
+    blocks;
+    line = Liveoak_support.Loc.dummy;
+    named = [];
+  }
 
 let return_block name = block name (Terminator.Ret None)
 
@@ -30,7 +39,11 @@ let program_graph_exn program =
            (List.map (Format.asprintf "%a" Loir_program_graph.pp_error) errors))
 
 let targets_of_kind kind sites =
-  match List.find_opt (fun (site : Loir_call_graph.callsite) -> site.kind = kind) sites with
+  match
+    List.find_opt
+      (fun (site : Loir_call_graph.callsite) -> site.kind = kind)
+      sites
+  with
   | Some site -> site.targets
   | None -> failwith "missing expected callsite kind"
 
@@ -41,12 +54,7 @@ let test_cfg_shape () =
       [
         block "entry" (Br "cond");
         block "cond"
-          (Cbr
-             {
-               cond = Operand.Bool true;
-               if_true = "body";
-               if_false = "exit";
-             });
+          (Cbr { cond = Operand.Bool true; if_true = "body"; if_false = "exit" });
         block "body" (Br "cond");
         block "exit" (Ret None);
         block "dead" (Ret None);
@@ -60,28 +68,30 @@ let test_cfg_shape () =
   assert (Loir_cfg.postorder cfg = [ "body"; "exit"; "cond"; "entry" ]);
   assert (Loir_cfg.reverse_postorder cfg = [ "entry"; "cond"; "exit"; "body" ]);
   assert (Loir_cfg.layout cfg = [ "entry"; "cond"; "exit"; "body"; "dead" ]);
-  assert
-    (Loir_cfg.Label_set.elements (Loir_cfg.reachable cfg)
+  assert (
+    Loir_cfg.Label_set.elements (Loir_cfg.reachable cfg)
     = [ "body"; "cond"; "entry"; "exit" ]);
   (match Loir_cfg.back_edges cfg with
   | [ edge ] -> assert (edge.source = "body" && edge.target = "cond")
   | _ -> assert false);
-  assert
-    (List.map (fun (edge : Loir_cfg.edge) -> edge.source)
-       (Loir_cfg.predecessors cfg "cond")
+  assert (
+    List.map
+      (fun (edge : Loir_cfg.edge) -> edge.source)
+      (Loir_cfg.predecessors cfg "cond")
     = [ "entry"; "body" ]);
-  assert
-    (List.map (fun (edge : Loir_cfg.edge) -> edge.target)
-       (Loir_cfg.successors cfg "cond")
+  assert (
+    List.map
+      (fun (edge : Loir_cfg.edge) -> edge.target)
+      (Loir_cfg.successors cfg "cond")
     = [ "body"; "exit" ]);
-  assert
-    (Format.asprintf "%a" Loir_cfg.pp cfg
+  assert (
+    Format.asprintf "%a" Loir_cfg.pp cfg
     = "cfg f entry entry\n\
-       \  entry -> cond\n\
-       \  cond -> true:body, false:exit\n\
-       \  body -> cond\n\
-       \  exit -> \n\
-       \  dead ->  [unreachable]\n")
+      \  entry -> cond\n\
+      \  cond -> true:body, false:exit\n\
+      \  body -> cond\n\
+      \  exit -> \n\
+      \  dead ->  [unreachable]\n")
 
 let test_cfg_validation () =
   (match Loir_cfg.build (func "empty" []) with
@@ -96,17 +106,18 @@ let test_cfg_validation () =
   in
   (match Loir_cfg.build invalid with
   | Error errors ->
-      assert
-        (List.exists
-           (function Loir_cfg.Duplicate_label "entry" -> true | _ -> false)
-           errors);
-      assert
-        (List.exists
-           (function
-             | Loir_cfg.Missing_target { source = "entry"; target = "missing" } ->
-                 true
-             | _ -> false)
-           errors)
+      assert (
+        List.exists
+          (function Loir_cfg.Duplicate_label "entry" -> true | _ -> false)
+          errors);
+      assert (
+        List.exists
+          (function
+            | Loir_cfg.Missing_target { source = "entry"; target = "missing" }
+              ->
+                true
+            | _ -> false)
+          errors)
   | Ok _ -> assert false);
   let same_target =
     cfg_exn
@@ -164,7 +175,11 @@ let call_graph_program () =
           };
         Call { dest = Some "object"; callee = "lo_alloc"; args = [] };
         Gc_write_barrier
-          { base = Operand.Var "a"; offset = Offset.Field 0; value = Operand.Null };
+          {
+            base = Operand.Var "a";
+            offset = Offset.Field 0;
+            value = Operand.Null;
+          };
         Nullcheck { ptr = Operand.Var "a"; method_name = "speak" };
       ]
   in
@@ -172,7 +187,12 @@ let call_graph_program () =
     [
       func "lo.start"
         [
-          block ~instrs:Instr.[ Call { dest = None; callee = "lo.user.Main.main"; args = [] } ]
+          block
+            ~instrs:
+              Instr.
+                [
+                  Call { dest = None; callee = "lo.user.Main.main"; args = [] };
+                ]
             "lo.start" (Terminator.Ret None);
         ];
       func "lo.user.Main.main"
@@ -194,44 +214,41 @@ let test_call_graph () =
   assert (Loir_call_graph.entry graph = Some "lo.start");
   let sites = Loir_call_graph.callsites_from graph "lo.user.Main.main" in
   assert (List.length sites = 6);
-  assert (List.for_all (fun (site : Loir_call_graph.callsite) -> site.may_gc) sites);
+  assert (
+    List.for_all (fun (site : Loir_call_graph.callsite) -> site.may_gc) sites);
   let virtual_targets = targets_of_kind Loir_call_graph.Virtual sites in
-  assert
-    (Loir_call_graph.Target_set.mem
-       (Loir_call_graph.Internal "lo.user.Animal.speak")
-       virtual_targets);
-  assert
-    (Loir_call_graph.Target_set.mem
-       (Loir_call_graph.Internal "lo.user.Cat.speak")
-       virtual_targets);
-  assert
-    (not
-       (Loir_call_graph.Target_set.mem
-          (Loir_call_graph.Internal "lo.user.Other.close")
-          virtual_targets));
+  assert (
+    Loir_call_graph.Target_set.mem
+      (Loir_call_graph.Internal "lo.user.Animal.speak") virtual_targets);
+  assert (
+    Loir_call_graph.Target_set.mem
+      (Loir_call_graph.Internal "lo.user.Cat.speak") virtual_targets);
+  assert (
+    not
+      (Loir_call_graph.Target_set.mem
+         (Loir_call_graph.Internal "lo.user.Other.close") virtual_targets));
   assert (Loir_call_graph.Target_set.cardinal virtual_targets = 2);
-  assert
-    (Loir_call_graph.Function_set.elements
-       (Loir_call_graph.successors graph "lo.user.Main.main")
+  assert (
+    Loir_call_graph.Function_set.elements
+      (Loir_call_graph.successors graph "lo.user.Main.main")
     = [ "lo.user.Animal.speak"; "lo.user.Cat.speak" ]);
-  assert
-    (Loir_call_graph.Function_set.elements
-       (Loir_call_graph.reachable_functions graph)
-    =
-    [
-      "lo.start";
-      "lo.user.Animal.speak";
-      "lo.user.Cat.speak";
-      "lo.user.Main.main";
-    ]);
+  assert (
+    Loir_call_graph.Function_set.elements
+      (Loir_call_graph.reachable_functions graph)
+    = [
+        "lo.start";
+        "lo.user.Animal.speak";
+        "lo.user.Cat.speak";
+        "lo.user.Main.main";
+      ]);
   let barrier_targets = targets_of_kind Loir_call_graph.Write_barrier sites in
-  assert
-    (Loir_call_graph.Target_set.mem
-       (Loir_call_graph.Runtime "lo_gc_write_barrier")
-       barrier_targets);
+  assert (
+    Loir_call_graph.Target_set.mem
+      (Loir_call_graph.Runtime "lo_gc_write_barrier") barrier_targets);
   let abort =
     List.find
-      (fun (site : Loir_call_graph.callsite) -> site.kind = Loir_call_graph.Abort_call)
+      (fun (site : Loir_call_graph.callsite) ->
+        site.kind = Loir_call_graph.Abort_call)
       sites
   in
   assert (not abort.returns);
@@ -250,7 +267,9 @@ let lower_source source =
     |> Pass.apply ctx Desugar.pass
     |> Pass.apply ctx Layout.pass
   in
-  match Loir_lower.lower program layout with Ok program -> program | Error _ -> assert false
+  match Loir_lower.lower program layout with
+  | Ok program -> program
+  | Error _ -> assert false
 
 let test_lowered_virtual_metadata () =
   let program =
@@ -277,7 +296,9 @@ class Cat extends Animal () [ Cat() { super(); } ] {
         List.concat_map
           (fun (block : Block.t) ->
             List.filter_map
-              (function Instr.Call_indirect { dispatch; _ } -> Some dispatch | _ -> None)
+              (function
+                | Instr.Call_indirect { dispatch; _ } -> Some dispatch
+                | _ -> None)
               block.instrs)
           func.blocks)
       program.functions
@@ -290,43 +311,50 @@ class Cat extends Animal () [ Cat() { super(); } ] {
       assert (dispatch.slot = 0)
   | _ -> assert false);
   let graph = program_graph_exn program in
-  assert
-    (Loir_program_graph.Function_map.cardinal (Loir_program_graph.cfgs graph)
+  assert (
+    Loir_program_graph.Function_map.cardinal (Loir_program_graph.cfgs graph)
     = List.length program.functions);
   let call_graph = Loir_program_graph.call_graph graph in
-  let main_sites = Loir_call_graph.callsites_from call_graph "lo.user.Main.main" in
+  let main_sites =
+    Loir_call_graph.callsites_from call_graph "lo.user.Main.main"
+  in
   let targets = targets_of_kind Loir_call_graph.Virtual main_sites in
-  assert
-    (Loir_call_graph.Target_set.mem
-       (Loir_call_graph.Internal "lo.user.Animal.speak")
-       targets);
-  assert
-    (Loir_call_graph.Target_set.mem
-       (Loir_call_graph.Internal "lo.user.Cat.speak")
-       targets)
+  assert (
+    Loir_call_graph.Target_set.mem
+      (Loir_call_graph.Internal "lo.user.Animal.speak") targets);
+  assert (
+    Loir_call_graph.Target_set.mem
+      (Loir_call_graph.Internal "lo.user.Cat.speak") targets)
 
 let test_program_validation () =
   let no_entry : Loir.t =
-    { classes = []; literals = []; functions = [ func "f" [ return_block "f" ] ] }
+    {
+      classes = [];
+      literals = [];
+      functions = [ func "f" [ return_block "f" ] ];
+    }
   in
   (match Loir_program_graph.build no_entry with
   | Error errors ->
-      assert
-        (List.exists
-           (function Loir_program_graph.Missing_entry "lo.start" -> true | _ -> false)
-           errors)
+      assert (
+        List.exists
+          (function
+            | Loir_program_graph.Missing_entry "lo.start" -> true | _ -> false)
+          errors)
   | Ok _ -> assert false);
   let duplicate = func "lo.start" [ return_block "lo.start" ] in
   let malformed : Loir.t =
     { classes = []; literals = []; functions = [ duplicate; duplicate ] }
   in
-  (match Loir_program_graph.build malformed with
+  match Loir_program_graph.build malformed with
   | Error errors ->
-      assert
-        (List.exists
-           (function Loir_program_graph.Duplicate_function "lo.start" -> true | _ -> false)
-           errors)
-  | Ok _ -> assert false)
+      assert (
+        List.exists
+          (function
+            | Loir_program_graph.Duplicate_function "lo.start" -> true
+            | _ -> false)
+          errors)
+  | Ok _ -> assert false
 
 let () =
   test_cfg_shape ();
