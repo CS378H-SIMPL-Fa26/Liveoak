@@ -38,9 +38,6 @@ size and address).
     i32.load 8
     local.get 1
     i32.store 12
-    local.get 2
-    i32.const 0
-    i32.store 8
     br 0
     unreachable
     end_block
@@ -151,15 +148,6 @@ pushed after the frame is released.
     local.get 4
     call_indirect (i32) -> (i32)
     local.set 1
-    local.get 5
-    i32.const 0
-    i32.store 8
-    local.get 5
-    i32.const 0
-    i32.store 12
-    local.get 5
-    i32.const 0
-    i32.store 16
     local.get 1
     local.set 6
     br 0

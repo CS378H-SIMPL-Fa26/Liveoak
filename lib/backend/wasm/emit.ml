@@ -134,12 +134,12 @@ let function_ (source : Loir.Func.t) =
         operand frame cond
         @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
     | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
-    | Ret (label, value) ->
-        Frame.clear_dead frame (Live.before_terminator liveness label)
-        @ Option.fold ~none:[]
-            ~some:(fun value ->
-              Frame.write frame (Frame.result frame) (operand frame value))
-            value
+    (* The frame is popped next, with no safepoint before: nothing to clear. *)
+    | Ret (_, value) ->
+        Option.fold ~none:[]
+          ~some:(fun value ->
+            Frame.write frame (Frame.result frame) (operand frame value))
+          value
         @ [ "br " ^ string_of_int (List.length context) ]
     | Abort (label, callee, args) ->
         Frame.clear_dead frame (Live.before_terminator liveness label)
