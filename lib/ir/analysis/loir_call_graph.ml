@@ -1,5 +1,4 @@
 open Loir
-
 module Function_set = Set.Make (String)
 module Function_map = Map.Make (String)
 
@@ -61,7 +60,8 @@ let target_for_symbol functions symbol =
 
 let target_for_method functions method_ =
   let symbol = method_symbol method_ in
-  if Function_set.mem symbol functions then Internal symbol else Intrinsic method_
+  if Function_set.mem symbol functions then Internal symbol
+  else Intrinsic method_
 
 let parent_map (program : Loir.t) =
   List.fold_left
@@ -85,7 +85,8 @@ let virtual_targets program functions dispatch =
   let targets =
     List.fold_left
       (fun targets (class_ : Class.t) ->
-        if is_subclass parents ~sub:class_.name ~super:dispatch.receiver_class then
+        if is_subclass parents ~sub:class_.name ~super:dispatch.receiver_class
+        then
           match List.nth_opt class_.vtable dispatch.slot with
           | Some method_ ->
               Target_set.add (target_for_method functions method_) targets
@@ -96,7 +97,10 @@ let virtual_targets program functions dispatch =
   if Target_set.is_empty targets then
     Target_set.singleton
       (target_for_method functions
-         { Method_ref.owner = dispatch.method_owner; name = dispatch.method_name })
+         {
+           Method_ref.owner = dispatch.method_owner;
+           name = dispatch.method_name;
+         })
   else targets
 
 let singleton target = Target_set.singleton target
@@ -106,7 +110,13 @@ let site_for_instr program functions point = function
       let target = target_for_symbol functions callee in
       let kind = match target with Internal _ -> Direct | _ -> Runtime_call in
       Some
-        { point; kind; targets = singleton target; may_gc = true; returns = true }
+        {
+          point;
+          kind;
+          targets = singleton target;
+          may_gc = true;
+          returns = true;
+        }
   | Call_indirect { dispatch; _ } ->
       Some
         {
@@ -134,7 +144,7 @@ let site_for_instr program functions point = function
           may_gc = true;
           returns = false;
         }
-  | Binary _ | Unary _ | Copy _ | Load _ | Store _ -> None
+  | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Keep_alive _ -> None
 
 let site_for_terminator functions point = function
   | Terminator.Abort { callee; _ } ->
@@ -184,19 +194,22 @@ let index_callsites callsites =
     (fun (by_caller, by_callee) site ->
       let by_caller =
         Function_map.update site.point.function_name
-          (function None -> Some [ site ] | Some sites -> Some (site :: sites))
+          (function
+            | None -> Some [ site ] | Some sites -> Some (site :: sites))
           by_caller
       in
       let by_callee =
         Target_set.fold
           (fun target map ->
             Target_map.update target
-              (function None -> Some [ site ] | Some sites -> Some (site :: sites))
+              (function
+                | None -> Some [ site ] | Some sites -> Some (site :: sites))
               map)
           site.targets by_callee
       in
       (by_caller, by_callee))
-    (Function_map.empty, Target_map.empty) callsites
+    (Function_map.empty, Target_map.empty)
+    callsites
 
 let internal_successors callsites functions =
   let initial =
@@ -241,7 +254,8 @@ let reachable_from entry successors =
 let build program =
   let functions = function_names program in
   let entry =
-    if Function_set.mem Symbols.start functions then Some Symbols.start else None
+    if Function_set.mem Symbols.start functions then Some Symbols.start
+    else None
   in
   let callsites = collect_callsites program functions in
   let by_caller, by_callee = index_callsites callsites in
@@ -253,14 +267,7 @@ let build program =
     | None -> Function_set.empty
     | Some entry -> reachable_from entry successors
   in
-  {
-    entry;
-    callsites;
-    by_caller;
-    by_callee;
-    successors;
-    reachable_functions;
-  }
+  { entry; callsites; by_caller; by_callee; successors; reachable_functions }
 
 let entry graph = graph.entry
 let callsites graph = graph.callsites
@@ -302,8 +309,7 @@ let pp ppf graph =
   List.iter
     (fun site ->
       Format.fprintf ppf "  %s:%s:%d %s -> %a@." site.point.function_name
-        site.point.block site.point.instruction_index
-        (string_of_kind site.kind)
+        site.point.block site.point.instruction_index (string_of_kind site.kind)
         (Format.pp_print_list
            ~pp_sep:(fun ppf () -> Format.fprintf ppf ", ")
            pp_target)

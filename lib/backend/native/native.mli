@@ -35,20 +35,19 @@ val program :
   Liveoak_ir.Loir.t ->
   (string, error) result
 (** Allocates with [allocate]; every strategy receives the same prepared
-    function. With [debug], the variables the source names stay live until the
-    function leaves, each function the source declares maps its code to the
-    declaring line, and the assembler builds DWARF line information from that.
-    [allocate] defaults to linear scan, or with [debug] to keeping every value
-    in its stack home, so each variable has one location for the whole function.
-*)
+    function. With [debug], each function the source declares maps its code to
+    the declaring line, and the assembler builds DWARF line information from
+    that. [allocate] defaults to linear scan, or with [debug] to keeping every
+    value in its stack home, so each variable has one location for the whole
+    function. A debug build runs [Loir_keep_named] on [p] first, so that the
+    variables the source names stay live until their function leaves. *)
 
 val pp_error : Format.formatter -> error -> unit
 
 val pp_selected : Format.formatter -> selected -> unit
 (** Every function's machine code, each followed by a blank line. *)
 
-val select_pass :
-  debug option -> (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
+val select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
 (** Prepares every function, as [program] does; a failure is reported as
     [E_INTERNAL]. *)
 

@@ -71,6 +71,10 @@ module Instr : sig
         dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
+    | Keep_alive of var list
+        (** Reads the variables and generates no code. Debug builds put one
+            before every exit, so a variable stays live, and a GC root, until
+            the function leaves ([Loir_keep_named]). *)
 end
 
 module Terminator : sig

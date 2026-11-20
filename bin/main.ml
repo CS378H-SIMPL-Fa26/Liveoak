@@ -240,18 +240,25 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
       try ignore (checked_program ctx ~level src : Dast.t * Layout.t)
       with Pass.Stop -> ())
 
-(* Both code generators consume the shared target-independent lowering. *)
-let loir (ctx : Pass.ctx) ~(level : Level.t) (src : string) : Liveoak_ir.Loir.t
-    =
-  checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+(* Both code generators consume the shared target-independent lowering. A debug
+   build states in the IR what it needs from every later analysis. *)
+let loir (ctx : Pass.ctx) ~(level : Level.t) ~(debug : bool) (src : string) :
+    Liveoak_ir.Loir.t =
+  let program =
+    checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+  in
+  if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
+  else program
 
 let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
-  loir ctx ~level src |> Liveoak_backend.Wasm.Emit.program
+  loir ctx ~level ~debug:false src
+  |> Liveoak_backend.Wasm.Emit.program
   |> Liveoak_backend.Wasm.Assembly.to_string
 
 let selected (ctx : Pass.ctx) ~(level : Level.t) ~(debug : Native.debug option)
     (src : string) : Native.selected =
-  loir ctx ~level src |> Pass.apply ctx (Native.select_pass debug)
+  loir ctx ~level ~debug:(Option.is_some debug) src
+  |> Pass.apply ctx Native.select_pass
 
 let native_assembly (ctx : Pass.ctx) ~(level : Level.t)
     ~(debug : Native.debug option) (src : string) : string =
@@ -266,7 +273,9 @@ let cmd_loir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
     =
   let name, src = read_input file in
   with_diagnostics ~file:name (fun () ->
-      try Format.printf "%a@." Liveoak_ir.Loir_print.pp (loir ctx ~level src)
+      try
+        Format.printf "%a@." Liveoak_ir.Loir_print.pp
+          (loir ctx ~level ~debug:false src)
       with Pass.Stop -> ())
 
 let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :

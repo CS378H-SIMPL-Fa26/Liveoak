@@ -251,7 +251,7 @@ let () =
     "dead instructions analyzed";
   let result =
     match (List.hd f.blocks).terminator with
-    | Ret (Some (Reg v)) -> v
+    | Ret { value = Some (Reg v); _ } -> v
     | _ -> failwith "return operand lost"
   in
   (* Written by the addition at 1, read by the return at 2. *)

@@ -56,6 +56,7 @@ let analyze (func : Loir.Func.t) =
     | Call { args; _ } -> operands args
     | Call_indirect { callee; args; _ } -> operands (callee :: args)
     | Nullcheck { ptr; _ } -> operand ptr
+    | Keep_alive vars -> operands (List.map (fun v -> Loir.Operand.Var v) vars)
   in
   let define : Loir.Instr.t -> Value.t option = function
     | Binary { dest; _ } | Unary { dest; _ } | Load { dest; _ } ->
@@ -63,7 +64,7 @@ let analyze (func : Loir.Func.t) =
     | Copy { dest; _ } -> Some (Var dest)
     | Call { dest; _ } | Call_indirect { dest; _ } ->
         Option.map (fun name -> Value.Temp name) dest
-    | Store _ | Gc_write_barrier _ | Nullcheck _ -> None
+    | Store _ | Gc_write_barrier _ | Nullcheck _ | Keep_alive _ -> None
   in
   let transfer instr after =
     let remaining =

@@ -299,7 +299,8 @@ let () =
     "the pool holds a reserved register"
 
 (* A debug build keeps the named variables live until the function leaves, so a
-   pointer dead before a call is still a root there, its slot never cleared. *)
+   pointer dead before a call is still a root there, its slot never cleared.
+   Only the IR says so: preparation is the same for both builds. *)
 let () =
   let named_dead_before_call : L.Func.t =
     {
@@ -329,15 +330,8 @@ let () =
          (N.Prepared_function.liveness prepared))
   in
   check (roots (prepare named_dead_before_call) = []) "dead pointer rooted";
-  let kept =
-    match
-      N.Prepared_function.create ~keep_named:true ~literals:[]
-        named_dead_before_call
-    with
-    | Ok prepared -> prepared
-    | Error _ -> failwith "preparation failed"
-  in
+  let kept = prepare (Liveoak_ir.Loir_keep_named.func named_dead_before_call) in
   check
     (List.sort compare (roots kept) = [ "p"; "q"; "this" ])
-    "named pointer not rooted under keep_named";
+    "named pointer not rooted in a debug build";
   ignore (emit kept (A.spill_everything (N.Prepared_function.func kept)))

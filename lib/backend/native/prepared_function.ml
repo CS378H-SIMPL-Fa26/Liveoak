@@ -4,7 +4,7 @@ module Cfg = Liveoak_ir.Loir_cfg
 type t = { func : Mir.func; cfg : Cfg.t; liveness : Mir_liveness.t }
 type error = Cfg_errors of Cfg.error list
 
-let create ?keep_named ~literals (func : Loir.Func.t) =
+let create ~literals (func : Loir.Func.t) =
   let open Core.Result.Let_syntax in
   let build_cfg func =
     Result.map_error (fun errors -> Cfg_errors errors) (Cfg.build func)
@@ -22,7 +22,7 @@ let create ?keep_named ~literals (func : Loir.Func.t) =
     }
   in
   let%map cfg = build_cfg func in
-  let func = Select.func ?keep_named ~literals func in
+  let func = Select.func ~literals func in
   { func; cfg; liveness = Mir_liveness.analyze cfg func }
 
 let func t = t.func

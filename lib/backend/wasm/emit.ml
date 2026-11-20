@@ -72,6 +72,7 @@ let instruction frame (instruction : Loir.Instr.t) =
             "unreachable";
           ]
           []
+  | Keep_alive _ -> []
 
 let cfg_result name = function
   | Ok value -> value

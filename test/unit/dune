@@ -52,3 +52,8 @@
  (name test_wasm_control_flow)
  (modules test_wasm_control_flow)
  (libraries liveoak_support liveoak_backend liveoak_ir))
+
+(test
+ (name test_keep_named)
+ (modules test_keep_named)
+ (libraries liveoak_support liveoak_backend liveoak_ir))

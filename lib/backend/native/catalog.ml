@@ -246,13 +246,17 @@ let control =
         let if_true, if_false = labels tree in
         env.emit (Test (reg (single values)));
         env.finish (Jcc { cond = Ne; if_true; if_false }));
-    terminate "ret" (Op (ret, [])) (fun env _ _ -> env.finish (Ret None));
+    terminate "ret"
+      (Op (ret, []))
+      (fun env _ _ -> env.finish (Ret { value = None; keep = [] }));
     terminate "ret imm"
       (Op (ret, [ Nt Imm ]))
-      (fun env _ values -> env.finish (Ret (Some (Imm (imm (single values))))));
+      (fun env _ values ->
+        env.finish (Ret { value = Some (Imm (imm (single values))); keep = [] }));
     terminate "ret r1"
       (Op (ret, [ Nt Reg ]))
-      (fun env _ values -> env.finish (Ret (Some (Reg (reg (single values))))));
+      (fun env _ values ->
+        env.finish (Ret { value = Some (Reg (reg (single values))); keep = [] }));
   ]
 
 let rules = data @ arithmetic @ comparison @ control
