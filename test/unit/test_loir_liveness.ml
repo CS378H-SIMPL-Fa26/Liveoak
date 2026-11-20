@@ -1,5 +1,5 @@
 module L = Liveoak_ir.Loir
-module Live = Liveoak_backend.Wasm.Liveness
+module Live = Liveoak_ir.Loir_liveness
 module S = Live.Value_set
 
 let check actual expected message =
@@ -7,6 +7,11 @@ let check actual expected message =
 
 let block label instrs terminator : L.Block.t =
   { label; hint = None; instrs; terminator }
+
+let analyze f =
+  match Liveoak_ir.Loir_cfg.build f with
+  | Ok cfg -> Live.analyze cfg
+  | Error _ -> failwith "invalid fixture CFG"
 
 let () =
   let func : L.Func.t =
@@ -49,25 +54,33 @@ let () =
             [ L.Instr.Call { dest = None; callee = "safepoint"; args = [] } ]
             (Cbr { cond = Var "cond"; if_true = "loop"; if_false = "exit" });
           block "exit" [] (Ret (Some (Var "saved")));
+          block "dead" [] (Ret (Some (Var "dead")));
         ];
     }
   in
-  let live = Live.analyze func in
-  check (Live.entry live "entry") [ Var "keep" ]
-    "dead parameter or untraced address entered pointer live set";
+  let live = analyze func in
+  check
+    (Live.live_in live "entry")
+    [ Var "keep"; Var "address"; Var "cond" ]
+    "dead parameter entered the live set, or a used one did not";
   check
     (List.nth (Live.before live "entry") 1)
-    [ Var "saved" ]
+    [ Var "saved"; Var "address"; Var "cond" ]
     "call result was live before its definition, or saved value was lost";
-  check (Live.entry live "left")
-    [ Var "saved"; Temp "result" ]
-    "pointer call arguments not live";
-  check (Live.entry live "right") [] "overwrite did not kill old pointer";
-  check (Live.entry live "loop") [ Var "saved" ]
-    "loop fixed point did not preserve pointer returned on exit";
+  check (Live.live_in live "left")
+    [ Var "saved"; Temp "result"; Var "cond" ]
+    "call arguments not live";
+  check
+    (Live.live_in live "right")
+    [ Var "cond" ] "overwrite did not kill the old value";
+  check (Live.live_in live "loop")
+    [ Var "saved"; Var "cond" ]
+    "loop fixed point did not preserve the value returned on exit";
   check
     (Live.before_terminator live "exit")
-    [ Var "saved" ] "pointer return operand not live";
+    [ Var "saved" ] "return operand not live";
+  check (Live.live_in live "dead") [ Var "dead" ]
+    "unreachable block has no facts";
   (* Mutable vars and generated temps can have exactly the same spelling. *)
   let namespaces =
     {
@@ -84,7 +97,7 @@ let () =
     }
   in
   check
-    (Live.entry (Live.analyze namespaces) "entry")
+    (Live.live_in (analyze namespaces) "entry")
     [ Var "x" ] "temporary definition killed same-named variable";
   let abort =
     {
@@ -94,5 +107,29 @@ let () =
     }
   in
   check
-    (Live.before_terminator (Live.analyze abort) "entry")
-    [ Var "keep" ] "abort operands not live at terminal safepoint"
+    (Live.before_terminator (analyze abort) "entry")
+    [ Var "keep" ] "abort operands not live at terminal safepoint";
+  (* The exit reads a keep-alive's variables: they stay live up to the
+     terminator, past the instruction itself. *)
+  let kept =
+    {
+      func with
+      blocks =
+        [
+          block "entry"
+            [
+              L.Instr.Copy { dest = "saved"; src = Null };
+              L.Instr.Keep_alive [ "saved"; "keep" ];
+            ]
+            (Abort { callee = "abort"; args = [] });
+        ];
+    }
+  in
+  let live = analyze kept in
+  check
+    (Live.before_terminator live "entry")
+    [ Var "saved"; Var "keep" ]
+    "kept variables died before the exit";
+  check
+    (Live.live_in live "entry")
+    [ Var "keep" ] "a kept variable was live before its definition"

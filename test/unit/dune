@@ -44,9 +44,9 @@
  (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp))
 
 (test
- (name test_wasm_liveness)
- (modules test_wasm_liveness)
- (libraries liveoak_support liveoak_backend liveoak_ir))
+ (name test_loir_liveness)
+ (modules test_loir_liveness)
+ (libraries liveoak_support liveoak_ir))
 
 (test
  (name test_wasm_control_flow)

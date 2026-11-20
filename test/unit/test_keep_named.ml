@@ -1,6 +1,6 @@
 module L = Liveoak_ir.Loir
 module Keep = Liveoak_ir.Loir_keep_named
-module Wasm_liveness = Liveoak_backend.Wasm.Liveness
+module Liveness = Liveoak_ir.Loir_liveness
 module Native = Liveoak_backend.Native
 
 let check condition message = if not condition then failwith message
@@ -44,23 +44,27 @@ let () =
   check
     (Keep.func { func with named = [] } = { func with named = [] })
     "a function without named variables changed";
-  (* The Wasm backend clears dead roots at calls; the named ones survive in a
-     debug build without the backend knowing it is one. *)
+  (* LOIR liveness, which the Wasm backend roots by, keeps the named variables
+     live at calls in a debug build, without knowing it is one. *)
   let live_at_call f =
-    match Wasm_liveness.before (Wasm_liveness.analyze f) "entry" with
+    let cfg =
+      match Liveoak_ir.Loir_cfg.build f with
+      | Ok cfg -> cfg
+      | Error _ -> failwith "invalid fixture CFG"
+    in
+    match Liveness.before (Liveness.analyze cfg) "entry" with
     | [ _; at_call ] -> at_call
     | _ -> failwith "unexpected entry block"
   in
-  let p = Wasm_liveness.Value.Var "p"
-  and join = Wasm_liveness.Value.Var "join" in
+  let p = Liveness.Value.Var "p" and join = Liveness.Value.Var "join" in
   check
-    (not (Wasm_liveness.Value_set.mem p (live_at_call func)))
+    (not (Liveness.Value_set.mem p (live_at_call func)))
     "a dead pointer is live in the optimized build";
   check
-    (Wasm_liveness.Value_set.mem p (live_at_call kept))
+    (Liveness.Value_set.mem p (live_at_call kept))
     "a named pointer is dead at a call in a debug build";
   check
-    (not (Wasm_liveness.Value_set.mem join (live_at_call kept)))
+    (not (Liveness.Value_set.mem join (live_at_call kept)))
     "an unnamed local was kept alive";
   (* Native exits read the kept variables themselves, so they are still live,
      and roots, at an abort's runtime call. *)

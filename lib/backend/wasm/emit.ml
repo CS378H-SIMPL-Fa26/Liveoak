@@ -1,4 +1,5 @@
 module Loir = Liveoak_ir.Loir
+module Live = Liveoak_ir.Loir_liveness
 open Assembly
 
 let i32 n = "i32.const " ^ string_of_int n
@@ -97,7 +98,7 @@ let function_ (source : Loir.Func.t) =
           "Wasm CFG %s remains irreducible after repair" func.name
   in
   let frame = Frame.of_function func in
-  let liveness = Liveness.analyze func in
+  let liveness = Live.analyze cfg in
   let branch_depth target context =
     let rec find depth = function
       | [] ->
@@ -121,7 +122,7 @@ let function_ (source : Loir.Func.t) =
              | _ -> []
            in
            clear @ instruction frame instr)
-         (Liveness.before liveness label)
+         (Live.before liveness label)
          instrs)
   in
   let rec emit context code = List.concat_map (node context) code
@@ -134,19 +135,19 @@ let function_ (source : Loir.Func.t) =
         @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
     | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
     | Ret (label, value) ->
-        Frame.clear_dead frame (Liveness.before_terminator liveness label)
+        Frame.clear_dead frame (Live.before_terminator liveness label)
         @ Option.fold ~none:[]
             ~some:(fun value ->
               Frame.write frame (Frame.result frame) (operand frame value))
             value
         @ [ "br " ^ string_of_int (List.length context) ]
     | Abort (label, callee, args) ->
-        Frame.clear_dead frame (Liveness.before_terminator liveness label)
+        Frame.clear_dead frame (Live.before_terminator liveness label)
         @ List.concat_map (operand frame) args
         @ [ "call " ^ callee; "unreachable" ]
   in
   Frame.define frame
-    ~live:(Liveness.entry liveness (Cfg.entry cfg))
+    ~live:(Live.live_in liveness (Cfg.entry cfg))
     (emit [] structured @ [ "unreachable" ])
 
 let class_ (c : Loir.Class.t) =

@@ -12,10 +12,13 @@ val result : t -> place
 val read : t -> place -> Assembly.Body.t
 val write : t -> place -> Assembly.Body.t -> Assembly.Body.t
 
-val clear_dead : t -> Liveness.Value_set.t -> Assembly.Body.t
+val clear_dead : t -> Liveoak_ir.Loir_liveness.Value_set.t -> Assembly.Body.t
 (** Null every pointer home outside the supplied live set before a safepoint. *)
 
 val define :
-  t -> live:Liveness.Value_set.t -> Assembly.Body.t -> Assembly.Func.t
+  t ->
+  live:Liveoak_ir.Loir_liveness.Value_set.t ->
+  Assembly.Body.t ->
+  Assembly.Func.t
 (** Wrap the body in a return block and a shadow-frame prologue/epilogue.
     Returns must store [result] and branch out of the return block. *)
