@@ -12,8 +12,8 @@ val result : t -> place
 val read : t -> place -> Assembly.Body.t
 val write : t -> place -> Assembly.Body.t -> Assembly.Body.t
 
-val clear_dead : t -> Liveoak_ir.Loir_liveness.Value_set.t -> Assembly.Body.t
-(** Null every pointer home outside the supplied live set before a safepoint. *)
+val clear : t -> Liveoak_ir.Loir_liveness.Value_set.t -> Assembly.Body.t
+(** Null the roots among the values; the rest have no root to clear. *)
 
 val define :
   t ->

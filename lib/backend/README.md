@@ -159,7 +159,11 @@ whole-function dispatcher or dedicated program-counter local.
 
 `Liveoak_ir.Loir_liveness` is recomputed on the repaired CFG, including its
 new routing edges, before frame setup or root clearing is emitted. It tracks
-every value; `Wasm.Frame` only acts on the ones it roots. A return stores its
+every value; `Wasm.Frame` only acts on the ones it roots. A root slot is nulled
+once, where its value dies: after the instruction that last reads or writes
+it, or at the top of a block it is dead into. Every dead slot therefore holds
+null at every safepoint, as the runtime ABI requires, without any clearing at
+the safepoints themselves or at returns and aborts. A return stores its
 value and exits the frame's outer block using the current lexical depth; the
 shared epilogue releases the frame and loads the result.
 

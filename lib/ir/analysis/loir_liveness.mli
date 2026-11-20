@@ -17,6 +17,9 @@ module Value_set : Set.S with type elt = Value.t
 
 type t
 
+val definition : Loir.Instr.t -> Value.t option
+(** The value an instruction writes, if any. *)
+
 val analyze : Loir_cfg.t -> t
 (** Facts for every block of the graph, reachable or not. *)
 

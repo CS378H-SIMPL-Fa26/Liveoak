@@ -110,20 +110,38 @@ let function_ (source : Loir.Func.t) =
     in
     find 0 context
   in
+  (* Every dead root's slot holds null, as the runtime requires at each
+     safepoint: the prologue nulls the roots not live on entry, a slot is
+     written only by its value's definition, and it is nulled again where the
+     value dies. A value dies after the instruction that last reads or writes
+     it, or on an edge into a block it is dead in; that block nulls it on
+     entry, where every edge into it arrives, back edges included. *)
   let instructions label instrs =
-    List.concat
-      (List.map2
-         (fun live instr ->
-           let clear =
-             match instr with
-             | Loir.Instr.Call _ | Call_indirect _ | Gc_write_barrier _
-             | Nullcheck _ ->
-                 Frame.clear_dead frame live
-             | _ -> []
-           in
-           clear @ instruction frame instr)
-         (Live.before liveness label)
-         instrs)
+    let dead_on_entry =
+      Live.Value_set.diff
+        (List.fold_left
+           (fun live (edge : Cfg.edge) ->
+             Live.Value_set.union live
+               (Live.before_terminator liveness edge.source))
+           Live.Value_set.empty
+           (Cfg.predecessors cfg label))
+        (Live.live_in liveness label)
+    in
+    let before = Live.before liveness label in
+    let after = List.tl (before @ [ Live.before_terminator liveness label ]) in
+    Frame.clear frame dead_on_entry
+    @ List.concat
+        (List.map2
+           (fun (live, after) instr ->
+             let touched =
+               Option.fold ~none:live
+                 ~some:(fun value -> Live.Value_set.add value live)
+                 (Live.definition instr)
+             in
+             instruction frame instr
+             @ Frame.clear frame (Live.Value_set.diff touched after))
+           (List.combine before after)
+           instrs)
   in
   let rec emit context code = List.concat_map (node context) code
   and node context : Control_flow.t -> Body.t = function
@@ -134,16 +152,14 @@ let function_ (source : Loir.Func.t) =
         operand frame cond
         @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
     | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
-    (* The frame is popped next, with no safepoint before: nothing to clear. *)
     | Ret (_, value) ->
         Option.fold ~none:[]
           ~some:(fun value ->
             Frame.write frame (Frame.result frame) (operand frame value))
           value
         @ [ "br " ^ string_of_int (List.length context) ]
-    | Abort (label, callee, args) ->
-        Frame.clear_dead frame (Live.before_terminator liveness label)
-        @ List.concat_map (operand frame) args
+    | Abort (_, callee, args) ->
+        List.concat_map (operand frame) args
         @ [ "call " ^ callee; "unreachable" ]
   in
   Frame.define frame

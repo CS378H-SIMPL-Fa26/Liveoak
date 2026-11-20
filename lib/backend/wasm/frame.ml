@@ -78,11 +78,12 @@ let write frame place value =
       (local_get frame.fp :: value)
       @ [ "i32.store " ^ string_of_int (Abi_constants.root_offset n) ]
 
-let clear_dead frame live =
+let clear frame values =
   List.concat_map
     (fun root ->
-      if Live.Value_set.mem root.value live then []
-      else write frame (Slot root.slot) [ i32 0 ])
+      if Live.Value_set.mem root.value values then
+        write frame (Slot root.slot) [ i32 0 ]
+      else [])
     frame.roots
 
 let define frame ~live body : Func.t =
