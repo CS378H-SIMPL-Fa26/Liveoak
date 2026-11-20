@@ -42,3 +42,13 @@
  (name test_generators)
  (modules test_generators)
  (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp))
+
+(test
+ (name test_wasm_liveness)
+ (modules test_wasm_liveness)
+ (libraries liveoak_backend liveoak_ir))
+
+(test
+ (name test_wasm_control_flow)
+ (modules test_wasm_control_flow)
+ (libraries liveoak_backend liveoak_ir))

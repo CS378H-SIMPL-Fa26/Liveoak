@@ -2,9 +2,9 @@
 
 The compiler has two code generators:
 
-- `Wasm.Emit` lowers the desugared tree directly to relocatable WebAssembly.
-- The native path lowers the desugared tree and class layout into LOIR, then
-  `Native` lowers LOIR to GNU-compatible Intel-syntax x86-64 assembly.
+Both paths consume LOIR, lowered from the desugared tree and class layout.
+`Wasm.Emit` emits relocatable WebAssembly; `Native` emits GNU-compatible
+Intel-syntax x86-64 assembly.
 
 ## Native backend
 
@@ -99,79 +99,82 @@ it.
 
 ## WebAssembly backend
 
-`Wasm.Emit.program` lowers the desugared tree and class layout to a
+`Wasm.Emit.program` consumes `Liveoak_ir.Loir.t` and produces a
 `Wasm.Assembly.t`. `Wasm.Assembly.to_string` produces LLVM WebAssembly
 assembly, which the CLI passes to clang to create a relocatable object.
 The linker combines that object with the course runtime.
 
-## Modules
-
 | Module | Responsibility |
 | --- | --- |
-| `Wasm.Emit` | Lower expressions, statements, methods, constructors, and classes; expose `program` as the public entry point |
-| `Wasm.Frame` | Assign variable and temporary locations; generate frame setup and teardown |
+| `Wasm.Emit` | Emit LOIR instructions and structured control, class data, literals and built-in adapters |
+| `Wasm.Control_flow` | Beyond Relooper translation from reducible CFGs to symbolic blocks, loops and branches |
+| `Wasm.Frame` | Assign LOIR value homes, clear dead roots and generate frame setup and teardown |
+| `Wasm.Liveness` | Compute pointer live sets through LOIR instructions and CFG edges |
 | `Wasm.Assembly` | Represent declarations, functions, and data; format assembly |
-| `Wasm.Abi_constants` | Define runtime offsets, sizes, pointer types, and symbol names |
-| `Wasm.Skeleton` | Supply runtime declarations, entry functions, arithmetic helpers, and static I/O objects |
+| `Wasm.Abi_constants` | Define wasm32 runtime offsets and symbol names |
+| `Wasm.Skeleton` | Supply runtime declarations, exported entry, arithmetic helpers and static I/O objects |
 
-`Liveoak_ir.Layout` supplies inherited fields, vtable slots, and method targets.
-Function bodies are instruction strings. `Wasm.Assembly.Body.block`, `loop`, and
-`if_` add the matching LLVM `end_*` delimiters.
-
-## Values and frames
+## Values, frames and control flow
 
 Every value is an `i32`. Object references are linear-memory offsets;
 `null` is zero. Objects have a 12-byte header followed by 4-byte fields.
 Class descriptors contain the parent, instance size, pointer-field offsets,
-and vtable. See the [runtime ABI](../../runtime/runtime-abi.md) for layouts.
+and vtable. LOIR's logical field and slot indices become byte offsets here.
 
-Pointer variables live in shadow-stack roots so the moving collector can
-update them. Scalars live in Wasm locals. Both use the typed AST's variable
-slot, offset by one for the receiver; the unused counterpart stays reserved.
+Each LOIR variable and temporary has a stable home. `TPtr` values live in
+shadow-stack roots so the moving collector can update them; scalars and
+untraced `TAddr` values live in Wasm locals. Pointer parameters are copied
+into roots when live on entry; all other roots start at null before
+`lo_push_frame` registers the frame. A backward fixed-point analysis includes
+branch successors and loop backedges. Before calls, write barriers and null
+checks, the emitter clears every root outside the live set, keeping call
+operands and values needed afterwards. Returns clear all roots except the
+returned pointer before the frame is released. Root slots are not reused.
+Frames use the linker's `__stack_pointer` and are aligned to 16 bytes.
 
-Emission claims temporaries through an immutable `Frame.claimed` count.
-`Frame.define` uses the final counts to size the shadow frame and declare
-locals. It initializes the roots, registers the frame with `lo_push_frame`,
-and releases it with `lo_pop_frame` on exit. Frames use the linker's
-`__stack_pointer` stack and are aligned to 16 bytes.
+Instructions load operands from homes or constants immediately before use.
+Operand reads never allocate, so no pointer waits on the operand stack while
+another operand is evaluated. String literals are static String objects with
+`LO_STRING_CLASS` headers and UTF-8 bytes, rather than calls to `lo_string_new`.
+Null-receiver diagnostics use a separate pool of raw method-name bytes.
 
-Operands are evaluated left to right into temporaries before being loaded
-for a call or binary operation. This keeps pointers rooted while later
-operands may trigger collection. `stage` and statement emission accumulate
-instruction chunks and flatten once, preserving evaluation order.
+`Liveoak_ir.Loir_reducible` validates the CFG, removes unreachable blocks and
+repairs multi-entry loops, following LLVM's
+[`WebAssemblyFixIrreducibleControlFlow`](https://llvm.org/doxygen/WebAssemblyFixIrreducibleControlFlow_8cpp.html).
+It recursively examines SCCs with edges back to each region's header removed,
+so irreducible inner loops are visible even inside a reducible outer loop.
+Each multi-entry loop gets one selector local and a dispatch header; per-edge
+stubs assign the selector only when that edge is taken. Original block bodies
+are neither copied nor reordered internally. Ordinary reducible functions
+acquire no selectors. The transform is target-independent and reusable after
+generator resume lowering introduces mid-loop entry edges.
 
-A return stores its value in a result local and branches out of the body's
-outer block. The shared epilogue releases the frame, then loads the result.
-This also avoids LLVM 14's assembler issue with value-carrying branches.
+`Liveoak_ir.Loir_dominators` computes immediate dominators in reverse postorder.
+`Wasm.Control_flow` then implements section 5 of Ramsey's
+[Beyond Relooper](https://www.cs.tufts.edu/~nr/pubs/relooper.pdf): dominator-tree
+children are ordered by descending reverse postorder, loop headers introduce
+`loop`, and forward joins follow enclosing `block` forms. Each reachable block
+is emitted once. Branch targets remain symbolic until `Emit` resolves them
+against the lexical stack of blocks, loops and conditionals. There is no
+whole-function dispatcher or dedicated program-counter local.
 
-## Lowering rules
+Pointer liveness is recomputed on the repaired CFG, including its new routing
+edges, before frame setup or root clearing is emitted. A return stores its
+value and exits the frame's outer block using the current lexical depth; the
+shared epilogue releases the frame and loads the result.
 
-| Operation | Emission |
-| --- | --- |
-| Virtual method call | Evaluate receiver and arguments, check receiver for null, load the vtable slot, then `call_indirect` |
-| `super` method call | Direct call to the resolved target |
-| `new` | Evaluate arguments, call `lo_alloc`, run the constructor, and yield the rooted object |
-| Constructor | Default String fields to `LO_EMPTY_STRING`, then emit delegation and body |
-| Pointer field assignment | Call `lo_gc_write_barrier` |
-| Scalar field assignment | `i32.store` at the field offset |
-| `&`, `\|` | Short-circuit with `Body.if_` |
-| Integer `/`, `%` | Call `lo.idiv` or `lo.imod` to handle zero divisors and signed overflow |
-| String operations | Call the corresponding `lo_string_*` runtime function |
-| Nonempty string literal | Call `lo_string_new` on pooled bytes |
-| Empty string literal | Load the static `LO_EMPTY_STRING` address |
-| Downcast, `instanceof` | Call `lo_cast_check` or `lo_instanceof` |
+LOIR supplies source methods, constructors and `lo.start`, including local
+and String-field initialization, short-circuit control flow, allocation,
+null checks, dispatch loads, runtime calls and pointer write barriers.
+The backend supplies the built-in Input/Output adapters absent from LOIR.
+Output adapters pass the receiver's stream selector to the runtime.
+`lo_entry` initializes the runtime, registers literal objects and the static
+`in`/`out`/`err` objects with `lo_gc_register_static`, then calls the lowered
+`lo.start`. Raw method-name bytes and metadata are not registered as objects.
 
-Division by zero returns -1; remainder by zero returns the dividend.
-`INT_MIN / -1` returns `INT_MIN`, and `INT_MIN % -1` returns zero.
-Integer addition, subtraction, and multiplication use wrapping Wasm operations.
-
-`in`, `out`, and `err` are static objects in `.data`. Their methods use
-runtime I/O functions and pass the `Output` receiver's destination selector,
-so the same entry points write to stdout for `out` and stderr for `err`.
-
-`lo_entry` initializes the runtime and calls `lo.start`. Under its own
-one-root frame, `lo.start` constructs `Main`, calls `main`, and returns
-its result.
+Integer `/` and `%` call `lo.idiv` and `lo.imod`. Division by zero returns -1;
+remainder by zero returns the dividend. `INT_MIN / -1` returns `INT_MIN`, and
+`INT_MIN % -1` returns zero. Addition, subtraction and multiplication wrap.
 
 ## Assembly format
 
@@ -196,9 +199,13 @@ them.
 
 ## Verification and references
 
-`test/asm.t` checks representative Wasm assembly. The
+`test/asm.t` checks representative Wasm assembly. Unit tests cover pointer
+liveness, static registration, dominance and CFG repair. Synthetic CFG tests
+compare source, repaired and structured execution traces, including nested
+irreducible loops and generator-style resume edges. The
 [conformance runner](../../test/conformance/README.md) compiles, links, and
-executes programs against the runtime; `test/programs/` includes GC stress cases.
+executes `test/programs/` against the runtime, including GC stress, pointer
+liveness, static roots and control-flow regressions.
 
 The course reference's chapter 7 defines the backend requirements. Further
 references are the [WebAssembly instruction syntax](https://webassembly.github.io/spec/core/syntax/instructions.html),

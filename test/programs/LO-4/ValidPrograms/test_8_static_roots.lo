@@ -1,0 +1,24 @@
+// good test case
+// main method return value: 42
+// Literal strings, heap strings and all three preamble objects remain live
+// through many collections in the 4 KiB gc-stress heap.
+
+class Node(int value;) { }
+class Main() {
+    void churn(int count) {
+        Node junk; int i;
+        while ((i < count)) { junk = new Node(i); i = (i + 1); }
+    }
+    int main() {
+        String literal; String heap; Output output; Output error; Input input;
+        literal = "rooted λ";
+        heap = ("mov" + "ing");
+        output = out; error = err; input = in;
+        this.churn(1500);
+        output.print_string(literal); output.println();
+        output.print_string(heap); output.println();
+        error.print_string("");
+        if ((!input.eof())) { return 1; } else { ; }
+        return 42;
+    }
+}
