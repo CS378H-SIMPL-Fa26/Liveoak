@@ -9,6 +9,10 @@ module Address = struct
   let base_disp r d = Base (r, Some d)
   let rip symbol = Rip symbol
 
+  let frame_offset = function
+    | Base (Rbp, offset) -> Option.value offset ~default:0
+    | _ -> invalid_arg "not a frame-relative address"
+
   let to_string = function
     | Base (r, None) -> Printf.sprintf "[%s]" (Register.name W64 r)
     | Base (r, Some d) -> Printf.sprintf "[%s%+d]" (Register.name W64 r) d
@@ -116,10 +120,24 @@ let quoted text =
   Buffer.contents b
 
 let source_file b ~directory name =
-  line b ".file 0 %s %s" (quoted directory) (quoted name);
-  line b ".file 1 %s" (quoted name)
+  line b ".file 0 %s %s" (quoted directory) (quoted name)
 
-let source_line b number = line b ".loc 1 %d" number
+let source_line b number = line b ".loc 0 %d" number
+let prologue_end b number = line b ".loc 0 %d 0 prologue_end" number
+let cfi_start b = line b ".cfi_startproc"
+let cfi_end b = line b ".cfi_endproc"
+
+let cfi_cfa b register offset =
+  line b ".cfi_def_cfa %s, %d" (Register.name W64 register) offset
+
+let cfi_offset b register offset =
+  line b ".cfi_offset %s, %d" (Register.name W64 register) offset
+
+let cfi_restore b register =
+  line b ".cfi_restore %s" (Register.name W64 register)
+
+let cfi_remember_state b = line b ".cfi_remember_state"
+let cfi_restore_state b = line b ".cfi_restore_state"
 let long b value = line b "  .long %d" value
 let quad b value = line b "  .quad %Ld" value
 let quad_symbol b symbol = line b "  .quad %s" symbol

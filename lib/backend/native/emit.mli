@@ -9,8 +9,15 @@
     alignment and safepoints; the fixed sequences their full expansion; and a
     jump to the block laid out next is dropped. *)
 
+type debug = {
+  line : int;
+  locals : Mir.Vreg_set.t;
+  record_frame : Frame.t -> unit;
+}
+
 val function_ :
   ?line:int ->
+  ?debug:debug ->
   Buffer.t ->
   method_names:string list ->
   ordinal:int ->

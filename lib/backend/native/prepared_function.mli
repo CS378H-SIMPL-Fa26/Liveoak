@@ -8,6 +8,7 @@ val create : literals:string list -> Liveoak_ir.Loir.Func.t -> (t, error) result
 (** Validates the original control-flow graph before pruning it. *)
 
 val func : t -> Mir.func
+val variables : t -> (string * Mir.Vreg.t) list
 val cfg : t -> Liveoak_ir.Loir_cfg.t
 val liveness : t -> Mir_liveness.t
 val pp_error : Format.formatter -> error -> unit

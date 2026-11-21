@@ -21,9 +21,15 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 
-type debug = { file : string; directory : string }
+type debug
 (** What a debug build knows of its source: the file's name, and the directory
     that name is relative to. *)
+
+val debug :
+  file:string ->
+  directory:string ->
+  Liveoak_ir.Dast.t * Liveoak_ir.Layout.t ->
+  debug
 
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
 (** The program alongside every function's machine code before register
@@ -39,7 +45,7 @@ val program :
     the declaring line, and the assembler builds DWARF line information from
     that. [allocate] defaults to linear scan, or with [debug] to keeping every
     value in its stack home, so each variable has one location for the whole
-    function. A debug build runs [Loir_keep_named] on [p] first, so that the
+    function. Pass [p] through [Loir_keep_named] for a debug build so the
     variables the source names stay live until their function leaves. *)
 
 val pp_error : Format.formatter -> error -> unit

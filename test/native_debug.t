@@ -1,5 +1,5 @@
-A debug build (-g) names the source in the line table and maps each function's
-code to the line that declares it. A function the compiler makes up, such as
+A debug build (-g) records a function's declaration line and marks the entry
+with initialized parameter and local homes. A function the compiler makes up, such as
 the entry or the prelude's adapters, gets no line of its own.
 
   $ cat > counter.lo <<'LO'
@@ -24,7 +24,6 @@ the entry or the prelude's adapters, gets no line of its own.
   > LO
   $ liveoakc native-asm -g counter.lo | grep -E '^(\.file|\.loc|lo\.(user|ctor|start)[^ ]*:)' | sed "s|$PWD|\$PWD|"
   .file 0 "$PWD" "counter.lo"
-  .file 1 "counter.lo"
   lo.user.Input.read_int:
   lo.user.Input.read_bool:
   lo.user.Input.read_string:
@@ -34,17 +33,34 @@ the entry or the prelude's adapters, gets no line of its own.
   lo.user.Output.print_string:
   lo.user.Output.println:
   lo.user.Counter.next:
-  .loc 1 6
+  .loc 0 6
+  .loc 0 6 0 prologue_end
   lo.ctor.Counter.1:
-  .loc 1 2
+  .loc 0 2
+  .loc 0 2 0 prologue_end
   lo.user.Main.main:
-  .loc 1 13
+  .loc 0 13
+  .loc 0 13 0 prologue_end
   lo.ctor.Main.0:
-  .loc 1 12
+  .loc 0 12
+  .loc 0 12 0 prologue_end
   lo.start:
 
 Without -g the assembly carries no line information.
 
   $ liveoakc native-asm counter.lo | grep -cE '^\.(file|loc)'
+  0
+  [1]
+
+
+Typed debug metadata and call frame rules are emitted only for debug builds.
+
+  $ liveoakc native-asm -g counter.lo | grep -E '^\.pushsection \.debug_(abbrev|info)'
+  .pushsection .debug_abbrev,"",@progbits
+  .pushsection .debug_info,"",@progbits
+  $ liveoakc native-asm -g counter.lo | grep -q '^  \.sleb128 -'
+  $ liveoakc native-asm -g counter.lo | grep -c '^\.cfi_startproc'
+  4
+  $ liveoakc native-asm counter.lo | grep -cE '^\.cfi_startproc|^\.pushsection \.debug_'
   0
   [1]

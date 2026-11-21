@@ -17,7 +17,10 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
-type debug = { file : string; directory : string }
+type debug = { file : string; directory : string; source : Dwarf.source }
+
+let debug ~file ~directory (program, layout) =
+  { file; directory; source = Dwarf.source program layout }
 
 let pp_error formatter error =
   Format.fprintf formatter "native code generation in %s: %a"
@@ -46,6 +49,42 @@ let default_allocation debug =
         Allocation.spill_everything (Prepared_function.func prepared)
   | None -> linear_scan
 
+let stable_home allocation vreg =
+  match Allocation.pieces allocation vreg with
+  | [ { location = Stack; ranges = [ { from = 0; until } ] } ] ->
+      until = max_int
+  | _ -> false
+
+let debug_emission functions ordinal allocation prepared
+    (procedure : Dwarf.procedure) : Emit.debug =
+  let variables = Prepared_function.variables prepared in
+  let homes =
+    List.filter_map
+      (fun (variable : Dwarf.variable) ->
+        match List.assoc_opt variable.name variables with
+        | Some vreg when stable_home allocation vreg -> Some (variable, vreg)
+        | _ -> None)
+      procedure.variables
+  in
+  let locals =
+    List.fold_left
+      (fun locals (variable, vreg) ->
+        if variable.Dwarf.parameter then locals
+        else Mir.Vreg_set.add vreg locals)
+      Mir.Vreg_set.empty homes
+  in
+  let record_frame frame =
+    let locations =
+      List.map
+        (fun (variable, vreg) ->
+          let offset = X86.Address.frame_offset (Frame.home frame vreg) in
+          (variable, offset - 16))
+        homes
+    in
+    functions := { Dwarf.procedure; ordinal; locations } :: !functions
+  in
+  { line = procedure.line; locals; record_frame }
+
 let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   let b = Buffer.create 16384 in
   let method_names =
@@ -53,11 +92,14 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   in
   X86.intel_syntax b;
   Option.iter
-    (fun { file; directory } -> X86.source_file b ~directory file)
+    (fun { file; directory; _ } ->
+      X86.source_file b ~directory file;
+      Dwarf.begin_line_table b)
     debug;
   Support.emit_data b p method_names;
   Support.emit_text b;
   (* [prepare] keeps the program's order, one prepared function each. *)
+  let functions = ref [] in
   List.iteri
     (fun ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) ->
       (* GNU as drops a row for line 0, so a function the compiler makes up
@@ -67,12 +109,25 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
         | Some _, line when line > 0 -> Some line
         | Some _, _ | None, _ -> None
       in
-      Emit.function_ ?line b ~method_names ~ordinal
+      let allocation = allocate prepared in
+      let emission_debug =
+        match (debug, line) with
+        | Some debug, Some _ ->
+            Option.map
+              (debug_emission functions ordinal allocation prepared)
+              (Dwarf.procedure debug.source func.name)
+        | _ -> None
+      in
+      Emit.function_ ?line ?debug:emission_debug b ~method_names ~ordinal
         (Prepared_function.func prepared)
         (Prepared_function.liveness prepared)
-        (allocate prepared))
+        allocation)
     (List.combine p.functions prepared);
   Support.emit_entry b;
+  Option.iter
+    (fun { file; directory; source } ->
+      Dwarf.emit b ~file ~directory source (List.rev !functions))
+    debug;
   X86.non_executable_stack b;
   Buffer.contents b
 

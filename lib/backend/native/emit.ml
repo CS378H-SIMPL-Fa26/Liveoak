@@ -539,9 +539,17 @@ let receive_parameters ctx (f : Mir.func) =
       | In _ | At _ -> ())
     placed
 
-let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
-    =
+type debug = {
+  line : int;
+  locals : Mir.Vreg_set.t;
+  record_frame : Frame.t -> unit;
+}
+
+let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
+    allocation =
   let frame = Frame.create f liveness allocation in
+  Option.iter (fun debug -> debug.record_frame frame) debug;
+  let cfi emit = if Option.is_some debug then emit () in
   let ctx =
     {
       b;
@@ -642,12 +650,20 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
   in
   X86.label b f.name;
   Option.iter (X86.source_line b) line;
+  cfi (fun () -> X86.cfi_start b);
   X86.push b Rbp;
+  cfi (fun () ->
+      X86.cfi_cfa b Rsp 16;
+      X86.cfi_offset b Rbp (-16));
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
+  cfi (fun () -> X86.cfi_cfa b Rbp 16);
   if Frame.size frame <> 0 then
     X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int (Frame.size frame));
   List.iter
-    (fun (register, slot) -> X86.store b ~width:W64 ~dst:slot ~src:register)
+    (fun (register, slot) ->
+      X86.store b ~width:W64 ~dst:slot ~src:register;
+      cfi (fun () ->
+          X86.cfi_offset b register (X86.Address.frame_offset slot - 16)))
     (Frame.saved_registers frame);
   Option.iter
     (fun header ->
@@ -669,6 +685,20 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
   transfer ctx
     (changes ctx (live_in entry) ~from:1
        ~until:(Live.input (Label_map.find entry spans).first));
+  (* Lowering initializes the named locals at the start of the entry block.
+     A source breakpoint must land after their homes have been initialized. *)
+  let pending_locals = ref (Option.map (fun debug -> debug.locals) debug) in
+  let mark_prologue definitions =
+    match (!pending_locals, debug) with
+    | Some pending, Some debug ->
+        let pending = Mir.Vreg_set.diff pending definitions in
+        if Mir.Vreg_set.is_empty pending then (
+          X86.prologue_end b debug.line;
+          pending_locals := None)
+        else pending_locals := Some pending
+    | _ -> ()
+  in
+  mark_prologue Mir.Vreg_set.empty;
   let rec blocks = function
     | [] -> ()
     | (block : Mir.block) :: rest ->
@@ -701,7 +731,8 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
             let facts = at instruction_index in
             instr ctx facts.point i;
             store_definitions ctx facts;
-            clear ctx (dying ctx facts))
+            clear ctx (dying ctx facts);
+            if block.label = entry then mark_prologue facts.def)
           block.instrs;
         let facts = at (List.length block.instrs) in
         terminator ctx facts.point ~next ~epilogue ~ret:f.ret
@@ -717,16 +748,26 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
   Option.iter
     (fun home -> X86.load b ~width:(width_of f.ret) ~dst:Rax ~src:home)
     (Frame.return_home frame);
+  if !stubs <> [] then cfi (fun () -> X86.cfi_remember_state b);
   List.iter
-    (fun (register, slot) -> X86.load b ~width:W64 ~dst:register ~src:slot)
+    (fun (register, slot) ->
+      X86.load b ~width:W64 ~dst:register ~src:slot;
+      cfi (fun () -> X86.cfi_restore b register))
     (Frame.saved_registers frame);
   X86.leave b;
+  cfi (fun () ->
+      X86.cfi_cfa b Rsp 8;
+      X86.cfi_restore b Rbp);
   X86.ret b;
+  if !stubs <> [] then cfi (fun () -> X86.cfi_restore_state b);
   List.iter
     (fun (stub, label, work) ->
       X86.label b stub;
       cross ctx work;
       X86.jump b (block_label ctx label))
     (List.rev !stubs);
+  cfi (fun () ->
+      X86.cfi_end b;
+      X86.label b (Dwarf.end_label ordinal));
   X86.function_size b f.name;
   X86.blank b

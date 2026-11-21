@@ -8,6 +8,7 @@ module Address : sig
   val base : Register.t -> t
   val base_disp : Register.t -> int -> t
   val rip : string -> t
+  val frame_offset : t -> int
   val to_string : t -> string
 end
 
@@ -58,13 +59,19 @@ val intel_syntax : Buffer.t -> unit
 val non_executable_stack : Buffer.t -> unit
 
 val source_file : Buffer.t -> directory:string -> string -> unit
-(** The program's one source file in the line table: file 0, the primary file,
-    with the directory its name is relative to, and file 1, which {!source_line}
-    names. *)
+(** DWARF 5 file zero names the primary source and its directory. *)
 
 val source_line : Buffer.t -> int -> unit
-(** The code from here on comes from this line of file 1. *)
+(** The code from here on comes from this line in the primary file. *)
 
+val prologue_end : Buffer.t -> int -> unit
+val cfi_start : Buffer.t -> unit
+val cfi_end : Buffer.t -> unit
+val cfi_cfa : Buffer.t -> Register.t -> int -> unit
+val cfi_offset : Buffer.t -> Register.t -> int -> unit
+val cfi_restore : Buffer.t -> Register.t -> unit
+val cfi_remember_state : Buffer.t -> unit
+val cfi_restore_state : Buffer.t -> unit
 val blank : Buffer.t -> unit
 val label : Buffer.t -> string -> unit
 val global : Buffer.t -> string -> unit

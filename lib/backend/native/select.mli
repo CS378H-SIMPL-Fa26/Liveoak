@@ -7,5 +7,9 @@
     variables and the temporaries that stay registers keep their names; the
     registers the tiles introduce are fresh. *)
 
-val func : literals:string list -> Liveoak_ir.Loir.Func.t -> Mir.func
-(** [literals] are the program's pooled strings, which name their labels. *)
+val func :
+  literals:string list ->
+  Liveoak_ir.Loir.Func.t ->
+  Mir.func * (string * Mir.Vreg.t) list
+(** [literals] are the program's pooled strings, which name their labels. The
+    second result maps source names to their virtual registers. *)
