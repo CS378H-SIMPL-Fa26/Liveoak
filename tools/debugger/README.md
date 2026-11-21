@@ -1,92 +1,98 @@
-# Native instruction stepping
+# Native debugger
 
-`lo-debug` is a small Linux x86-64 debugger for executables, including those
-produced by Liveoak. It launches and owns its target process. It does not attach
-to an existing process or change compiler output.
-
-Build and run on **Linux x86-64**:
+`lo-debug` launches a single-threaded Linux x86-64 executable and stops at its
+entry point. Build on Linux with a C compiler, elfutils (`libdw`/`libelf`), and
+Capstone; tests also need Python 3 and binutils:
 
 ```sh
+# Debian/Ubuntu dependencies
+sudo apt-get install build-essential libdw-dev libelf-dev libcapstone-dev python3 binutils
 make -C tools/debugger
 dune exec liveoakc -- native-compile -g program.lo -o program \
   -runtime-lib runtime/rust/target/release/liblo_runtime.a
 tools/debugger/lo-debug ./program
-```
-
-At the prompt:
-
-```text
-stepi          execute one machine instruction
-si             alias for stepi
-stepi 10       execute up to ten instructions, reporting each stop
-pc             show the next instruction's address
-continue       resume until a signal, exec event, or exit (alias: c)
-help           show commands
-quit           kill and reap the target, then exit (alias: q)
-```
-
-Commands can also be piped or redirected for repeatable sessions:
-
-```sh
-printf 'stepi 5\ncontinue\nquit\n' | tools/debugger/lo-debug ./program
-```
-
-## Assumptions and behavior
-
-- The target is a Linux x86-64 executable. This tool does not step LOIR, WASM,
-  source statements, or the OCaml tree-walking interpreter. It cannot run
-  directly on macOS. Linux containers on Apple Silicon may also lack working
-  x86 ptrace support under translation; a real/emulated x86 Linux kernel is
-  required in that case.
-- A session launches one single-threaded process. Forks, threads, attach,
-  software breakpoints, job-control signals, and interactive Ctrl-C handling
-  are outside this implementation's scope.
-- The initial stop is immediately after successful `exec`, before the first
-  instruction executes. For dynamically linked targets this can be inside the
-  dynamic loader. `-g` is optional: stepping does not need source debug info.
-- `stepi` enters calls and follows the actual branch target. The displayed PC
-  is where execution will resume, not the instruction just executed. A jump to
-  itself still completes one step. This tool prints addresses, not disassembly.
-- Counts must be decimal integers from 1 through 1,000,000. Invalid commands do
-  not resume the process. Blank lines do nothing.
-- A signal or exec event interrupts a counted step. A pending program signal
-  is delivered on the next `stepi` or `continue`; normal kernel single-step
-  traps are suppressed. A faulting instruction may stop before completing.
-- Exit is reported with the target's exit status or terminating signal. Further
-  execution commands report that the process has exited. The debugger remains
-  available for `help` or `quit`.
-- The target receives `/dev/null` as stdin, so it cannot consume debugger
-  commands. Its stdout/stderr remain inherited. Debugger reports use stderr.
-  Interactive target input is not supported.
-- Quit and command EOF kill and reap a still-running target. `PTRACE_O_EXITKILL`
-  also asks the kernel to kill it if the tracer unexpectedly dies. Debugger
-  infrastructure/launch errors return 1; missing executable arguments return 2;
-  a completed debugger session returns 0 independently of the target status.
-- Linux must permit tracing a launched child. In Docker this can require
-  `--cap-add SYS_PTRACE --security-opt seccomp=unconfined`.
-
-## Implementation
-
-The child requests `PTRACE_TRACEME` and execs the target. The parent waits for
-its initial stop, enables exit cleanup and exec notifications, then reads
-commands. Each step issues `PTRACE_SINGLESTEP` and waits for the kernel's result.
-`PTRACE_GETREGS` reads RIP; `PTRACE_GETSIGINFO` distinguishes `TRAP_TRACE` and Linux's syscall-step `TRAP_BRKPT` from program-generated
-traps (`SI_KERNEL` for `int3`, or `SI_USER`/`SI_TKILL` for sent signals). No breakpoint patching or instruction-length decoder
-is needed. Continue uses `PTRACE_CONT`. No runtime submodule edits are required.
-
-## Tests
-
-```sh
 make -C tools/debugger test
 ```
 
-The integration suite requires Python 3, `cc`, `nm`, and permission to trace.
-It assembles a static, fixed-address executable and compares actual PCs with
-its symbol addresses after each step. It tests variable-length instructions,
-both branch outcomes, call/return, counted stepping, exit, unchanged PCs after
-invalid commands, a self-loop, illegal instructions, program-generated SIGTRAP,
-returning syscalls, exec events, argument forwarding, failed exec, and cleanup on quit/EOF. Exit status also
-checks that the call's arithmetic side effect actually occurred.
+## Commands
 
-These are real-process tests. Unsupported ptrace environments fail explicitly;
-they are not silently skipped or replaced by mocks.
+| Command | Behavior |
+|---|---|
+| `stepi [N]`, `si [N]` | Execute up to N machine instructions; default 1. |
+| `step`, `s` | Advance to the next available source location, entering calls. |
+| `next`, `n` | Advance source location while stepping over direct or indirect calls. |
+| `break LOCATION`, `b LOCATION`, `breakpoint LOCATION` | Set a breakpoint at `*0xADDRESS`, an ELF symbol, or `file:line`. |
+| `delete ID` | Remove a breakpoint and restore its instruction. |
+| `info breakpoints` | List user breakpoints. |
+| `backtrace`, `bt` | Show a frame-pointer backtrace with available symbols and locations. |
+| `print VALUE`, `p VALUE` | Print a number, `$register`, symbol address, or eight-byte `*address` value. |
+| `x ADDRESS [COUNT]` | Print 1–64 eight-byte memory words; addresses can be registers or symbols. |
+| `registers`, `info registers` | Print general-purpose registers, RIP, and flags. |
+| `pc` | Print the next instruction's address. |
+| `continue`, `c` | Resume until a breakpoint, signal, exec event, or exit. |
+| `help` | Show commands. |
+| `quit`, `q` | Kill and reap the launched target, then exit. |
+
+Example: `b lo.user.Main.main`, `continue`, `step`, `next`, `bt`, `p $rax`,
+`x $rbp 2`. Commands may also be piped to stdin.
+
+## Semantics and limits
+
+- This is native Linux x86-64 debugging, not LOIR/WASM or interpreter stepping.
+  macOS is not supported directly. Translated x86 Docker processes on Apple
+  Silicon may lack ptrace support; the integration suite was run under a full
+  x86 Linux kernel in QEMU. Linux must permit tracing a launched child.
+- One process/thread is supported. Attach, fork/thread tracking, watchpoints,
+  interactive Ctrl-C handling, and job-control signals are outside scope.
+- **Liveoak currently emits function-level line mappings, not statement-level
+  mappings or local-variable DWARF.** Step/next follow those available mappings;
+  finer stepping requires `stepi`. With no line info they perform one instruction
+  step, with `next` still stepping over a call. Named LO locals, object pretty
+  printers, and arbitrary expressions are not supported; inspect registers and
+  raw memory instead. `print symbol` prints its address, not its contents.
+- The initial stop can be in the dynamic loader. Symbol/source lookup covers
+  the main executable, including PIE relocation; shared-library frames may show
+  only addresses. Stripped executables still support address breakpoints and
+  instruction stepping. `-g` is required for source locations, not instruction
+  stepping. Ambiguous symbol names or file basenames are rejected.
+- Backtraces require conventional RBP frame chains (as emitted by Liveoak).
+  Common prologue/epilogue stops are handled; omitted frame pointers, nonstandard
+  prologues, and optimized frames can yield partial traces. No DWARF-CFI unwinder
+  or inline-frame reconstruction is provided. Unreadable/cyclic chains stop with
+  a diagnostic; the trace is capped at 64 frames.
+- Breakpoints are software `int3` patches; raw addresses must be instruction
+  boundaries. Duplicate locations reuse IDs. The original byte and RIP are
+  restored at a hit; resuming executes the instruction once before reinstalling
+  the trap. User breakpoints inside callees interrupt `next`. Its temporary
+  return breakpoint is removed on interruption and checks RSP to distinguish
+  recursive visits. There are 128 slots, including temporary breakpoints.
+- Source stepping stops on a changed location, unavailable location, or a
+  backward/self edge to the starting PC; it has a one-million-instruction limit.
+  A long-running callee or blocking syscall can still keep `next` waiting.
+  `stepi` counts must be decimal integers from 1 through 1,000,000.
+- A signal or exec event interrupts stepping. Pending program signals are
+  delivered on the next resume; kernel step notifications are suppressed.
+  Exec clears old breakpoints and reloads the new executable's metadata.
+  Exit reports the target status; later execution commands report that it exited.
+- The target gets `/dev/null` as stdin so it cannot consume debugger commands;
+  its stdout/stderr are inherited. Debugger reports use stderr. Interactive
+  target input is not supported. Quit/EOF kills and reaps the target;
+  `PTRACE_O_EXITKILL` also covers unexpected tracer death.
+- A debugger session returns 0 independently of target status, infrastructure
+  errors return 1, and missing executable arguments return 2. Bad interactive
+  commands report an error without resuming execution.
+
+## Implementation and tests
+
+`lo_debug.c` owns process control, breakpoint patches, signal classification,
+stepping, frame walking, and inspection. Capstone decodes call instructions;
+`debug_info.c` loads ELF symbols and DWARF line ranges with elfutils. No compiler
+or runtime submodule changes are needed.
+
+`test_stepi.py` tests exact PCs, control flow, traps, syscalls, exec, and process
+cleanup. `test_commands.py` adds source locations, repeated/adjacent breakpoints,
+deletion, recursive/indirect calls, interruption of next, frame-boundary
+backtraces, inspection errors, PIE, and stripped executables. These are actual
+traced processes, not mocks; unsupported environments fail rather than skip.
+Both scripts support `--prepare DIR` and `--fixtures DIR` for building fixtures
+outside a test VM and running the same assertions inside it.

@@ -202,17 +202,17 @@ dune exec liveoakc -- native-compile program.lo -o program \
   -runtime-lib runtime/rust/target/release/liblo_runtime.a
 ```
 
-For native machine-instruction stepping on Linux x86-64:
+For native debugging on Linux x86-64 (requires libdw, libelf, and Capstone):
 
 ```sh
 make -C tools/debugger
 tools/debugger/lo-debug ./program
-# At the prompt: stepi, stepi 10, pc, continue, quit
+# Commands: stepi, step, next, break, backtrace, print, continue, quit
 make -C tools/debugger test
 ```
 
 See [the debugger guide](tools/debugger/README.md) for platform assumptions,
-signal behavior, and the instruction-step integration tests.
+source-location limits, signal behavior, and integration tests.
 
 For `interpret`, the program's signed 32-bit result is passed to the host as
 the process exit status (so the operating system may expose only its low eight
