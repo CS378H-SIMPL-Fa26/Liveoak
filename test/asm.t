@@ -102,12 +102,6 @@ pushed after the frame is released.
     i32.const LO_EMPTY_STRING
     i32.store 16
     local.get 5
-    i32.const 0
-    i32.store 8
-    local.get 5
-    i32.const 0
-    i32.store 12
-    local.get 5
     i32.load 16
     i32.const 41
     call lo.ctor.Counter.1
@@ -115,9 +109,6 @@ pushed after the frame is released.
     local.get 5
     i32.load 16
     i32.store 12
-    local.get 5
-    i32.const 0
-    i32.store 8
     local.get 5
     i32.const 0
     i32.store 16
@@ -141,25 +132,13 @@ pushed after the frame is released.
     i32.load 0
     local.set 4
     local.get 5
-    i32.const 0
-    i32.store 8
-    local.get 5
-    i32.const 0
-    i32.store 16
-    local.get 5
     i32.load 12
     local.get 4
     call_indirect (i32) -> (i32)
     local.set 1
     local.get 5
     i32.const 0
-    i32.store 8
-    local.get 5
-    i32.const 0
     i32.store 12
-    local.get 5
-    i32.const 0
-    i32.store 16
     local.get 1
     local.set 6
     br 0

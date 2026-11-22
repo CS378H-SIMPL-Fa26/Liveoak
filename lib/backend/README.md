@@ -109,7 +109,6 @@ The linker combines that object with the course runtime.
 | `Wasm.Emit` | Emit LOIR instructions and structured control, class data, literals and built-in adapters |
 | `Wasm.Control_flow` | Beyond Relooper translation from reducible CFGs to symbolic blocks, loops and branches |
 | `Wasm.Frame` | Assign LOIR value homes, clear dead roots and generate frame setup and teardown |
-| `Wasm.Liveness` | Compute pointer live sets through LOIR instructions and CFG edges |
 | `Wasm.Assembly` | Represent declarations, functions, and data; format assembly |
 | `Wasm.Abi_constants` | Define wasm32 runtime offsets and symbol names |
 | `Wasm.Skeleton` | Supply runtime declarations, exported entry, arithmetic helpers and static I/O objects |
@@ -158,8 +157,13 @@ is emitted once. Branch targets remain symbolic until `Emit` resolves them
 against the lexical stack of blocks, loops and conditionals. There is no
 whole-function dispatcher or dedicated program-counter local.
 
-Pointer liveness is recomputed on the repaired CFG, including its new routing
-edges, before frame setup or root clearing is emitted. A return stores its
+`Liveoak_ir.Loir_liveness` is recomputed on the repaired CFG, including its
+new routing edges, before frame setup or root clearing is emitted. It tracks
+every value; `Wasm.Frame` only acts on the ones it roots. A root slot is nulled
+once, where its value dies: after the instruction that last reads or writes
+it, or at the top of a block it is dead into. Every dead slot therefore holds
+null at every safepoint, as the runtime ABI requires, without any clearing at
+the safepoints themselves or at returns and aborts. A return stores its
 value and exits the frame's outer block using the current lexical depth; the
 shared epilogue releases the frame and loads the result.
 

@@ -1,10 +1,11 @@
 module Loir = Liveoak_ir.Loir
+module Live = Liveoak_ir.Loir_liveness
 open Assembly
 
 (* Every LOIR value has a stable home. Only traced pointers occupy roots;
    addresses (including loaded vtable entries) remain ordinary wasm locals. *)
 type place = Slot of int | Local of int
-type root = { slot : int; value : Liveness.Value.t; parameter : int option }
+type root = { slot : int; value : Live.Value.t; parameter : int option }
 
 type t = {
   func : Loir.Func.t;
@@ -77,11 +78,12 @@ let write frame place value =
       (local_get frame.fp :: value)
       @ [ "i32.store " ^ string_of_int (Abi_constants.root_offset n) ]
 
-let clear_dead frame live =
+let clear frame values =
   List.concat_map
     (fun root ->
-      if Liveness.Value_set.mem root.value live then []
-      else write frame (Slot root.slot) [ i32 0 ])
+      if Live.Value_set.mem root.value values then
+        write frame (Slot root.slot) [ i32 0 ]
+      else [])
     frame.roots
 
 let define frame ~live body : Func.t =
@@ -100,7 +102,7 @@ let define frame ~live body : Func.t =
     @ List.concat_map
         (fun root ->
           let initial =
-            if Liveness.Value_set.mem root.value live then
+            if Live.Value_set.mem root.value live then
               Option.fold ~none:(i32 0) ~some:local_get root.parameter
             else i32 0
           in
