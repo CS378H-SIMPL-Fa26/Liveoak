@@ -2,101 +2,14 @@
     builds the line program from .loc; we supply the DIEs and their
     relationships. *)
 
-module T = Liveoak_ir.Dast
-module Ty = Liveoak_frontend.Ty
-module Loc = Liveoak_support.Loc
-module Symbols = Liveoak_ir.Symbols
+module Debug = Liveoak_ir.Loir.Debug
 
-type variable = {
-  name : string;
-  ty : Ty.t;
-  line : int;
-  parameter : bool;
-  artificial : bool;
-}
-
-type procedure = {
-  name : string;
-  linkage : string;
-  line : int;
-  ret : Ty.t;
-  variables : variable list;
-}
-
-type class_ = { declaration : T.Class.t; size : int }
-type source = { classes : class_ list; procedures : (string * procedure) list }
-
-let variable ~parameter (v : T.Var.t) =
-  {
-    name = v.name;
-    ty = v.ty;
-    line = Loc.line v.loc;
-    parameter;
-    artificial = false;
-  }
-
-let source (T.Program classes) layout =
-  let procedures (c : T.Class.t) =
-    let make ~name ~linkage ~loc ~ret formals locals =
-      let line = Loc.line loc in
-      let receiver =
-        {
-          name = "this";
-          ty = Ty.Class c.name;
-          line;
-          parameter = true;
-          artificial = true;
-        }
-      in
-      let variables =
-        receiver
-        :: (List.map (variable ~parameter:true) formals
-           @ List.map (variable ~parameter:false) locals)
-      in
-      (linkage, { name; linkage; line; ret; variables })
-    in
-    let methods =
-      List.filter_map
-        (fun (m : T.Method.t) ->
-          match m.body with
-          | Intrinsic _ -> None
-          | Source _ ->
-              Some
-                (make ~name:m.target.name ~linkage:(Symbols.method_ m.target)
-                   ~loc:m.loc ~ret:m.target.ret m.formals m.locals))
-        c.methods
-    in
-    let constructors =
-      List.map
-        (fun (ctor : T.Constructor.t) ->
-          make ~name:c.name
-            ~linkage:(Symbols.constructor ctor.target)
-            ~loc:ctor.loc ~ret:Ty.Void ctor.formals ctor.locals)
-        c.constructors
-    in
-    methods @ constructors
-  in
-  {
-    classes =
-      List.map
-        (fun (declaration : T.Class.t) ->
-          {
-            declaration;
-            size =
-              Abi.instance_size
-                (List.length (Liveoak_ir.Layout.fields layout declaration.name));
-          })
-        classes;
-    procedures = List.concat_map procedures classes;
-  }
-
-let procedure source name = List.assoc_opt name source.procedures
 let end_label ordinal = Printf.sprintf ".Llo_dwarf_end_%d" ordinal
 
 type function_info = {
-  procedure : procedure;
+  procedure : Debug.procedure;
   ordinal : int;
-  locations : (variable * int) list;
+  locations : (Debug.variable * int) list;
 }
 
 let line b fmt =
@@ -162,12 +75,12 @@ let abbreviations b =
   byte b 0;
   line b ".popsection"
 
-let emit b ~file ~directory source functions =
+let emit b ~file ~directory (source : Debug.t) functions =
   abbreviations b;
   let class_labels =
     List.mapi
-      (fun index c ->
-        (c.declaration.name, Printf.sprintf ".Llo_dwarf_class_%d" index))
+      (fun index (c : Debug.class_) ->
+        (c.name, Printf.sprintf ".Llo_dwarf_class_%d" index))
       source.classes
   in
   let class_labels =
@@ -175,14 +88,12 @@ let emit b ~file ~directory source functions =
     else ("String", ".Llo_dwarf_string") :: class_labels
   in
   let ty_label = function
-    | Ty.Int -> Some ".Llo_dwarf_int"
+    | Debug.Int -> Some ".Llo_dwarf_int"
     | Bool -> Some ".Llo_dwarf_bool"
-    | String -> Some (List.assoc "String" class_labels ^ "_ptr")
     | Class name ->
         Option.map
           (fun label -> label ^ "_ptr")
           (List.assoc_opt name class_labels)
-    | Void | Null | Gen _ -> None
   in
   let ref_type label = line b "  .long %s - .Llo_dwarf_unit" label in
   line b ".pushsection .debug_info,\"\",@progbits";
@@ -220,24 +131,27 @@ let emit b ~file ~directory source functions =
     uleb b Abi.slot_size;
     ref_type label
   in
-  if not (List.exists (fun c -> c.declaration.name = "String") source.classes)
+  if
+    not
+      (List.exists (fun (c : Debug.class_) -> c.name = "String") source.classes)
   then
     class_type ".Llo_dwarf_string" "String" Abi.object_header_size
       ~has_children:false ignore;
   List.iter
-    (fun { declaration = c; size } ->
+    (fun (c : Debug.class_) ->
       let parent =
         Option.bind c.parent (fun name -> List.assoc_opt name class_labels)
       in
       let fields =
         List.filter_map
-          (fun (field : T.Field.t) ->
+          (fun (field : Debug.field) ->
             Option.map (fun label -> (field, label)) (ty_label field.ty))
           c.fields
       in
       class_type
         (List.assoc c.name class_labels)
-        c.name size
+        c.name
+        (Abi.instance_size c.field_count)
         ~has_children:(Option.is_some parent || fields <> [])
         (fun () ->
           Option.iter
@@ -247,7 +161,7 @@ let emit b ~file ~directory source functions =
               uleb b 0)
             parent;
           List.iter
-            (fun ((member : T.Field.t), label) ->
+            (fun ((member : Debug.field), label) ->
               uleb b 5;
               string b member.name;
               ref_type label;
@@ -260,7 +174,7 @@ let emit b ~file ~directory source functions =
   in
   List.iter
     (fun { procedure = p; ordinal; locations } ->
-      let result = ty_label p.ret in
+      let result = Option.bind p.ret ty_label in
       uleb b (if Option.is_some result then 8 else 7);
       string b p.name;
       string b p.linkage;
@@ -272,7 +186,7 @@ let emit b ~file ~directory source functions =
       (* DW_OP_call_frame_cfa *)
       Option.iter ref_type result;
       List.iteri
-        (fun index (v, offset) ->
+        (fun index ((v : Debug.variable), offset) ->
           Option.iter
             (fun label ->
               uleb b (if v.parameter then 10 else 9);

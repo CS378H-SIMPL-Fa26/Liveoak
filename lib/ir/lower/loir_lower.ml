@@ -107,6 +107,89 @@ let lower_class_functions ~debug layout (class_ : T.Class.t) =
   in
   Ok (List.filter_map Fun.id methods @ constructors)
 
+let debug_type : Liveoak_frontend.Ty.t -> Debug.ty option = function
+  | Int -> Some Debug.Int
+  | Bool -> Some Debug.Bool
+  | String -> Some (Debug.Class "String")
+  | Class name -> Some (Debug.Class name)
+  | Null | Void | Gen _ -> None
+
+let debug_variable ~parameter (v : T.Var.t) =
+  Option.map
+    (fun ty ->
+      {
+        Debug.name = v.name;
+        ty;
+        line = Liveoak_support.Loc.line v.loc;
+        parameter;
+        artificial = false;
+      })
+    (debug_type v.ty)
+
+let debug_metadata classes layout : Debug.t =
+  let procedures (c : T.Class.t) =
+    let make ~name ~linkage ~loc ~ret formals locals =
+      let line = Liveoak_support.Loc.line loc in
+      let receiver : Debug.variable =
+        {
+          name = "this";
+          ty = Debug.Class c.name;
+          line;
+          parameter = true;
+          artificial = true;
+        }
+      in
+      let variables =
+        receiver
+        :: (List.filter_map (debug_variable ~parameter:true) formals
+           @ List.filter_map (debug_variable ~parameter:false) locals)
+      in
+      (linkage, { Debug.name; linkage; line; ret = debug_type ret; variables })
+    in
+    let methods =
+      List.filter_map
+        (fun (m : T.Method.t) ->
+          match m.body with
+          | Intrinsic _ -> None
+          | Source _ ->
+              Some
+                (make ~name:m.target.name ~linkage:(Symbols.method_ m.target)
+                   ~loc:m.loc ~ret:m.target.ret m.formals m.locals))
+        c.methods
+    in
+    let constructors =
+      List.map
+        (fun (ctor : T.Constructor.t) ->
+          make ~name:c.name
+            ~linkage:(Symbols.constructor ctor.target)
+            ~loc:ctor.loc ~ret:Liveoak_frontend.Ty.Void ctor.formals ctor.locals)
+        c.constructors
+    in
+    methods @ constructors
+  in
+  {
+    classes =
+      List.map
+        (fun (c : T.Class.t) ->
+          let fields =
+            List.filter_map
+              (fun (field : T.Field.t) ->
+                Option.map
+                  (fun ty ->
+                    { Debug.name = field.name; ty; index = field.index })
+                  (debug_type field.ty))
+              c.fields
+          in
+          {
+            Debug.name = c.name;
+            parent = c.parent;
+            fields;
+            field_count = List.length (Layout.fields layout c.name);
+          })
+        classes;
+    procedures = List.concat_map procedures classes;
+  }
+
 let lower ?(debug = false) (T.Program classes) layout =
   let%bind per_class =
     Core.Result.all (List.map (lower_class_functions ~debug layout) classes)
@@ -117,6 +200,7 @@ let lower ?(debug = false) (T.Program classes) layout =
       classes = List.map (lower_class layout) classes;
       literals = Layout.literals layout;
       functions = List.concat per_class @ [ start ];
+      debug = (if debug then Some (debug_metadata classes layout) else None);
     }
 
 (* Every lowering error is a compiler bug, never a fault in the program. *)

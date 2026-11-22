@@ -17,10 +17,12 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
-type debug = { file : string; directory : string; source : Dwarf.source }
 
-let debug ~file ~directory (program, layout) =
-  { file; directory; source = Dwarf.source program layout }
+module Debug = Liveoak_ir.Loir.Debug
+
+type debug = { file : string; directory : string }
+
+let debug ~file ~directory = { file; directory }
 
 let pp_error formatter error =
   Format.fprintf formatter "native code generation in %s: %a"
@@ -56,11 +58,11 @@ let stable_home allocation vreg =
   | _ -> false
 
 let debug_emission functions ordinal allocation prepared
-    (procedure : Dwarf.procedure) : Emit.debug =
+    (procedure : Debug.procedure) : Emit.debug =
   let variables = Prepared_function.variables prepared in
   let homes =
     List.filter_map
-      (fun (variable : Dwarf.variable) ->
+      (fun (variable : Debug.variable) ->
         match List.assoc_opt variable.name variables with
         | Some vreg when stable_home allocation vreg -> Some (variable, vreg)
         | _ -> None)
@@ -69,7 +71,7 @@ let debug_emission functions ordinal allocation prepared
   let locals =
     List.fold_left
       (fun locals (variable, vreg) ->
-        if variable.Dwarf.parameter then locals
+        if variable.Debug.parameter then locals
         else Mir.Vreg_set.add vreg locals)
       Mir.Vreg_set.empty homes
   in
@@ -92,9 +94,9 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   in
   X86.intel_syntax b;
   Option.iter
-    (fun { file; directory; _ } ->
+    (fun { file; directory } ->
       X86.source_file b ~directory file;
-      Dwarf.begin_line_table b)
+      if Option.is_some p.debug then Dwarf.begin_line_table b)
     debug;
   Support.emit_data b p method_names;
   Support.emit_text b;
@@ -111,11 +113,11 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
       in
       let allocation = allocate prepared in
       let emission_debug =
-        match (debug, line) with
-        | Some debug, Some _ ->
+        match (p.debug, line) with
+        | Some source, Some _ ->
             Option.map
               (debug_emission functions ordinal allocation prepared)
-              (Dwarf.procedure debug.source func.name)
+              (List.assoc_opt func.name source.procedures)
         | _ -> None
       in
       Emit.function_ ?line ?debug:emission_debug b ~method_names ~ordinal
@@ -124,10 +126,10 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
         allocation)
     (List.combine p.functions prepared);
   Support.emit_entry b;
-  Option.iter
-    (fun { file; directory; source } ->
-      Dwarf.emit b ~file ~directory source (List.rev !functions))
-    debug;
+  (match (debug, p.debug) with
+  | Some { file; directory }, Some source ->
+      Dwarf.emit b ~file ~directory source (List.rev !functions)
+  | _ -> ());
   X86.non_executable_stack b;
   Buffer.contents b
 

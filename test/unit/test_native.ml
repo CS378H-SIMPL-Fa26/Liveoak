@@ -44,7 +44,8 @@ let func : L.Func.t =
       ];
   }
 
-let program functions : L.t = { classes = []; literals = []; functions }
+let program functions : L.t =
+  { classes = []; literals = []; debug = None; functions }
 
 let assembly = function
   | Ok text -> text

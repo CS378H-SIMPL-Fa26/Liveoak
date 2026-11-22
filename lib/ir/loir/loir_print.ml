@@ -125,7 +125,7 @@ let pp_class ppf ({ name; parent; fields; vtable } : Class.t) =
       (String.concat ", " (List.map pp_method_ref vtable));
   Format.fprintf ppf "}@."
 
-let pp ppf ({ classes; literals; functions } : Loir.t) =
+let pp ppf ({ classes; literals; functions; _ } : Loir.t) =
   List.iteri
     (fun i class_ ->
       if i > 0 then Format.fprintf ppf "@.";

@@ -132,8 +132,42 @@ module Func : sig
   }
 end
 
+(** Source facts preserved by debug lowering. The native backend supplies
+    addresses, stack slots, and byte offsets. *)
+module Debug : sig
+  type ty = Int | Bool | Class of string
+
+  type variable = {
+    name : string;
+    ty : ty;
+    line : int;
+    parameter : bool;
+    artificial : bool;
+  }
+
+  type procedure = {
+    name : string;
+    linkage : symbol;
+    line : int;
+    ret : ty option;
+    variables : variable list;
+  }
+
+  type field = { name : string; ty : ty; index : int }
+
+  type class_ = {
+    name : string;
+    parent : string option;
+    fields : field list;
+    field_count : int;
+  }
+
+  type t = { classes : class_ list; procedures : (symbol * procedure) list }
+end
+
 type t = {
   classes : Class.t list;
   literals : string list;  (** Sorted, deduplicated literal bytes. *)
   functions : Func.t list;
+  debug : Debug.t option;
 }

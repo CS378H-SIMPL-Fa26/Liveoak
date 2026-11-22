@@ -206,7 +206,7 @@ let call_graph_program () =
       func "unreachable" [ return_block "unreachable" ];
     ]
   in
-  { classes; literals = []; functions }
+  { classes; literals = []; debug = None; functions }
 
 let test_call_graph () =
   let program = call_graph_program () in
@@ -331,6 +331,7 @@ let test_program_validation () =
     {
       classes = [];
       literals = [];
+      debug = None;
       functions = [ func "f" [ return_block "f" ] ];
     }
   in
@@ -344,7 +345,12 @@ let test_program_validation () =
   | Ok _ -> assert false);
   let duplicate = func "lo.start" [ return_block "lo.start" ] in
   let malformed : Loir.t =
-    { classes = []; literals = []; functions = [ duplicate; duplicate ] }
+    {
+      classes = [];
+      literals = [];
+      debug = None;
+      functions = [ duplicate; duplicate ];
+    }
   in
   match Loir_program_graph.build malformed with
   | Error errors ->

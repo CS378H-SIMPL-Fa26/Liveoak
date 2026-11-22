@@ -103,8 +103,40 @@ module Func = struct
   }
 end
 
+module Debug = struct
+  type ty = Int | Bool | Class of string
+
+  type variable = {
+    name : string;
+    ty : ty;
+    line : int;
+    parameter : bool;
+    artificial : bool;
+  }
+
+  type procedure = {
+    name : string;
+    linkage : symbol;
+    line : int;
+    ret : ty option;
+    variables : variable list;
+  }
+
+  type field = { name : string; ty : ty; index : int }
+
+  type class_ = {
+    name : string;
+    parent : string option;
+    fields : field list;
+    field_count : int;
+  }
+
+  type t = { classes : class_ list; procedures : (symbol * procedure) list }
+end
+
 type t = {
   classes : Class.t list;
   literals : string list;
   functions : Func.t list;
+  debug : Debug.t option;
 }

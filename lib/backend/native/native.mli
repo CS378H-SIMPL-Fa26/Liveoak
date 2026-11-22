@@ -25,11 +25,7 @@ type debug
 (** What a debug build knows of its source: the file's name, and the directory
     that name is relative to. *)
 
-val debug :
-  file:string ->
-  directory:string ->
-  Liveoak_ir.Dast.t * Liveoak_ir.Layout.t ->
-  debug
+val debug : file:string -> directory:string -> debug
 
 type selected = Liveoak_ir.Loir.t * Prepared_function.t list
 (** The program alongside every function's machine code before register

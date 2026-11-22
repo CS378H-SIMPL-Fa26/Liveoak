@@ -259,9 +259,7 @@ let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
 let native_assembly (ctx : Pass.ctx) ~(level : Level.t) ~debug (src : string) =
   let checked = checked_program ctx ~level src in
   let metadata =
-    Option.map
-      (fun (file, directory) -> Native.debug ~file ~directory checked)
-      debug
+    Option.map (fun (file, directory) -> Native.debug ~file ~directory) debug
   in
   lower ctx ~debug:(Option.is_some metadata) checked
   |> Pass.apply ctx Native.select_pass
