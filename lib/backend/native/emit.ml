@@ -1,3 +1,5 @@
+module Dwarf = Liveoak_debug.Dwarf
+module Cfi = Liveoak_debug.Cfi
 module Loir = Liveoak_ir.Loir
 module Live = Mir_liveness
 module Label_map = Liveoak_ir.Loir_cfg.Label_map
@@ -326,7 +328,7 @@ let instr ctx point = function
       settle ctx dst acc
   | Div { op; dst; lhs; rhs } -> divide ctx op dst lhs rhs
   | Call { dst; callee; args } -> call ctx point ~dst ~callee ~args
-  | Source_line line -> X86.source_line ctx.b line
+  | Source_line line -> Dwarf.source_line ctx.b Statement line
   | Nullcheck { ptr; method_name } -> nullcheck ctx ptr method_name
 
 (* ------------------------------------------------------------------------ *)
@@ -551,6 +553,19 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
   let frame = Frame.create f liveness allocation in
   Option.iter (fun debug -> debug.record_frame frame) debug;
   let cfi emit = if Option.is_some debug then emit () in
+  let cfi_frame =
+    {
+      Cfi.register_name = Register.name W64;
+      stack_pointer = Rsp;
+      frame_pointer = Rbp;
+      word_size = Abi.slot_size;
+    }
+  in
+  let saved_registers = Frame.saved_registers frame in
+  let cfi_save register slot =
+    let cfa_offset = X86.Address.frame_offset slot - (2 * Abi.slot_size) in
+    Cfi.save b cfi_frame register ~cfa_offset
+  in
   let ctx =
     {
       b;
@@ -650,22 +665,19 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
       (Frame.roots frame)
   in
   X86.label b f.name;
-  Option.iter (X86.function_line b) line;
-  cfi (fun () -> X86.cfi_start b);
+  Option.iter (Dwarf.source_line b Declaration) line;
+  cfi (fun () -> Cfi.start b);
   X86.push b Rbp;
-  cfi (fun () ->
-      X86.cfi_cfa b Rsp 16;
-      X86.cfi_offset b Rbp (-16));
+  cfi (fun () -> Cfi.state b cfi_frame Frame_pointer_saved);
   X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
-  cfi (fun () -> X86.cfi_cfa b Rbp 16);
+  cfi (fun () -> Cfi.state b cfi_frame Frame_established);
   if Frame.size frame <> 0 then
     X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int (Frame.size frame));
   List.iter
     (fun (register, slot) ->
       X86.store b ~width:W64 ~dst:slot ~src:register;
-      cfi (fun () ->
-          X86.cfi_offset b register (X86.Address.frame_offset slot - 16)))
-    (Frame.saved_registers frame);
+      cfi (fun () -> cfi_save register slot))
+    saved_registers;
   Option.iter
     (fun header ->
       X86.lea b ~dst:Rax ~src:header;
@@ -694,7 +706,7 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
     | Some pending, Some debug ->
         let pending = Mir.Vreg_set.diff pending definitions in
         if Mir.Vreg_set.is_empty pending then (
-          X86.prologue_end b debug.line;
+          Dwarf.source_line b Prologue_end debug.line;
           pending_locals := None)
         else pending_locals := Some pending
     | _ -> ()
@@ -749,18 +761,20 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
   Option.iter
     (fun home -> X86.load b ~width:(width_of f.ret) ~dst:Rax ~src:home)
     (Frame.return_home frame);
-  if !stubs <> [] then cfi (fun () -> X86.cfi_remember_state b);
   List.iter
     (fun (register, slot) ->
       X86.load b ~width:W64 ~dst:register ~src:slot;
-      cfi (fun () -> X86.cfi_restore b register))
-    (Frame.saved_registers frame);
+      cfi (fun () -> Cfi.restore b cfi_frame register))
+    saved_registers;
   X86.leave b;
-  cfi (fun () ->
-      X86.cfi_cfa b Rsp 8;
-      X86.cfi_restore b Rbp);
+  cfi (fun () -> Cfi.state b cfi_frame Entry);
   X86.ret b;
-  if !stubs <> [] then cfi (fun () -> X86.cfi_restore_state b);
+  if !stubs <> [] then
+    cfi (fun () ->
+        Cfi.state b cfi_frame Frame_established;
+        List.iter
+          (fun (register, slot) -> cfi_save register slot)
+          saved_registers);
   List.iter
     (fun (stub, label, work) ->
       X86.label b stub;
@@ -768,7 +782,7 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
       X86.jump b (block_label ctx label))
     (List.rev !stubs);
   cfi (fun () ->
-      X86.cfi_end b;
+      Cfi.finish b;
       X86.label b (Dwarf.end_label ordinal));
   X86.function_size b f.name;
   X86.blank b

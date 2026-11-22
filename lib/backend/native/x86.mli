@@ -57,22 +57,6 @@ val ud2 : Buffer.t -> unit
 val text : Buffer.t -> unit
 val intel_syntax : Buffer.t -> unit
 val non_executable_stack : Buffer.t -> unit
-
-val source_file : Buffer.t -> directory:string -> string -> unit
-(** DWARF 5 file zero names the primary source and its directory. *)
-
-val source_line : Buffer.t -> int -> unit
-(** The code from here on comes from this line in the primary file. *)
-
-val function_line : Buffer.t -> int -> unit
-val prologue_end : Buffer.t -> int -> unit
-val cfi_start : Buffer.t -> unit
-val cfi_end : Buffer.t -> unit
-val cfi_cfa : Buffer.t -> Register.t -> int -> unit
-val cfi_offset : Buffer.t -> Register.t -> int -> unit
-val cfi_restore : Buffer.t -> Register.t -> unit
-val cfi_remember_state : Buffer.t -> unit
-val cfi_restore_state : Buffer.t -> unit
 val blank : Buffer.t -> unit
 val label : Buffer.t -> string -> unit
 val global : Buffer.t -> string -> unit

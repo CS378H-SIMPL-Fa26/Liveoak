@@ -1,0 +1,3 @@
+(library
+ (name liveoak_debug)
+ (libraries liveoak_ir))

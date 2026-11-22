@@ -60,7 +60,7 @@ Without -g the assembly carries no line information.
 
 Typed debug metadata and call frame rules are emitted only for debug builds.
 
-  $ liveoakc native-asm -g counter.lo | grep -E '^\.pushsection \.debug_(abbrev|info)'
+  $ liveoakc native-asm -g counter.lo | grep -E '^\.pushsection \.debug_(abbrev|info)' | sort
   .pushsection .debug_abbrev,"",@progbits
   .pushsection .debug_info,"",@progbits
   $ liveoakc native-asm -g counter.lo | grep -q '^  \.sleb128 -'

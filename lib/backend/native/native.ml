@@ -1,3 +1,4 @@
+module Dwarf = Liveoak_debug.Dwarf
 module Register = Register
 module X86 = X86
 module Abi = Abi
@@ -80,7 +81,7 @@ let debug_emission functions ordinal allocation prepared
       List.map
         (fun (variable, vreg) ->
           let offset = X86.Address.frame_offset (Frame.home frame vreg) in
-          (variable, offset - 16))
+          (variable, offset - (2 * Abi.slot_size)))
         homes
     in
     functions := { Dwarf.procedure; ordinal; locations } :: !functions
@@ -95,7 +96,7 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   X86.intel_syntax b;
   Option.iter
     (fun { file; directory } ->
-      X86.source_file b ~directory file;
+      Dwarf.source_file b ~directory file;
       if Option.is_some p.debug then Dwarf.begin_line_table b)
     debug;
   Support.emit_data b p method_names;
@@ -128,7 +129,14 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   Support.emit_entry b;
   (match (debug, p.debug) with
   | Some { file; directory }, Some source ->
-      Dwarf.emit b ~file ~directory source (List.rev !functions)
+      let target =
+        {
+          Dwarf.address_size = Addr64;
+          instance_size = Abi.instance_size;
+          field_offset = Abi.field_offset;
+        }
+      in
+      Dwarf.emit b ~target ~file ~directory source (List.rev !functions)
   | _ -> ());
   X86.non_executable_stack b;
   Buffer.contents b
