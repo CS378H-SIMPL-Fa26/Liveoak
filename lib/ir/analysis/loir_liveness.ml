@@ -37,7 +37,7 @@ let uses : Loir.Instr.t -> Value_set.t = function
   | Call { args; _ } -> operands args
   | Call_indirect { callee; args; _ } -> operands (callee :: args)
   | Nullcheck { ptr; _ } -> operand ptr
-  | Keep_alive _ -> Value_set.empty
+  | Source_line _ | Keep_alive _ -> Value_set.empty
 
 let definition : Loir.Instr.t -> Value.t option = function
   | Binary { dest; _ } | Unary { dest; _ } | Load { dest; _ } ->
@@ -45,7 +45,8 @@ let definition : Loir.Instr.t -> Value.t option = function
   | Copy { dest; _ } -> Some (Var dest)
   | Call { dest; _ } | Call_indirect { dest; _ } ->
       Option.map (fun name -> Value.Temp name) dest
-  | Store _ | Gc_write_barrier _ | Nullcheck _ | Keep_alive _ -> None
+  | Store _ | Gc_write_barrier _ | Nullcheck _ | Source_line _ | Keep_alive _ ->
+      None
 
 (* What the block's exit reads: the terminator's operands and every
    [Keep_alive]'s variables. *)

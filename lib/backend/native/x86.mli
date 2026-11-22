@@ -64,6 +64,7 @@ val source_file : Buffer.t -> directory:string -> string -> unit
 val source_line : Buffer.t -> int -> unit
 (** The code from here on comes from this line in the primary file. *)
 
+val function_line : Buffer.t -> int -> unit
 val prologue_end : Buffer.t -> int -> unit
 val cfi_start : Buffer.t -> unit
 val cfi_end : Buffer.t -> unit

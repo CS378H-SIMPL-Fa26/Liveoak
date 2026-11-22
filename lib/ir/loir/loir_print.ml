@@ -71,6 +71,7 @@ let string_of_instr = function
       assign dest ("call_indirect " ^ commas (callee :: args))
   | Nullcheck { ptr; method_name } ->
       Printf.sprintf "nullcheck %s, %S" (string_of_operand ptr) method_name
+  | Source_line line -> Printf.sprintf "source_line %d" line
   | Keep_alive vars -> "keep_alive " ^ String.concat ", " vars
 
 let string_of_terminator = function

@@ -326,6 +326,7 @@ let instr ctx point = function
       settle ctx dst acc
   | Div { op; dst; lhs; rhs } -> divide ctx op dst lhs rhs
   | Call { dst; callee; args } -> call ctx point ~dst ~callee ~args
+  | Source_line line -> X86.source_line ctx.b line
   | Nullcheck { ptr; method_name } -> nullcheck ctx ptr method_name
 
 (* ------------------------------------------------------------------------ *)
@@ -649,7 +650,7 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
       (Frame.roots frame)
   in
   X86.label b f.name;
-  Option.iter (X86.source_line b) line;
+  Option.iter (X86.function_line b) line;
   cfi (fun () -> X86.cfi_start b);
   X86.push b Rbp;
   cfi (fun () ->

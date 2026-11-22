@@ -71,6 +71,8 @@ module Instr : sig
         dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
+    | Source_line of int
+        (** A debug-only boundary before the code for a source statement. *)
     | Keep_alive of var list
         (** Generates no code; the block's exit reads the variables. Debug
             builds put one before every exit, so a variable stays live, and a GC

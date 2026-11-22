@@ -89,7 +89,7 @@ let read_counts (f : Loir.Func.t) =
           | Call { args; _ } -> List.iter read args
           | Call_indirect { callee; args; _ } -> List.iter read (callee :: args)
           | Nullcheck { ptr; _ } -> read ptr
-          | Keep_alive _ -> ())
+          | Source_line _ | Keep_alive _ -> ())
         block.instrs;
       match block.terminator with
       | Loir.Terminator.Br _ | Ret None -> ()
@@ -165,8 +165,8 @@ let build_block ~ty_of_var ~ty_of_temp ~reads (block : Loir.Block.t) =
           match consume [ base; value ] with
           | [ base; value ] -> root Store [ address base offset; value ]
           | _ -> assert false)
-      | (Gc_write_barrier _ | Call _ | Call_indirect _ | Nullcheck _) as fixed
-        ->
+      | ( Gc_write_barrier _ | Call _ | Call_indirect _ | Nullcheck _
+        | Source_line _ ) as fixed ->
           flush ();
           out := Fixed fixed :: !out
       (* The exit reads these; nothing runs between, so pending definitions

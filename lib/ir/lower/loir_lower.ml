@@ -8,7 +8,7 @@ module T = Dast
 
 let lower_vars = List.map (fun (v : T.Var.t) -> (v.name, lower_ty v.ty))
 
-let lower_method layout (method_ : T.Method.t) =
+let lower_method ~debug layout (method_ : T.Method.t) =
   match (method_.body, method_.target.ret) with
   | Intrinsic _, _ -> Ok None
   (* Lowered as an ordinary method, the body would run eagerly. *)
@@ -18,7 +18,7 @@ let lower_method layout (method_ : T.Method.t) =
       let name = Symbols.method_ method_.target in
       let builder = create layout ~name in
       let%bind builder = Runtime.Initialize.locals builder method_.locals in
-      let%bind builder = Lower_stmt.block builder None body in
+      let%bind builder = Lower_stmt.block ~debug builder None body in
       let ret = lower_ty method_.target.ret in
       let%bind builder =
         if not (is_open builder) then Ok builder
@@ -33,7 +33,7 @@ let lower_method layout (method_ : T.Method.t) =
       in
       Ok (Some func)
 
-let lower_constructor layout (constructor : T.Constructor.t) =
+let lower_constructor ~debug layout (constructor : T.Constructor.t) =
   let name = Symbols.constructor constructor.target in
   let builder = create layout ~name in
   let%bind builder = Runtime.Initialize.locals builder constructor.locals in
@@ -41,6 +41,7 @@ let lower_constructor layout (constructor : T.Constructor.t) =
     match constructor.delegate with
     | None -> Ok builder
     | Some (delegation : T.Constructor.delegation) ->
+        let%bind builder = Lower_stmt.mark ~debug builder delegation.loc in
         let%bind builder, actuals =
           Lower_expr.lower_list builder delegation.actuals
         in
@@ -52,7 +53,9 @@ let lower_constructor layout (constructor : T.Constructor.t) =
                args = Var "this" :: actuals;
              })
   in
-  let%bind builder = Lower_stmt.lower_list builder None constructor.body in
+  let%bind builder =
+    Lower_stmt.lower_list ~debug builder None constructor.body
+  in
   let%bind builder =
     if is_open builder then terminate builder (Ret None) else Ok builder
   in
@@ -94,18 +97,19 @@ let lower_class layout (c : T.Class.t) : Class.t =
         (Layout.vtable layout c.name);
   }
 
-let lower_class_functions layout (class_ : T.Class.t) =
+let lower_class_functions ~debug layout (class_ : T.Class.t) =
   let%bind methods =
-    Core.Result.all (List.map (lower_method layout) class_.methods)
+    Core.Result.all (List.map (lower_method ~debug layout) class_.methods)
   in
   let%bind constructors =
-    Core.Result.all (List.map (lower_constructor layout) class_.constructors)
+    Core.Result.all
+      (List.map (lower_constructor ~debug layout) class_.constructors)
   in
   Ok (List.filter_map Fun.id methods @ constructors)
 
-let lower (T.Program classes) layout =
+let lower ?(debug = false) (T.Program classes) layout =
   let%bind per_class =
-    Core.Result.all (List.map (lower_class_functions layout) classes)
+    Core.Result.all (List.map (lower_class_functions ~debug layout) classes)
   in
   let%bind start = lower_start layout in
   Ok
@@ -116,14 +120,17 @@ let lower (T.Program classes) layout =
     }
 
 (* Every lowering error is a compiler bug, never a fault in the program. *)
-let pass : (Dast.t * Layout.t, Loir.t) Liveoak_support.Pass.t =
+let pass_for ~debug : (Dast.t * Layout.t, Loir.t) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"lower"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Loir_print.pp
     ~pp_in:(fun ppf (_, layout) -> Layout.dump ppf layout)
     (fun (program, layout) ->
-      match lower program layout with
+      match lower ~debug program layout with
       | Ok ir -> ir
       | Error error ->
           Liveoak_support.Diag.errorf ~code:E_INTERNAL
             "LOIR lowering invariant: %s"
             (Lower_error.to_string error))
+
+let pass = pass_for ~debug:false
+let debug_pass = pass_for ~debug:true

@@ -122,8 +122,9 @@ let quoted text =
 let source_file b ~directory name =
   line b ".file 0 %s %s" (quoted directory) (quoted name)
 
-let source_line b number = line b ".loc 0 %d" number
-let prologue_end b number = line b ".loc 0 %d 0 prologue_end" number
+let source_line b number = line b ".loc 0 %d 0 is_stmt 1" number
+let function_line b number = line b ".loc 0 %d 0 is_stmt 0" number
+let prologue_end b number = line b ".loc 0 %d 0 is_stmt 1 prologue_end" number
 let cfi_start b = line b ".cfi_startproc"
 let cfi_end b = line b ".cfi_endproc"
 

@@ -52,6 +52,7 @@ module Instr = struct
         dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
+    | Source_line of int
     | Keep_alive of var list
 end
 

@@ -243,7 +243,8 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
 (* Both code generators consume the shared target-independent lowering. A debug
    build states in the IR what it needs from every later analysis. *)
 let lower (ctx : Pass.ctx) ~debug checked =
-  let program = Pass.apply ctx Liveoak_ir.Loir_lower.pass checked in
+  let open Liveoak_ir.Loir_lower in
+  let program = Pass.apply ctx (if debug then debug_pass else pass) checked in
   if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
   else program
 

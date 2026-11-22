@@ -1,6 +1,6 @@
 A debug build (-g) records a function's declaration line and marks the entry
-with initialized parameter and local homes. A function the compiler makes up, such as
-the entry or the prelude's adapters, gets no line of its own.
+with initialized parameter and local homes, plus executable statement lines.
+Compiler-generated entry and prelude adapters get no statement lines.
 
   $ cat > counter.lo <<'LO'
   > class Counter(int n;) [
@@ -33,17 +33,22 @@ the entry or the prelude's adapters, gets no line of its own.
   lo.user.Output.print_string:
   lo.user.Output.println:
   lo.user.Counter.next:
-  .loc 0 6
-  .loc 0 6 0 prologue_end
+  .loc 0 6 0 is_stmt 0
+  .loc 0 6 0 is_stmt 1 prologue_end
+  .loc 0 7 0 is_stmt 1
+  .loc 0 8 0 is_stmt 1
   lo.ctor.Counter.1:
-  .loc 0 2
-  .loc 0 2 0 prologue_end
+  .loc 0 2 0 is_stmt 0
+  .loc 0 2 0 is_stmt 1 prologue_end
+  .loc 0 3 0 is_stmt 1
   lo.user.Main.main:
-  .loc 0 13
-  .loc 0 13 0 prologue_end
+  .loc 0 13 0 is_stmt 0
+  .loc 0 13 0 is_stmt 1 prologue_end
+  .loc 0 15 0 is_stmt 1
+  .loc 0 16 0 is_stmt 1
   lo.ctor.Main.0:
-  .loc 0 12
-  .loc 0 12 0 prologue_end
+  .loc 0 12 0 is_stmt 0
+  .loc 0 12 0 is_stmt 1 prologue_end
   lo.start:
 
 Without -g the assembly carries no line information.

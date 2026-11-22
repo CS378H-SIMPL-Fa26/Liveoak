@@ -49,6 +49,7 @@ type instr =
   | Setcc of { cond : condition; dst : Vreg.t }
   | Div of { op : division; dst : Vreg.t; lhs : Vreg.t; rhs : Vreg.t }
   | Call of { dst : Vreg.t option; callee : callee; args : operand list }
+  | Source_line of int
   | Nullcheck of { ptr : Vreg.t; method_name : string }
 
 type terminator =
@@ -104,6 +105,7 @@ let use_def = function
       let callee = match callee with Direct _ -> none | Indirect v -> one v in
       ( Vreg_set.union callee (operands_uses args),
         Option.fold ~none ~some:one dst )
+  | Source_line _ -> (none, none)
   | Nullcheck { ptr; _ } -> (one ptr, none)
 
 let terminator_uses = function
@@ -184,6 +186,7 @@ let pp_instr ppf = function
       | Direct symbol -> Format.fprintf ppf "call %s" symbol
       | Indirect v -> Format.fprintf ppf "call %a" pp_vreg v);
       List.iter (Format.fprintf ppf ", %a" pp_operand) args
+  | Source_line line -> Format.fprintf ppf "(source_line %d)" line
   | Nullcheck { ptr; method_name } ->
       Format.fprintf ppf "nullcheck %a, %S" pp_vreg ptr method_name
 

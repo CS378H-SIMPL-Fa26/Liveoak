@@ -62,6 +62,7 @@ type instr =
           sequence. *)
   | Call of { dst : Vreg.t option; callee : callee; args : operand list }
       (** A safepoint. Arguments are registers or immediates. *)
+  | Source_line of int
   | Nullcheck of { ptr : Vreg.t; method_name : string }
 
 type terminator =

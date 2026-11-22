@@ -138,6 +138,7 @@ let fixed ~literals registers code instr =
       emit
         (Nullcheck
            { ptr = in_register ~literals registers code ptr; method_name })
+  | Source_line line -> emit (Mir.Source_line line)
   | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Keep_alive _ ->
       invalid_arg "instruction selection: a tree instruction left unfolded"
 

@@ -144,7 +144,9 @@ let site_for_instr program functions point = function
           may_gc = true;
           returns = false;
         }
-  | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Keep_alive _ -> None
+  | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Source_line _
+  | Keep_alive _ ->
+      None
 
 let site_for_terminator functions point = function
   | Terminator.Abort { callee; _ } ->
