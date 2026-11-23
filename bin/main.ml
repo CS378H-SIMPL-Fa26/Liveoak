@@ -262,8 +262,8 @@ let native_assembly (ctx : Pass.ctx) ~(level : Level.t) ~debug (src : string) =
     Option.map (fun (file, directory) -> Native.debug ~file ~directory) debug
   in
   lower ctx ~debug:(Option.is_some metadata) checked
-  |> Pass.apply ctx Native.select_pass
-  |> Pass.apply ctx (Native.x86_pass metadata)
+  |> Pass.apply ctx (Native.select_pass metadata)
+  |> Pass.apply ctx Native.x86_pass
 
 let debug_source ~debug name =
   if debug then Some (name, Sys.getcwd ()) else None
@@ -283,7 +283,8 @@ let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
   with_diagnostics ~file:name (fun () ->
       try
         Format.printf "%a" Native.pp_selected
-          (loir ctx ~level ~debug:false src |> Pass.apply ctx Native.select_pass)
+          (loir ctx ~level ~debug:false src
+          |> Pass.apply ctx (Native.select_pass None))
       with Pass.Stop -> ())
 
 let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t)

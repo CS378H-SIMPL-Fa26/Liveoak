@@ -31,9 +31,12 @@ let check_address_size size width address_directive =
       variables = [ variable "has_home"; variable "no_home" ];
     }
   in
-  let unit =
-    Dwarf.build ~target ~file:"test.lo" ~directory:"."
+  let template =
+    Dwarf.prepare ~file:"test.lo" ~directory:"."
       { Debug.classes = []; procedures = [ ("f", procedure) ] }
+  in
+  let unit =
+    Dwarf.resolve ~target
       [
         {
           Dwarf.linkage = "f";
@@ -44,6 +47,7 @@ let check_address_size size width address_directive =
             (function "has_home" -> Some (Frame_offset (-4)) | _ -> None);
         };
       ]
+      template
   in
   let open Liveoak_debug in
   let subprogram =

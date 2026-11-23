@@ -31,15 +31,15 @@ type line_kind = Declaration | Statement | Prologue_end
 
 val source_line : Buffer.t -> line_kind -> int -> unit
 
-val build :
-  target:target ->
-  file:string ->
-  directory:string ->
-  Liveoak_ir.Loir.Debug.t ->
-  function_layout list ->
-  Die.t
-(** Resolve LOIR declarations with the native layouts. Address and type
-    references remain symbolic for the assembler. *)
+type template
+
+val prepare :
+  file:string -> directory:string -> Liveoak_ir.Loir.Debug.t -> template
+(** Build the source DIEs and symbolic fixups before native emission. *)
+
+val resolve : target:target -> function_layout list -> template -> Die.t
+(** Fill target and layout fixups. Omit functions and variables without a
+    matching native layout. Address and type references stay symbolic. *)
 
 val emit_unit : Buffer.t -> address_size -> Die.t -> unit
 (** Derive the abbreviation table from DIE shapes and emit both sections. *)

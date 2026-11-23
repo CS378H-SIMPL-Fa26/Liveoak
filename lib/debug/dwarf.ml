@@ -179,7 +179,34 @@ let emit_unit b size root =
           (List.rev !locations);
         label b ".Llo_dwarf_loc_end")
 
-let build ~target ~file ~directory (source : Debug.t) functions =
+type fixup =
+  | Fixed of Die.value
+  | Address_size
+  | Instance_size of int
+  | Field_offset of int
+  | Function_range of Liveoak_ir.Loir.symbol
+  | Stack_location of Liveoak_ir.Loir.symbol * Liveoak_ir.Loir.var
+
+type entry_template = {
+  tag : Dw.Tag.t;
+  label : string option;
+  attributes : (Dw.At.t * fixup) list;
+  children : entry_template list;
+}
+
+type template = {
+  unit_attributes : (Dw.At.t * Die.value) list;
+  entries : entry_template list;
+}
+
+let template ?label ?(children = []) ?(fixups = []) tag attributes =
+  let attributes =
+    List.map (fun (name, value) -> (name, Fixed value)) attributes @ fixups
+  in
+  { tag; label; attributes; children }
+
+let prepare ~file ~directory (source : Debug.t) =
+  let open Dw.At in
   let classes =
     if List.exists (fun (c : Debug.class_) -> c.name = "String") source.classes
     then source.classes
@@ -204,7 +231,7 @@ let build ~target ~file ~directory (source : Debug.t) functions =
     let inherited =
       Option.bind c.parent class_label
       |> Option.map (fun parent ->
-          Die.make Inheritance
+          template Inheritance
             [ (Type, Ref parent); (Data_member_location, Udata 0) ])
       |> Option.to_list
     in
@@ -213,84 +240,125 @@ let build ~target ~file ~directory (source : Debug.t) functions =
         (fun (field : Debug.field) ->
           Option.map
             (fun ty ->
-              Die.make Member
-                [
-                  (Name, String field.name);
-                  (Type, ty);
-                  (Data_member_location, Udata (target.field_offset field.index));
-                ])
+              template
+                ~fixups:
+                  [ (Dw.At.Data_member_location, Field_offset field.index) ]
+                Member
+                [ (Name, String field.name); (Type, ty) ])
             (type_ref field.ty))
         c.fields
     in
     [
-      Die.make ~label ~children:(inherited @ fields) Class_type
-        [
-          (Name, String c.name);
-          (Byte_size, Udata (target.instance_size c.field_count));
-        ];
-      Die.make ~label:(label ^ "_ptr") Pointer_type
-        [
-          (Byte_size, Udata (address_bytes target.address_size));
-          (Type, Ref label);
-        ];
+      template ~label ~children:(inherited @ fields)
+        ~fixups:[ (Byte_size, Instance_size c.field_count) ]
+        Class_type
+        [ (Name, String c.name) ];
+      {
+        tag = Pointer_type;
+        label = Some (label ^ "_ptr");
+        children = [];
+        attributes = [ (Byte_size, Address_size); (Type, Fixed (Ref label)) ];
+      };
     ]
   in
-  let function_entry (p : Debug.procedure) { until; live_ranges; locate; _ } =
+  let function_entry (_, (p : Debug.procedure)) =
     let children =
       List.filter_map
         (fun (v : Debug.variable) ->
-          match (type_ref v.ty, locate v.name) with
-          | Some ty, Some (Frame_offset offset) when live_ranges <> [] ->
-              let attributes =
+          Option.map
+            (fun ty ->
+              let attrs =
                 [
-                  (Dw.At.Name, Die.String v.name);
-                  (Decl_file, Data1 0);
-                  (Decl_line, Udata v.line);
-                  (Type, ty);
-                  (Location, Location_list (live_ranges, Frame_offset offset));
+                  (Dw.At.Name, Fixed (Die.String v.name));
+                  (Decl_file, Fixed (Data1 0));
+                  (Decl_line, Fixed (Udata v.line));
+                  (Type, Fixed ty);
+                  (Location, Stack_location (p.linkage, v.name));
                 ]
               in
-              Some
-                (if v.parameter then
-                   Die.make Formal_parameter
-                     (attributes @ [ (Artificial, Flag v.artificial) ])
-                 else Die.make Variable attributes)
-          | _ -> None)
+              let tag, attributes =
+                if v.parameter then
+                  ( Dw.Tag.Formal_parameter,
+                    attrs @ [ (Artificial, Fixed (Flag v.artificial)) ] )
+                else (Dw.Tag.Variable, attrs)
+              in
+              { tag; attributes; label = None; children = [] })
+            (type_ref v.ty))
         p.variables
     in
-    Die.make ~children Subprogram
-      (([
-          (Name, String p.name);
-          (Linkage_name, String p.linkage);
-          (Decl_file, Data1 0);
-          (Decl_line, Udata p.line);
-          (Low_pc, Address p.linkage);
-          (High_pc, Delta { first = p.linkage; last = until });
-          (Frame_base, Expr Call_frame_cfa);
+    {
+      tag = Subprogram;
+      label = None;
+      children;
+      attributes =
+        [
+          (Name, Fixed (String p.name));
+          (Linkage_name, Fixed (String p.linkage));
+          (Decl_file, Fixed (Data1 0));
+          (Decl_line, Fixed (Udata p.line));
+          (Low_pc, Fixed (Address p.linkage));
+          (High_pc, Function_range p.linkage);
+          (Frame_base, Fixed (Expr Call_frame_cfa));
         ]
-         : (Dw.At.t * Die.value) list)
-      @ Option.to_list
-          (Option.map (fun ty -> (Dw.At.Type, ty)) (Option.bind p.ret type_ref))
-      )
+        @ Option.to_list
+            (Option.map
+               (fun ty -> (Dw.At.Type, Fixed ty))
+               (Option.bind p.ret type_ref));
+    }
   in
-  let functions = List.map (fun layout -> (layout.linkage, layout)) functions in
   let children =
     [
-      Die.make ~label:".Llo_dwarf_int" Base_type
+      template ~label:".Llo_dwarf_int" Base_type
         [ (Name, String "int"); (Byte_size, Udata 4); (Encoding, Data1 5) ];
-      Die.make ~label:".Llo_dwarf_bool" Base_type
+      template ~label:".Llo_dwarf_bool" Base_type
         [ (Name, String "bool"); (Byte_size, Udata 1); (Encoding, Data1 2) ];
     ]
     @ List.concat_map class_entries classes
-    @ List.filter_map
-        (fun (name, procedure) ->
-          Option.map (function_entry procedure) (List.assoc_opt name functions))
-        source.procedures
+    @ List.map function_entry source.procedures
   in
-  Die.make ~children Compile_unit
-    [
-      (Name, String file);
-      (Producer, String "liveoakc");
-      (Comp_dir, String directory);
-      (Stmt_list, Sec_offset ".Llo_dwarf_lines");
-    ]
+  {
+    entries = children;
+    unit_attributes =
+      [
+        (Name, String file);
+        (Producer, String "liveoakc");
+        (Comp_dir, String directory);
+        (Stmt_list, Sec_offset ".Llo_dwarf_lines");
+      ];
+  }
+
+let resolve ~target functions root =
+  let layouts = Hashtbl.create (List.length functions) in
+  List.iter
+    (fun layout -> Hashtbl.replace layouts layout.linkage layout)
+    functions;
+  let value : fixup -> Die.value option = function
+    | Fixed value -> Some value
+    | Address_size -> Some (Udata (address_bytes target.address_size))
+    | Instance_size count -> Some (Udata (target.instance_size count))
+    | Field_offset index -> Some (Udata (target.field_offset index))
+    | Function_range linkage ->
+        Option.map
+          (fun layout -> Die.Delta { first = linkage; last = layout.until })
+          (Hashtbl.find_opt layouts linkage)
+    | Stack_location (linkage, var) ->
+        Option.bind (Hashtbl.find_opt layouts linkage) (fun layout ->
+            match (layout.live_ranges, layout.locate var) with
+            | (_ :: _ as ranges), Some (Frame_offset offset) ->
+                Some (Die.Location_list (ranges, Frame_offset offset))
+            | _ -> None)
+  in
+  let rec attributes = function
+    | [] -> Some []
+    | (name, fixup) :: rest ->
+        Option.bind (value fixup) (fun value ->
+            Option.map (fun attrs -> (name, value) :: attrs) (attributes rest))
+  in
+  let rec children entries = List.filter_map entry entries
+  and entry { tag; label; attributes = attrs; children = entries } =
+    Option.map
+      (fun attributes ->
+        Die.make ?label ~children:(children entries) tag attributes)
+      (attributes attrs)
+  in
+  Die.make ~children:(children root.entries) Compile_unit root.unit_attributes

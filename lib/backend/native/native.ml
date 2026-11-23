@@ -17,11 +17,17 @@ module Support = Support
 module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
-type selected = Liveoak_ir.Loir.t * Prepared_function.t list
 
 module Debug = Liveoak_ir.Loir.Debug
 
 type debug = { file : string; directory : string }
+
+type selected = {
+  program : Liveoak_ir.Loir.t;
+  prepared : Prepared_function.t list;
+  debug : debug option;
+  template : Dwarf.template option;
+}
 
 let debug ~file ~directory = { file; directory }
 
@@ -96,7 +102,13 @@ let debug_emission functions ordinal allocation prepared
   in
   { line = procedure.line; locals; record_frame }
 
-let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
+let prepare_debug debug (p : Liveoak_ir.Loir.t) =
+  match (debug, p.debug) with
+  | Some { file; directory }, Some source ->
+      Some (Dwarf.prepare ~file ~directory source)
+  | _ -> None
+
+let assemble ~allocate { program = p; prepared; debug; template } =
   let b = Buffer.create 16384 in
   let method_names =
     Support.method_names (List.map Prepared_function.func prepared)
@@ -105,7 +117,7 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   Option.iter
     (fun { file; directory } ->
       Dwarf.source_file b ~directory file;
-      if Option.is_some p.debug then Dwarf.begin_line_table b)
+      if Option.is_some template then Dwarf.begin_line_table b)
     debug;
   Support.emit_data b p method_names;
   Support.emit_text b;
@@ -135,8 +147,8 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
         allocation)
     (List.combine p.functions prepared);
   Support.emit_entry b;
-  (match (debug, p.debug) with
-  | Some { file; directory }, Some source ->
+  (match template with
+  | Some template ->
       let target =
         {
           Dwarf.address_size = Addr64;
@@ -144,19 +156,21 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
           field_offset = Abi.field_offset;
         }
       in
-      let unit =
-        Dwarf.build ~target ~file ~directory source (List.rev !functions)
-      in
+      let unit = Dwarf.resolve ~target (List.rev !functions) template in
       Dwarf.emit_unit b target.address_size unit
-  | _ -> ());
+  | None -> ());
   X86.non_executable_stack b;
   Buffer.contents b
 
 let program ?allocate ?debug (p : Liveoak_ir.Loir.t) =
   let allocate = Option.value allocate ~default:(default_allocation debug) in
-  Result.map (assemble ~allocate ~debug p) (prepare p)
+  let template = prepare_debug debug p in
+  Result.map
+    (fun prepared ->
+      assemble ~allocate { program = p; prepared; debug; template })
+    (prepare p)
 
-let pp_selected formatter ((_, prepared) : selected) =
+let pp_selected formatter { prepared; _ } =
   List.iter
     (fun prepared ->
       Format.fprintf formatter "%a@.@." Mir.pp_func
@@ -165,17 +179,18 @@ let pp_selected formatter ((_, prepared) : selected) =
 
 (* Every failure from here on is a compiler bug: lowering built a broken
    graph, or a later stage broke an invariant of its own. *)
-let select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t =
+let select_pass debug : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"select"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:pp_selected
     ~pp_in:Liveoak_ir.Loir_print.pp (fun p ->
+      let template = prepare_debug debug p in
       match prepare p with
-      | Ok prepared -> (p, prepared)
+      | Ok prepared -> { program = p; prepared; debug; template }
       | Error error ->
           Liveoak_support.Diag.errorf ~code:E_INTERNAL "%a" pp_error error)
 
-let x86_pass debug : (selected, string) Liveoak_support.Pass.t =
+let x86_pass : (selected, string) Liveoak_support.Pass.t =
   Liveoak_support.Pass.make ~name:"x86"
     ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Format.pp_print_string
-    ~pp_in:pp_selected (fun (p, prepared) ->
-      assemble ~allocate:(default_allocation debug) ~debug p prepared)
+    ~pp_in:pp_selected (fun selected ->
+      assemble ~allocate:(default_allocation selected.debug) selected)

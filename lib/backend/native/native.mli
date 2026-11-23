@@ -27,7 +27,7 @@ type debug
 
 val debug : file:string -> directory:string -> debug
 
-type selected = Liveoak_ir.Loir.t * Prepared_function.t list
+type selected
 (** The program alongside every function's machine code before register
     allocation. *)
 
@@ -49,9 +49,10 @@ val pp_error : Format.formatter -> error -> unit
 val pp_selected : Format.formatter -> selected -> unit
 (** Every function's machine code, each followed by a blank line. *)
 
-val select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
-(** Prepares every function, as [program] does; a failure is reported as
-    [E_INTERNAL]. *)
+val select_pass :
+  debug option -> (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
+(** Builds the debug template before selecting any native instructions. A
+    failure during instruction selection is reported as [E_INTERNAL]. *)
 
-val x86_pass : debug option -> (selected, string) Liveoak_support.Pass.t
+val x86_pass : (selected, string) Liveoak_support.Pass.t
 (** Allocates by [program]'s default and emits the assembly. *)
