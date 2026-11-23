@@ -12,7 +12,7 @@
 type debug = {
   line : int;
   locals : Mir.Vreg_set.t;
-  record_frame : Frame.t -> unit;
+  record_frame : Frame.t -> Liveoak_debug.Die.address_range list -> unit;
 }
 
 val function_ :

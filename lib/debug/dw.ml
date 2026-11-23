@@ -25,6 +25,7 @@ end
 module At = struct
   type t =
     | Name
+    | Producer
     | Comp_dir
     | Stmt_list
     | Byte_size
@@ -42,6 +43,7 @@ module At = struct
 
   let code = function
     | Name -> 0x3
+    | Producer -> 0x25
     | Comp_dir -> 0x1b
     | Stmt_list -> 0x10
     | Byte_size -> 0xb

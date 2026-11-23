@@ -38,6 +38,8 @@ let check_address_size size width address_directive =
         {
           Dwarf.linkage = "f";
           until = Dwarf.end_label 0;
+          live_ranges =
+            [ { Liveoak_debug.Die.first = "ready"; last = "released" } ];
           locate =
             (function "has_home" -> Some (Frame_offset (-4)) | _ -> None);
         };
@@ -53,7 +55,7 @@ let check_address_size size width address_directive =
   | [ variable ] ->
       assert (
         List.mem
-          (Dw.At.Location, Dw.Form.Exprloc)
+          (Dw.At.Location, Dw.Form.Sec_offset)
           (Die.shape variable).attributes)
   | _ -> failwith "expected just the variable with a home");
   Dwarf.emit_unit b size unit;
@@ -69,7 +71,13 @@ let check_address_size size width address_directive =
     pointer_width (String.split_on_char '\n' asm)
     = Printf.sprintf "  .uleb128 %d" width);
   assert (contains asm ("  " ^ address_directive ^ " f\n"));
-  assert (contains asm "  .sleb128 -4\n")
+  assert (contains asm "  .sleb128 -4\n");
+  assert (
+    contains asm
+      (Printf.sprintf "  .byte 0x7\n  %s ready\n  %s released\n"
+         address_directive address_directive));
+  assert (
+    List.assoc_opt Dw.At.Producer unit.attributes = Some (Die.String "liveoakc"))
 
 let () =
   check_address_size Addr32 4 ".long";

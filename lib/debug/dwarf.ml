@@ -13,9 +13,13 @@ type location = Frame_offset of int
 type function_layout = {
   linkage : Liveoak_ir.Loir.symbol;
   until : string;
+  live_ranges : Die.address_range list;
   locate : Liveoak_ir.Loir.var -> location option;
 }
 
+let body_label ordinal = Printf.sprintf ".Llo_dwarf_body_%d" ordinal
+let frame_end_label ordinal = Printf.sprintf ".Llo_dwarf_frame_end_%d" ordinal
+let stubs_label ordinal = Printf.sprintf ".Llo_dwarf_stubs_%d" ordinal
 let end_label ordinal = Printf.sprintf ".Llo_dwarf_end_%d" ordinal
 let line b fmt = Printf.ksprintf (fun s -> Buffer.add_string b (s ^ "\n")) fmt
 let byte b n = line b "  .byte %#x" n
@@ -60,8 +64,8 @@ let begin_line_table b =
 
 let address_bytes = function Addr32 -> 4 | Addr64 -> 8
 
-let expression b id (location : Die.expression) =
-  let start = Printf.sprintf ".Llo_dwarf_expr_%d" id in
+let expression b ?(suffix = "") id (location : Die.expression) =
+  let start = Printf.sprintf ".Llo_dwarf_expr_%d_%s" id suffix in
   line b "  .uleb128 %s_end - %s" start start;
   label b start;
   (match location with
@@ -71,6 +75,13 @@ let expression b id (location : Die.expression) =
   | Call_frame_cfa -> byte b 0x9c);
   label b (start ^ "_end")
 
+let address b size symbol =
+  line b "  %s %s"
+    (match size with Addr32 -> ".long" | Addr64 -> ".quad")
+    symbol
+
+let location_label id = Printf.sprintf ".Llo_dwarf_list_%d" id
+
 let value b size id (value : Die.value) =
   match value with
   | String text -> string b text
@@ -78,10 +89,8 @@ let value b size id (value : Die.value) =
   | Udata n -> uleb b n
   | Data1 n -> byte b n
   | Ref reference -> line b "  .long %s - .Llo_dwarf_unit" reference
-  | Address symbol ->
-      line b "  %s %s"
-        (match size with Addr32 -> ".long" | Addr64 -> ".quad")
-        symbol
+  | Address symbol -> address b size symbol
+  | Location_list _ -> line b "  .long %s" (location_label id)
   | Delta { first; last } -> line b "  .long %s - %s" last first
   | Expr location -> expression b id location
   | Flag flag -> byte b (Bool.to_int flag)
@@ -101,12 +110,17 @@ let emit_unit b size root =
   in
   collect root;
   let next_attribute = ref 0 in
+  let locations = ref [] in
   let rec entry (die : Die.t) =
     Option.iter (label b) die.label;
     uleb b (Hashtbl.find codes (Die.shape die));
     List.iter
       (fun (_, data) ->
         incr next_attribute;
+        (match data with
+        | Die.Location_list (ranges, expr) ->
+            locations := (!next_attribute, ranges, expr) :: !locations
+        | _ -> ());
         value b size !next_attribute data)
       die.attributes;
     List.iter entry die.children;
@@ -138,7 +152,32 @@ let emit_unit b size root =
           byte b 0;
           byte b 0)
         (List.rev !abbreviations);
-      byte b 0)
+      byte b 0);
+  if !locations <> [] then
+    section b ".debug_loclists" (fun () ->
+        line b "  .long .Llo_dwarf_loc_end - .Llo_dwarf_loc_header";
+        label b ".Llo_dwarf_loc_header";
+        line b "  .short 5";
+        byte b (address_bytes size);
+        byte b 0;
+        (* segment selector size *)
+        line b "  .long 0";
+        (* entries use section offsets, not indices *)
+        List.iter
+          (fun (id, ranges, expr) ->
+            label b (location_label id);
+            List.iteri
+              (fun index (range : Die.address_range) ->
+                byte b 0x07;
+                (* DW_LLE_start_end *)
+                address b size range.first;
+                address b size range.last;
+                (* Each expression needs distinct length labels. *)
+                expression b ~suffix:(string_of_int index) id expr)
+              ranges;
+            byte b 0) (* DW_LLE_end_of_list *)
+          (List.rev !locations);
+        label b ".Llo_dwarf_loc_end")
 
 let build ~target ~file ~directory (source : Debug.t) functions =
   let classes =
@@ -196,19 +235,19 @@ let build ~target ~file ~directory (source : Debug.t) functions =
         ];
     ]
   in
-  let function_entry (p : Debug.procedure) { until; locate; _ } =
+  let function_entry (p : Debug.procedure) { until; live_ranges; locate; _ } =
     let children =
       List.filter_map
         (fun (v : Debug.variable) ->
           match (type_ref v.ty, locate v.name) with
-          | Some ty, Some (Frame_offset offset) ->
+          | Some ty, Some (Frame_offset offset) when live_ranges <> [] ->
               let attributes =
                 [
                   (Dw.At.Name, Die.String v.name);
                   (Decl_file, Data1 0);
                   (Decl_line, Udata v.line);
                   (Type, ty);
-                  (Location, Expr (Frame_offset offset));
+                  (Location, Location_list (live_ranges, Frame_offset offset));
                 ]
               in
               Some
@@ -251,6 +290,7 @@ let build ~target ~file ~directory (source : Debug.t) functions =
   Die.make ~children Compile_unit
     [
       (Name, String file);
+      (Producer, String "liveoakc");
       (Comp_dir, String directory);
       (Stmt_list, Sec_offset ".Llo_dwarf_lines");
     ]
