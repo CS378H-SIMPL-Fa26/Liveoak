@@ -79,12 +79,19 @@ let debug_emission functions ordinal allocation prepared
   let record_frame frame =
     let locations =
       List.map
-        (fun (variable, vreg) ->
+        (fun ((variable : Debug.variable), vreg) ->
           let offset = X86.Address.frame_offset (Frame.home frame vreg) in
-          (variable, offset - (2 * Abi.slot_size)))
+          ( variable.Debug.name,
+            Dwarf.Frame_offset (offset - (2 * Abi.slot_size)) ))
         homes
     in
-    functions := { Dwarf.procedure; ordinal; locations } :: !functions
+    functions :=
+      {
+        Dwarf.linkage = procedure.linkage;
+        until = Dwarf.end_label ordinal;
+        locate = (fun var -> List.assoc_opt var locations);
+      }
+      :: !functions
   in
   { line = procedure.line; locals; record_frame }
 
@@ -136,7 +143,10 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
           field_offset = Abi.field_offset;
         }
       in
-      Dwarf.emit b ~target ~file ~directory source (List.rev !functions)
+      let unit =
+        Dwarf.build ~target ~file ~directory source (List.rev !functions)
+      in
+      Dwarf.emit_unit b target.address_size unit
   | _ -> ());
   X86.non_executable_stack b;
   Buffer.contents b

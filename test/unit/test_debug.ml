@@ -19,12 +19,44 @@ let check_address_size size width address_directive =
       field_offset = (fun index -> width * (index + 2));
     }
   in
-  let procedure : Debug.procedure =
-    { name = "f"; linkage = "f"; line = 1; ret = None; variables = [] }
+  let variable name : Debug.variable =
+    { name; ty = Int; line = 1; parameter = false; artificial = false }
   in
-  Dwarf.emit b ~target ~file:"test.lo" ~directory:"."
-    { Debug.classes = []; procedures = [] }
-    [ { Dwarf.procedure; ordinal = 0; locations = [] } ];
+  let procedure : Debug.procedure =
+    {
+      name = "f";
+      linkage = "f";
+      line = 1;
+      ret = None;
+      variables = [ variable "has_home"; variable "no_home" ];
+    }
+  in
+  let unit =
+    Dwarf.build ~target ~file:"test.lo" ~directory:"."
+      { Debug.classes = []; procedures = [ ("f", procedure) ] }
+      [
+        {
+          Dwarf.linkage = "f";
+          until = Dwarf.end_label 0;
+          locate =
+            (function "has_home" -> Some (Frame_offset (-4)) | _ -> None);
+        };
+      ]
+  in
+  let open Liveoak_debug in
+  let subprogram =
+    List.find
+      (fun (entry : Die.t) -> entry.tag = Dw.Tag.Subprogram)
+      unit.children
+  in
+  (match subprogram.children with
+  | [ variable ] ->
+      assert (
+        List.mem
+          (Dw.At.Location, Dw.Form.Exprloc)
+          (Die.shape variable).attributes)
+  | _ -> failwith "expected just the variable with a home");
+  Dwarf.emit_unit b size unit;
   let asm = Buffer.contents b in
   assert (
     contains asm (Printf.sprintf "  .short 5\n  .byte 0x1\n  .byte %#x\n" width));
@@ -36,7 +68,8 @@ let check_address_size size width address_directive =
   assert (
     pointer_width (String.split_on_char '\n' asm)
     = Printf.sprintf "  .uleb128 %d" width);
-  assert (contains asm ("  " ^ address_directive ^ " f\n"))
+  assert (contains asm ("  " ^ address_directive ^ " f\n"));
+  assert (contains asm "  .sleb128 -4\n")
 
 let () =
   check_address_size Addr32 4 ".long";

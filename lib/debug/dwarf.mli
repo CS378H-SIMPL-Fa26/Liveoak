@@ -9,12 +9,15 @@ type target = {
   field_offset : int -> int;
 }
 
-type function_info = {
-  procedure : Liveoak_ir.Loir.Debug.procedure;
-  ordinal : int;
-  locations : (Liveoak_ir.Loir.Debug.variable * int) list;
-      (** Offsets relative to the canonical frame address. *)
+type location =
+  | Frame_offset of int  (** Offset relative to the canonical frame address. *)
+
+type function_layout = {
+  linkage : Liveoak_ir.Loir.symbol;
+  until : string;
+  locate : Liveoak_ir.Loir.var -> location option;
 }
+(** Native fixups for one emitted LOIR procedure. *)
 
 val end_label : int -> string
 val begin_line_table : Buffer.t -> unit
@@ -24,11 +27,15 @@ type line_kind = Declaration | Statement | Prologue_end
 
 val source_line : Buffer.t -> line_kind -> int -> unit
 
-val emit :
-  Buffer.t ->
+val build :
   target:target ->
   file:string ->
   directory:string ->
   Liveoak_ir.Loir.Debug.t ->
-  function_info list ->
-  unit
+  function_layout list ->
+  Die.t
+(** Resolve LOIR declarations with the native layouts. Address and type
+    references remain symbolic for the assembler. *)
+
+val emit_unit : Buffer.t -> address_size -> Die.t -> unit
+(** Derive the abbreviation table from DIE shapes and emit both sections. *)

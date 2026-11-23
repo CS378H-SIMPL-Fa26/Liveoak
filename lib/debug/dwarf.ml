@@ -8,54 +8,13 @@ type target = {
   field_offset : int -> int;
 }
 
-type function_info = {
-  procedure : Debug.procedure;
-  ordinal : int;
-  locations : (Debug.variable * int) list;
+type location = Frame_offset of int
+
+type function_layout = {
+  linkage : Liveoak_ir.Loir.symbol;
+  until : string;
+  locate : Liveoak_ir.Loir.var -> location option;
 }
-
-type tag =
-  | Compile_unit
-  | Base_type
-  | Class_type
-  | Pointer_type
-  | Member
-  | Inheritance
-  | Subprogram
-  | Variable
-  | Formal_parameter
-
-type type_ref = Type_ref of string
-type encoding = Signed | Boolean
-type location = Frame_base_offset of int | Call_frame_cfa
-
-(* Each constructor defines both the abbreviation and the payload it accepts. *)
-type attribute =
-  | Name of string
-  | Directory of string
-  | Statement_list
-  | Byte_size of int
-  | Encoding of encoding
-  | Type of type_ref
-  | Member_offset of int
-  | Linkage_name of string
-  | Decl_file
-  | Decl_line of int
-  | Low_pc of string
-  | High_pc_delta of { first : string; last : string }
-  | Frame_base of location
-  | Location of location
-  | Artificial of bool
-
-type die = {
-  tag : tag;
-  label : string option;
-  attributes : attribute list;
-  children : die list;
-}
-
-let die ?label ?(children = []) tag attributes =
-  { tag; label; attributes; children }
 
 let end_label ordinal = Printf.sprintf ".Llo_dwarf_end_%d" ordinal
 let line b fmt = Printf.ksprintf (fun s -> Buffer.add_string b (s ^ "\n")) fmt
@@ -101,81 +60,57 @@ let begin_line_table b =
 
 let address_bytes = function Addr32 -> 4 | Addr64 -> 8
 
-let tag_code = function
-  | Compile_unit -> 0x11
-  | Base_type -> 0x24
-  | Class_type -> 0x02
-  | Pointer_type -> 0x0f
-  | Member -> 0x0d
-  | Inheritance -> 0x1c
-  | Subprogram -> 0x2e
-  | Variable -> 0x34
-  | Formal_parameter -> 0x05
-
-let expression b id location =
+let expression b id (location : Die.expression) =
   let start = Printf.sprintf ".Llo_dwarf_expr_%d" id in
   line b "  .uleb128 %s_end - %s" start start;
   label b start;
   (match location with
-  | Frame_base_offset offset ->
+  | Frame_offset offset ->
       byte b 0x91;
       line b "  .sleb128 %d" offset
   | Call_frame_cfa -> byte b 0x9c);
   label b (start ^ "_end")
 
-let attribute size = function
-  | Name name -> (0x03, 0x08, fun b _ -> string b name)
-  | Directory dir -> (0x1b, 0x08, fun b _ -> string b dir)
-  | Statement_list -> (0x10, 0x17, fun b _ -> line b "  .long .Llo_dwarf_lines")
-  | Byte_size n -> (0x0b, 0x0f, fun b _ -> uleb b n)
-  | Encoding value ->
-      ( 0x3e,
-        0x0b,
-        fun b _ -> byte b (match value with Signed -> 0x05 | Boolean -> 0x02) )
-  | Type (Type_ref reference) ->
-      (0x49, 0x13, fun b _ -> line b "  .long %s - .Llo_dwarf_unit" reference)
-  | Member_offset offset -> (0x38, 0x0f, fun b _ -> uleb b offset)
-  | Linkage_name name -> (0x6e, 0x08, fun b _ -> string b name)
-  | Decl_file -> (0x3a, 0x0b, fun b _ -> byte b 0)
-  | Decl_line n -> (0x3b, 0x0f, fun b _ -> uleb b n)
-  | Low_pc start ->
-      let directive = match size with Addr32 -> ".long" | Addr64 -> ".quad" in
-      (0x11, 0x01, fun b _ -> line b "  %s %s" directive start)
-  | High_pc_delta { first; last } ->
-      (0x12, 0x06, fun b _ -> line b "  .long %s - %s" last first)
-  | Frame_base location -> (0x40, 0x18, fun b id -> expression b id location)
-  | Location location -> (0x02, 0x18, fun b id -> expression b id location)
-  | Artificial value -> (0x34, 0x0c, fun b _ -> byte b (Bool.to_int value))
+let value b size id (value : Die.value) =
+  match value with
+  | String text -> string b text
+  | Sec_offset symbol -> line b "  .long %s" symbol
+  | Udata n -> uleb b n
+  | Data1 n -> byte b n
+  | Ref reference -> line b "  .long %s - .Llo_dwarf_unit" reference
+  | Address symbol ->
+      line b "  %s %s"
+        (match size with Addr32 -> ".long" | Addr64 -> ".quad")
+        symbol
+  | Delta { first; last } -> line b "  .long %s - %s" last first
+  | Expr location -> expression b id location
+  | Flag flag -> byte b (Bool.to_int flag)
 
-let unit b size root =
-  let abbrevs = Hashtbl.create 16 in
-  let order = ref [] in
+type abbreviation = { code : int; shape : Die.shape }
+
+let emit_unit b size root =
+  let codes = Hashtbl.create 16 in
+  let abbreviations = ref [] in
+  let rec collect entry =
+    let shape = Die.shape entry in
+    if not (Hashtbl.mem codes shape) then (
+      let code = Hashtbl.length codes + 1 in
+      Hashtbl.add codes shape code;
+      abbreviations := { code; shape } :: !abbreviations);
+    List.iter collect entry.Die.children
+  in
+  collect root;
   let next_attribute = ref 0 in
-  let rec entry { tag; label = name; attributes; children } =
-    Option.iter (label b) name;
-    let attributes = List.map (attribute size) attributes in
-    let tag = tag_code tag in
-    let has_children = children <> [] in
-    let schema =
-      (tag, has_children, List.map (fun (a, f, _) -> (a, f)) attributes)
-    in
-    let id =
-      match Hashtbl.find_opt abbrevs schema with
-      | Some id -> id
-      | None ->
-          let id = Hashtbl.length abbrevs + 1 in
-          Hashtbl.add abbrevs schema id;
-          order := (id, schema) :: !order;
-          id
-    in
-    uleb b id;
+  let rec entry (die : Die.t) =
+    Option.iter (label b) die.label;
+    uleb b (Hashtbl.find codes (Die.shape die));
     List.iter
-      (fun (_, _, emit) ->
+      (fun (_, data) ->
         incr next_attribute;
-        emit b !next_attribute)
-      attributes;
-    List.iter entry children;
-    if has_children then byte b 0
+        value b size !next_attribute data)
+      die.attributes;
+    List.iter entry die.children;
+    if die.children <> [] then byte b 0
   in
   section b ".debug_info" (fun () ->
       label b ".Llo_dwarf_unit";
@@ -191,21 +126,21 @@ let unit b size root =
   section b ".debug_abbrev" (fun () ->
       label b ".Llo_dwarf_abbrev";
       List.iter
-        (fun (id, (tag, children, attributes)) ->
-          uleb b id;
-          uleb b tag;
-          byte b (Bool.to_int children);
+        (fun { code; shape } ->
+          uleb b code;
+          uleb b (Dw.Tag.code shape.tag);
+          byte b (Bool.to_int shape.children);
           List.iter
             (fun (name, form) ->
-              uleb b name;
-              uleb b form)
-            attributes;
+              uleb b (Dw.At.code name);
+              uleb b (Dw.Form.code form))
+            shape.attributes;
           byte b 0;
           byte b 0)
-        (List.rev !order);
+        (List.rev !abbreviations);
       byte b 0)
 
-let emit b ~target ~file ~directory (source : Debug.t) functions =
+let build ~target ~file ~directory (source : Debug.t) functions =
   let classes =
     if List.exists (fun (c : Debug.class_) -> c.name = "String") source.classes
     then source.classes
@@ -220,19 +155,18 @@ let emit b ~target ~file ~directory (source : Debug.t) functions =
       classes
   in
   let class_label name = Option.map fst (List.assoc_opt name classes) in
-  let type_attributes = function
-    | Debug.Int -> Some (Type (Type_ref ".Llo_dwarf_int"))
-    | Bool -> Some (Type (Type_ref ".Llo_dwarf_bool"))
+  let type_ref : Debug.ty -> Die.value option = function
+    | Int -> Some (Ref ".Llo_dwarf_int")
+    | Bool -> Some (Ref ".Llo_dwarf_bool")
     | Class name ->
-        Option.map
-          (fun label -> Type (Type_ref (label ^ "_ptr")))
-          (class_label name)
+        Option.map (fun label -> Die.Ref (label ^ "_ptr")) (class_label name)
   in
   let class_entries (_, (label, (c : Debug.class_))) =
     let inherited =
       Option.bind c.parent class_label
-      |> Option.map (fun name ->
-          die Inheritance [ Type (Type_ref name); Member_offset 0 ])
+      |> Option.map (fun parent ->
+          Die.make Inheritance
+            [ (Type, Ref parent); (Data_member_location, Udata 0) ])
       |> Option.to_list
     in
     let fields =
@@ -240,65 +174,83 @@ let emit b ~target ~file ~directory (source : Debug.t) functions =
         (fun (field : Debug.field) ->
           Option.map
             (fun ty ->
-              die Member
+              Die.make Member
                 [
-                  Name field.name;
-                  ty;
-                  Member_offset (target.field_offset field.index);
+                  (Name, String field.name);
+                  (Type, ty);
+                  (Data_member_location, Udata (target.field_offset field.index));
                 ])
-            (type_attributes field.ty))
+            (type_ref field.ty))
         c.fields
     in
     [
-      die ~label ~children:(inherited @ fields) Class_type
-        [ Name c.name; Byte_size (target.instance_size c.field_count) ];
-      die ~label:(label ^ "_ptr") Pointer_type
-        [ Byte_size (address_bytes target.address_size); Type (Type_ref label) ];
+      Die.make ~label ~children:(inherited @ fields) Class_type
+        [
+          (Name, String c.name);
+          (Byte_size, Udata (target.instance_size c.field_count));
+        ];
+      Die.make ~label:(label ^ "_ptr") Pointer_type
+        [
+          (Byte_size, Udata (address_bytes target.address_size));
+          (Type, Ref label);
+        ];
     ]
   in
-  let function_entry { procedure = p; ordinal; locations } =
+  let function_entry (p : Debug.procedure) { until; locate; _ } =
     let children =
       List.filter_map
-        (fun ((v : Debug.variable), offset) ->
-          Option.map
-            (fun ty ->
+        (fun (v : Debug.variable) ->
+          match (type_ref v.ty, locate v.name) with
+          | Some ty, Some (Frame_offset offset) ->
               let attributes =
                 [
-                  Name v.name;
-                  Decl_file;
-                  Decl_line v.line;
-                  ty;
-                  Location (Frame_base_offset offset);
+                  (Dw.At.Name, Die.String v.name);
+                  (Decl_file, Data1 0);
+                  (Decl_line, Udata v.line);
+                  (Type, ty);
+                  (Location, Expr (Frame_offset offset));
                 ]
               in
-              if v.parameter then
-                die Formal_parameter (attributes @ [ Artificial v.artificial ])
-              else die Variable attributes)
-            (type_attributes v.ty))
-        locations
+              Some
+                (if v.parameter then
+                   Die.make Formal_parameter
+                     (attributes @ [ (Artificial, Flag v.artificial) ])
+                 else Die.make Variable attributes)
+          | _ -> None)
+        p.variables
     in
-    die ~children Subprogram
-      ([
-         Name p.name;
-         Linkage_name p.linkage;
-         Decl_file;
-         Decl_line p.line;
-         Low_pc p.linkage;
-         High_pc_delta { first = p.linkage; last = end_label ordinal };
-         Frame_base Call_frame_cfa;
-       ]
-      @ Option.to_list (Option.bind p.ret type_attributes))
+    Die.make ~children Subprogram
+      (([
+          (Name, String p.name);
+          (Linkage_name, String p.linkage);
+          (Decl_file, Data1 0);
+          (Decl_line, Udata p.line);
+          (Low_pc, Address p.linkage);
+          (High_pc, Delta { first = p.linkage; last = until });
+          (Frame_base, Expr Call_frame_cfa);
+        ]
+         : (Dw.At.t * Die.value) list)
+      @ Option.to_list
+          (Option.map (fun ty -> (Dw.At.Type, ty)) (Option.bind p.ret type_ref))
+      )
   in
+  let functions = List.map (fun layout -> (layout.linkage, layout)) functions in
   let children =
     [
-      die ~label:".Llo_dwarf_int" Base_type
-        [ Name "int"; Byte_size 4; Encoding Signed ];
-      die ~label:".Llo_dwarf_bool" Base_type
-        [ Name "bool"; Byte_size 1; Encoding Boolean ];
+      Die.make ~label:".Llo_dwarf_int" Base_type
+        [ (Name, String "int"); (Byte_size, Udata 4); (Encoding, Data1 5) ];
+      Die.make ~label:".Llo_dwarf_bool" Base_type
+        [ (Name, String "bool"); (Byte_size, Udata 1); (Encoding, Data1 2) ];
     ]
     @ List.concat_map class_entries classes
-    @ List.map function_entry functions
+    @ List.filter_map
+        (fun (name, procedure) ->
+          Option.map (function_entry procedure) (List.assoc_opt name functions))
+        source.procedures
   in
-  unit b target.address_size
-    (die ~children Compile_unit
-       [ Name file; Directory directory; Statement_list ])
+  Die.make ~children Compile_unit
+    [
+      (Name, String file);
+      (Comp_dir, String directory);
+      (Stmt_list, Sec_offset ".Llo_dwarf_lines");
+    ]
