@@ -82,7 +82,7 @@ let debug_emission functions ordinal allocation prepared
         else Mir.Vreg_set.add vreg locals)
       Mir.Vreg_set.empty homes
   in
-  let record_frame frame live_ranges =
+  let record_frame frame =
     let locations =
       List.map
         (fun ((variable : Debug.variable), vreg) ->
@@ -95,7 +95,6 @@ let debug_emission functions ordinal allocation prepared
       {
         Dwarf.linkage = procedure.linkage;
         until = Dwarf.end_label ordinal;
-        live_ranges;
         locate = (fun var -> List.assoc_opt var locations);
       }
       :: !functions

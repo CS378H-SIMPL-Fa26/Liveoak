@@ -545,7 +545,7 @@ let receive_parameters ctx (f : Mir.func) =
 type debug = {
   line : int;
   locals : Mir.Vreg_set.t;
-  record_frame : Frame.t -> Liveoak_debug.Die.address_range list -> unit;
+  record_frame : Frame.t -> unit;
 }
 
 let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
@@ -705,7 +705,6 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
     | Some pending, Some debug ->
         let pending = Mir.Vreg_set.diff pending definitions in
         if Mir.Vreg_set.is_empty pending then (
-          X86.label b (Dwarf.body_label ordinal);
           Dwarf.source_line b Prologue_end debug.line;
           pending_locals := None)
         else pending_locals := Some pending
@@ -767,13 +766,10 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
       cfi (fun () -> Cfi.restore b cfi_frame register))
     saved_registers;
   X86.leave b;
-  cfi (fun () ->
-      X86.label b (Dwarf.frame_end_label ordinal);
-      Cfi.state b cfi_frame Entry);
+  cfi (fun () -> Cfi.state b cfi_frame Entry);
   X86.ret b;
   if !stubs <> [] then
     cfi (fun () ->
-        X86.label b (Dwarf.stubs_label ordinal);
         Cfi.state b cfi_frame Frame_established;
         List.iter
           (fun (register, slot) -> cfi_save register slot)
@@ -787,26 +783,6 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
   cfi (fun () ->
       Cfi.finish b;
       X86.label b (Dwarf.end_label ordinal));
-  Option.iter
-    (fun debug ->
-      let live_ranges =
-        if Option.is_some !pending_locals then []
-        else
-          {
-            Liveoak_debug.Die.first = Dwarf.body_label ordinal;
-            last = Dwarf.frame_end_label ordinal;
-          }
-          ::
-          (if !stubs = [] then []
-           else
-             [
-               {
-                 Liveoak_debug.Die.first = Dwarf.stubs_label ordinal;
-                 last = Dwarf.end_label ordinal;
-               };
-             ])
-      in
-      debug.record_frame frame live_ranges)
-    debug;
+  Option.iter (fun debug -> debug.record_frame frame) debug;
   X86.function_size b f.name;
   X86.blank b

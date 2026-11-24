@@ -15,14 +15,10 @@ type location =
 type function_layout = {
   linkage : Liveoak_ir.Loir.symbol;
   until : string;
-  live_ranges : Die.address_range list;
   locate : Liveoak_ir.Loir.var -> location option;
 }
 (** Native fixups for one emitted LOIR procedure. *)
 
-val body_label : int -> string
-val frame_end_label : int -> string
-val stubs_label : int -> string
 val end_label : int -> string
 val begin_line_table : Buffer.t -> unit
 val source_file : Buffer.t -> directory:string -> string -> unit

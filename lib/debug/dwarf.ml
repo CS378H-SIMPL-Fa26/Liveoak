@@ -13,13 +13,9 @@ type location = Frame_offset of int
 type function_layout = {
   linkage : Liveoak_ir.Loir.symbol;
   until : string;
-  live_ranges : Die.address_range list;
   locate : Liveoak_ir.Loir.var -> location option;
 }
 
-let body_label ordinal = Printf.sprintf ".Llo_dwarf_body_%d" ordinal
-let frame_end_label ordinal = Printf.sprintf ".Llo_dwarf_frame_end_%d" ordinal
-let stubs_label ordinal = Printf.sprintf ".Llo_dwarf_stubs_%d" ordinal
 let end_label ordinal = Printf.sprintf ".Llo_dwarf_end_%d" ordinal
 let line b fmt = Printf.ksprintf (fun s -> Buffer.add_string b (s ^ "\n")) fmt
 let byte b n = line b "  .byte %#x" n
@@ -64,8 +60,8 @@ let begin_line_table b =
 
 let address_bytes = function Addr32 -> 4 | Addr64 -> 8
 
-let expression b ?(suffix = "") id (location : Die.expression) =
-  let start = Printf.sprintf ".Llo_dwarf_expr_%d_%s" id suffix in
+let expression b id (location : Die.expression) =
+  let start = Printf.sprintf ".Llo_dwarf_expr_%d" id in
   line b "  .uleb128 %s_end - %s" start start;
   label b start;
   (match location with
@@ -80,8 +76,6 @@ let address b size symbol =
     (match size with Addr32 -> ".long" | Addr64 -> ".quad")
     symbol
 
-let location_label id = Printf.sprintf ".Llo_dwarf_list_%d" id
-
 let value b size id (value : Die.value) =
   match value with
   | String text -> string b text
@@ -90,7 +84,6 @@ let value b size id (value : Die.value) =
   | Data1 n -> byte b n
   | Ref reference -> line b "  .long %s - .Llo_dwarf_unit" reference
   | Address symbol -> address b size symbol
-  | Location_list _ -> line b "  .long %s" (location_label id)
   | Delta { first; last } -> line b "  .long %s - %s" last first
   | Expr location -> expression b id location
   | Flag flag -> byte b (Bool.to_int flag)
@@ -110,17 +103,12 @@ let emit_unit b size root =
   in
   collect root;
   let next_attribute = ref 0 in
-  let locations = ref [] in
   let rec entry (die : Die.t) =
     Option.iter (label b) die.label;
     uleb b (Hashtbl.find codes (Die.shape die));
     List.iter
       (fun (_, data) ->
         incr next_attribute;
-        (match data with
-        | Die.Location_list (ranges, expr) ->
-            locations := (!next_attribute, ranges, expr) :: !locations
-        | _ -> ());
         value b size !next_attribute data)
       die.attributes;
     List.iter entry die.children;
@@ -152,32 +140,7 @@ let emit_unit b size root =
           byte b 0;
           byte b 0)
         (List.rev !abbreviations);
-      byte b 0);
-  if !locations <> [] then
-    section b ".debug_loclists" (fun () ->
-        line b "  .long .Llo_dwarf_loc_end - .Llo_dwarf_loc_header";
-        label b ".Llo_dwarf_loc_header";
-        line b "  .short 5";
-        byte b (address_bytes size);
-        byte b 0;
-        (* segment selector size *)
-        line b "  .long 0";
-        (* entries use section offsets, not indices *)
-        List.iter
-          (fun (id, ranges, expr) ->
-            label b (location_label id);
-            List.iteri
-              (fun index (range : Die.address_range) ->
-                byte b 0x07;
-                (* DW_LLE_start_end *)
-                address b size range.first;
-                address b size range.last;
-                (* Each expression needs distinct length labels. *)
-                expression b ~suffix:(string_of_int index) id expr)
-              ranges;
-            byte b 0) (* DW_LLE_end_of_list *)
-          (List.rev !locations);
-        label b ".Llo_dwarf_loc_end")
+      byte b 0)
 
 type fixup =
   | Fixed of Die.value
@@ -343,10 +306,9 @@ let resolve ~target functions root =
           (Hashtbl.find_opt layouts linkage)
     | Stack_location (linkage, var) ->
         Option.bind (Hashtbl.find_opt layouts linkage) (fun layout ->
-            match (layout.live_ranges, layout.locate var) with
-            | (_ :: _ as ranges), Some (Frame_offset offset) ->
-                Some (Die.Location_list (ranges, Frame_offset offset))
-            | _ -> None)
+            Option.map
+              (fun (Frame_offset offset) -> Die.Expr (Frame_offset offset))
+              (layout.locate var))
   in
   let rec attributes = function
     | [] -> Some []

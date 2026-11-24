@@ -1,5 +1,4 @@
 type expression = Frame_offset of int | Call_frame_cfa
-type address_range = { first : string; last : string }
 
 type value =
   | String of string
@@ -10,7 +9,6 @@ type value =
   | Address of string
   | Delta of { first : string; last : string }
   | Expr of expression
-  | Location_list of address_range list * expression
   | Flag of bool
 
 type t = {
@@ -25,7 +23,7 @@ let make ?label ?(children = []) tag attributes =
 
 let form : value -> Dw.Form.t = function
   | String _ -> String
-  | Sec_offset _ | Location_list _ -> Sec_offset
+  | Sec_offset _ -> Sec_offset
   | Udata _ -> Udata
   | Data1 _ -> Data1
   | Ref _ -> Ref4
