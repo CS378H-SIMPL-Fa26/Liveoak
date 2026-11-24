@@ -30,6 +30,7 @@ module At = struct
     | Stmt_list
     | Low_pc
     | High_pc
+    | Language
     | Comp_dir
     | Producer
     | Artificial
@@ -37,9 +38,9 @@ module At = struct
     | Decl_line
     | Data_member_location
     | Encoding
+    | External
     | Frame_base
     | Type
-    | Linkage_name
 
   let code = function
     | Location -> 0x02
@@ -48,6 +49,7 @@ module At = struct
     | Stmt_list -> 0x10
     | Low_pc -> 0x11
     | High_pc -> 0x12
+    | Language -> 0x13
     | Comp_dir -> 0x1b
     | Producer -> 0x25
     | Artificial -> 0x34
@@ -55,9 +57,9 @@ module At = struct
     | Decl_file -> 0x3a
     | Decl_line -> 0x3b
     | Encoding -> 0x3e
+    | External -> 0x3f
     | Frame_base -> 0x40
     | Type -> 0x49
-    | Linkage_name -> 0x6e
 end
 
 module Form = struct
@@ -94,5 +96,6 @@ module Ate = struct
   let signed = 0x05
 end
 
+let lang_c99 = 0x0c
 let ut_compile = 0x01
 let version = 5

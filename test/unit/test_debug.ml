@@ -111,7 +111,8 @@ let () =
   in
   let offsets = [ ("this", -24); ("scale", -32); ("total", -40) ] in
   let root =
-    Build.unit target ~producer:"test" ~file:"x.lo" ~directory:"/src" classes
+    Build.unit target ~producer:"test" ~file:"x.lo" ~directory:"/src"
+      ~code:("start", "end") ~entry:("main", "main_end") classes
       [
         {
           func;
@@ -158,9 +159,14 @@ let () =
        (List.nth area.children 2).attributes)
     "a local is found from the frame base";
   check
+    (List.mem
+       (Dw.At.External, Die.Flag true)
+       (get Subprogram "main").attributes)
+    "the entry is the one external subprogram";
+  check
     (List.length
        (List.filter (fun (d : Die.t) -> d.tag = Subprogram) root.children)
-    = 1)
+    = 2)
     "a function the compiler made up has no subprogram"
 
 let contains text part =
@@ -185,7 +191,7 @@ let () =
       in
       let root =
         Build.unit target ~producer:"test" ~file:"x.lo" ~directory:"/src"
-          classes
+          ~code:("start", "end") ~entry:("main", "main_end") classes
           [
             {
               func;

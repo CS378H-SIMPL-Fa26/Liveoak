@@ -85,12 +85,11 @@ let variable { func; locate; _ } index (v : Loir.Source.var) =
         (if parameter then Formal_parameter else Variable)
         ([
            (Dw.At.Name, Die.String v.name);
-           (Decl_file, Data1 0);
            (Decl_line, Udata (Loc.line v.line));
            (Type, ty);
            (Location, Location [ Fbreg offset ]);
          ]
-        @ if parameter then [ (Artificial, Flag (index = 0)) ] else []))
+        @ if index = 0 then [ (Artificial, Flag true) ] else []))
     (type_ref v.ty)
 
 let subprogram ({ func; until; _ } as f) =
@@ -101,7 +100,6 @@ let subprogram ({ func; until; _ } as f) =
         Subprogram
         ([
            (Dw.At.Name, Die.String source.name);
-           (Linkage_name, String func.name);
            (Decl_file, Data1 0);
            (Decl_line, Udata (Loc.line source.line));
          ]
@@ -109,21 +107,33 @@ let subprogram ({ func; until; _ } as f) =
         @ Option.to_list
             (Option.map
                (fun ty -> (Dw.At.Type, ty))
-               (Option.bind source.ret type_ref))))
+               (Option.bind source.ret type_ref))
+        @ [ (External, Flag false) ]))
     func.source
 
-let unit target ~producer ~file ~directory classes functions =
+let unit target ~producer ~file ~directory ~code:(start, end_)
+    ~entry:(symbol, until) classes functions =
   let types =
     [ base "int" 4 Dw.Ate.signed; base "bool" 1 Dw.Ate.boolean ]
     @ class_type target "String" (target.instance_size 0) []
     @ List.concat_map (class_types target) classes
   in
+  let main =
+    Die.make Subprogram
+      (((Dw.At.Name, Die.String "main") :: body ~from:symbol ~until)
+      @ [ (Type, Ref "int"); (External, Flag true) ])
+  in
   Die.make
-    ~children:(types @ List.filter_map subprogram functions)
+    ~children:(types @ List.filter_map subprogram functions @ [ main ])
     Compile_unit
-    [
-      (Dw.At.Producer, Die.String producer);
-      (Name, String file);
-      (Comp_dir, String directory);
-      (Stmt_list, Section_offset Encode.line_table);
-    ]
+    ([
+       (Dw.At.Producer, Die.String producer);
+       (Language, Data1 Dw.lang_c99);
+       (Name, String file);
+       (Comp_dir, String directory);
+     ]
+    @ [
+        (Low_pc, Addr start);
+        (High_pc, Length { from = start; until = end_ });
+        (Stmt_list, Section_offset Encode.line_table);
+      ])

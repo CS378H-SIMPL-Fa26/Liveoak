@@ -21,6 +21,7 @@ module At : sig
     | Stmt_list
     | Low_pc
     | High_pc
+    | Language
     | Comp_dir
     | Producer
     | Artificial
@@ -28,9 +29,9 @@ module At : sig
     | Decl_line
     | Data_member_location
     | Encoding
+    | External
     | Frame_base
     | Type
-    | Linkage_name
 
   val code : t -> int
 end
@@ -62,5 +63,6 @@ module Ate : sig
   val signed : int
 end
 
+val lang_c99 : int
 val ut_compile : int
 val version : int

@@ -48,6 +48,9 @@ let default_allocation debug =
 
 module Debug = Liveoak_debug
 
+let code_start = ".Llo_debug_code"
+let code_end = ".Llo_debug_code_end"
+let entry_end = ".Llo_debug_entry_end"
 let function_end ordinal = Printf.sprintf ".Llo_debug_end_%d" ordinal
 
 let target : Debug.Build.target =
@@ -91,6 +94,9 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
       Debug.Encode.line_table_start b)
     debug;
   Support.emit_data b p method_names;
+  if Option.is_some debug then (
+    X86.text b;
+    X86.label b code_start);
   Support.emit_text b;
   let emit ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) =
     let allocation = allocate prepared in
@@ -146,10 +152,14 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
       in
       ignore (emit_all made);
       Support.emit_entry ~unwind:true b;
+      X86.label b entry_end;
       let described = emit_all declared in
+      X86.label b code_end;
       Debug.Encode.unit b ~address_size:target.address_size
-        (Debug.Build.unit target ~producer:"liveoakc" ~file ~directory p.classes
-           described));
+        (Debug.Build.unit target ~producer:"liveoakc" ~file ~directory
+           ~code:(code_start, code_end)
+           ~entry:(Abi.entry_symbol, entry_end)
+           p.classes described));
   X86.non_executable_stack b;
   Buffer.contents b
 

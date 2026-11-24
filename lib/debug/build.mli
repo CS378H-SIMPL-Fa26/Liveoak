@@ -1,5 +1,5 @@
 (** The compilation unit that describes a LOIR program: its classes as types,
-    and every source function as a subprogram. *)
+    and every source function and the entry as subprograms. *)
 
 type location =
   | Frame_offset of int  (** Bytes from the frame base, the CFA. *)
@@ -25,6 +25,8 @@ val unit :
   producer:string ->
   file:string ->
   directory:string ->
+  code:string * string ->
+  entry:string * string ->
   Liveoak_ir.Loir.Class.t list ->
   func list ->
   Die.t
