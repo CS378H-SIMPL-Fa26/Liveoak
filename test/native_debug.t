@@ -32,6 +32,7 @@ Compiler-generated entry and prelude adapters get no statement lines.
   lo.user.Output.print_bool:
   lo.user.Output.print_string:
   lo.user.Output.println:
+  lo.start:
   lo.user.Counter.next:
   .loc 0 6 0 is_stmt 0
   .loc 0 6 0 is_stmt 1 prologue_end
@@ -49,7 +50,6 @@ Compiler-generated entry and prelude adapters get no statement lines.
   lo.ctor.Main.0:
   .loc 0 12 0 is_stmt 0
   .loc 0 12 0 is_stmt 1 prologue_end
-  lo.start:
 
 Without -g the assembly carries no line information.
 

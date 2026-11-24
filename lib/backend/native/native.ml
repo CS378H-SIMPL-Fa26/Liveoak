@@ -124,16 +124,32 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
       emission
   in
   (* [prepare] keeps the program's order, one prepared function each. *)
-  let described =
-    List.filter_map Fun.id (List.mapi emit (List.combine p.functions prepared))
+  let functions =
+    List.mapi
+      (fun ordinal f -> (ordinal, f))
+      (List.combine p.functions prepared)
   in
-  Support.emit_entry ~unwind:(Option.is_some debug) b;
-  Option.iter
-    (fun { file; directory } ->
+  let emit_all = List.filter_map (fun (ordinal, f) -> emit ordinal f) in
+  (match debug with
+  | None ->
+      ignore (emit_all functions);
+      Support.emit_entry ~unwind:false b
+  | Some { file; directory } ->
+      (* The assembler gives code after the last row that row's line, and a
+         row cannot say "no line", so the code the compiler makes up goes
+         before the source's. *)
+      let made, declared =
+        List.partition
+          (fun (_, ((func : Liveoak_ir.Loir.Func.t), _)) ->
+            Option.is_none func.source)
+          functions
+      in
+      ignore (emit_all made);
+      Support.emit_entry ~unwind:true b;
+      let described = emit_all declared in
       Debug.Encode.unit b ~address_size:target.address_size
         (Debug.Build.unit target ~producer:"liveoakc" ~file ~directory p.classes
-           described))
-    debug;
+           described));
   X86.non_executable_stack b;
   Buffer.contents b
 
