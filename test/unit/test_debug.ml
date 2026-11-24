@@ -1,5 +1,4 @@
 module Dwarf = Liveoak_debug.Dwarf
-module Cfi = Liveoak_debug.Cfi
 module Debug = Liveoak_ir.Loir.Debug
 
 let contains text expected =
@@ -79,25 +78,4 @@ let check_address_size size width address_directive =
 
 let () =
   check_address_size Addr32 4 ".long";
-  check_address_size Addr64 8 ".quad";
-  let b = Buffer.create 128 in
-  let frame =
-    {
-      Cfi.register_name = Int.to_string;
-      stack_pointer = 4;
-      frame_pointer = 5;
-      word_size = 4;
-    }
-  in
-  List.iter (Cfi.state b frame)
-    [ Entry; Frame_pointer_saved; Frame_established; Entry ];
-  assert (
-    Buffer.contents b
-    = ".cfi_def_cfa 4, 4\n\
-       .cfi_restore 5\n\
-       .cfi_def_cfa 4, 8\n\
-       .cfi_offset 5, -8\n\
-       .cfi_def_cfa 5, 8\n\
-       .cfi_offset 5, -8\n\
-       .cfi_def_cfa 4, 4\n\
-       .cfi_restore 5\n")
+  check_address_size Addr64 8 ".quad"

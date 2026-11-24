@@ -99,7 +99,7 @@ let debug_emission functions ordinal allocation prepared
       }
       :: !functions
   in
-  { line = procedure.line; locals; record_frame }
+  { line = Some procedure.line; locals; record_frame }
 
 let prepare_debug debug (p : Liveoak_ir.Loir.t) =
   match (debug, p.debug) with
@@ -133,19 +133,26 @@ let assemble ~allocate { program = p; prepared; debug; template } =
       in
       let allocation = allocate prepared in
       let emission_debug =
-        match (p.debug, line) with
-        | Some source, Some _ ->
+        match (debug, p.debug, line) with
+        | None, _, _ -> None
+        | Some _, Some source, Some _ ->
             Option.map
               (debug_emission functions ordinal allocation prepared)
               (List.assoc_opt func.name source.procedures)
-        | _ -> None
+        | Some _, _, _ ->
+            Some
+              {
+                Emit.line = None;
+                locals = Mir.Vreg_set.empty;
+                record_frame = ignore;
+              }
       in
       Emit.function_ ?line ?debug:emission_debug b ~method_names ~ordinal
         (Prepared_function.func prepared)
         (Prepared_function.liveness prepared)
         allocation)
     (List.combine p.functions prepared);
-  Support.emit_entry b;
+  Support.emit_entry ~unwind:(Option.is_some debug) b;
   (match template with
   | Some template ->
       let target =

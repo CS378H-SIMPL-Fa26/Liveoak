@@ -204,8 +204,8 @@ dune exec liveoakc -- native-compile program.lo -o program \
 
 Pass `-g` to `native-asm` or `native-compile` for native debugging.
 The compiler emits DWARF 5 types, class inheritance and field offsets, stable
-frame-relative locations for named variables, and unwind rules for source
-functions. The line table marks executable statements, loop conditions, and
+frame-relative locations for named variables, and unwind rules for every
+function. The line table marks executable statements, loop conditions, and
 prologue ends after the initial stack homes are populated.
 
 For `interpret`, the program's signed 32-bit result is passed to the host as

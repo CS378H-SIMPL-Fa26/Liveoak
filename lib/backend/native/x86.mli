@@ -57,6 +57,14 @@ val ud2 : Buffer.t -> unit
 val text : Buffer.t -> unit
 val intel_syntax : Buffer.t -> unit
 val non_executable_stack : Buffer.t -> unit
+val cfi_start : Buffer.t -> unit
+val cfi_end : Buffer.t -> unit
+
+val enter_frame : unwind:bool -> Buffer.t -> unit
+(** [push rbp; mov rbp, rsp]. With [unwind], the CFA rules for each step, after
+    which the frame pointer describes the frame for the rest of the function.
+    The epilogue gets no rules: a debugger never stops inside it. *)
+
 val blank : Buffer.t -> unit
 val label : Buffer.t -> string -> unit
 val global : Buffer.t -> string -> unit

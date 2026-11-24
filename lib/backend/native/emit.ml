@@ -1,5 +1,4 @@
 module Dwarf = Liveoak_debug.Dwarf
-module Cfi = Liveoak_debug.Cfi
 module Loir = Liveoak_ir.Loir
 module Live = Mir_liveness
 module Label_map = Liveoak_ir.Loir_cfg.Label_map
@@ -543,7 +542,7 @@ let receive_parameters ctx (f : Mir.func) =
     placed
 
 type debug = {
-  line : int;
+  line : int option;
   locals : Mir.Vreg_set.t;
   record_frame : Frame.t -> unit;
 }
@@ -551,20 +550,6 @@ type debug = {
 let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
     allocation =
   let frame = Frame.create f liveness allocation in
-  let cfi emit = if Option.is_some debug then emit () in
-  let cfi_frame =
-    {
-      Cfi.register_name = Register.name W64;
-      stack_pointer = Rsp;
-      frame_pointer = Rbp;
-      word_size = Abi.slot_size;
-    }
-  in
-  let saved_registers = Frame.saved_registers frame in
-  let cfi_save register slot =
-    let cfa_offset = X86.Address.frame_offset slot - (2 * Abi.slot_size) in
-    Cfi.save b cfi_frame register ~cfa_offset
-  in
   let ctx =
     {
       b;
@@ -665,18 +650,13 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
   in
   X86.label b f.name;
   Option.iter (Dwarf.source_line b Declaration) line;
-  cfi (fun () -> Cfi.start b);
-  X86.push b Rbp;
-  cfi (fun () -> Cfi.state b cfi_frame Frame_pointer_saved);
-  X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
-  cfi (fun () -> Cfi.state b cfi_frame Frame_established);
+  if Option.is_some debug then X86.cfi_start b;
+  X86.enter_frame ~unwind:(Option.is_some debug) b;
   if Frame.size frame <> 0 then
     X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int (Frame.size frame));
   List.iter
-    (fun (register, slot) ->
-      X86.store b ~width:W64 ~dst:slot ~src:register;
-      cfi (fun () -> cfi_save register slot))
-    saved_registers;
+    (fun (register, slot) -> X86.store b ~width:W64 ~dst:slot ~src:register)
+    (Frame.saved_registers frame);
   Option.iter
     (fun header ->
       X86.lea b ~dst:Rax ~src:header;
@@ -699,13 +679,19 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
        ~until:(Live.input (Label_map.find entry spans).first));
   (* Lowering initializes the named locals at the start of the entry block.
      A source breakpoint must land after their homes have been initialized. *)
-  let pending_locals = ref (Option.map (fun debug -> debug.locals) debug) in
+  let line = Option.bind debug (fun debug -> debug.line) in
+  let pending_locals =
+    ref
+      (match debug with
+      | Some { line = Some _; locals; _ } -> Some locals
+      | Some { line = None; _ } | None -> None)
+  in
   let mark_prologue definitions =
-    match (!pending_locals, debug) with
-    | Some pending, Some debug ->
+    match (!pending_locals, line) with
+    | Some pending, Some line ->
         let pending = Mir.Vreg_set.diff pending definitions in
         if Mir.Vreg_set.is_empty pending then (
-          Dwarf.source_line b Prologue_end debug.line;
+          Dwarf.source_line b Prologue_end line;
           pending_locals := None)
         else pending_locals := Some pending
     | _ -> ()
@@ -761,28 +747,21 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
     (fun home -> X86.load b ~width:(width_of f.ret) ~dst:Rax ~src:home)
     (Frame.return_home frame);
   List.iter
-    (fun (register, slot) ->
-      X86.load b ~width:W64 ~dst:register ~src:slot;
-      cfi (fun () -> Cfi.restore b cfi_frame register))
-    saved_registers;
+    (fun (register, slot) -> X86.load b ~width:W64 ~dst:register ~src:slot)
+    (Frame.saved_registers frame);
   X86.leave b;
-  cfi (fun () -> Cfi.state b cfi_frame Entry);
   X86.ret b;
-  if !stubs <> [] then
-    cfi (fun () ->
-        Cfi.state b cfi_frame Frame_established;
-        List.iter
-          (fun (register, slot) -> cfi_save register slot)
-          saved_registers);
   List.iter
     (fun (stub, label, work) ->
       X86.label b stub;
       cross ctx work;
       X86.jump b (block_label ctx label))
     (List.rev !stubs);
-  cfi (fun () ->
-      Cfi.finish b;
-      X86.label b (Dwarf.end_label ordinal));
-  Option.iter (fun debug -> debug.record_frame frame) debug;
+  Option.iter
+    (fun debug ->
+      X86.cfi_end b;
+      X86.label b (Dwarf.end_label ordinal);
+      debug.record_frame frame)
+    debug;
   X86.function_size b f.name;
   X86.blank b

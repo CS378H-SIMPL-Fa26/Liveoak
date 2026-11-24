@@ -105,6 +105,18 @@ let text b = line b ".text"
 let intel_syntax b = line b ".intel_syntax noprefix"
 let non_executable_stack b = line b ".section .note.GNU-stack,\"\",@progbits"
 let blank b = line b ""
+let cfi_start b = line b ".cfi_startproc"
+let cfi_end b = line b ".cfi_endproc"
+
+(* The CFA is [rsp + 8] on entry; the push moves it to [rsp + 16] and saves
+   [rbp] below it, and from the move on it is [rbp + 16]. *)
+let enter_frame ~unwind b =
+  push b Rbp;
+  if unwind then (
+    line b ".cfi_def_cfa_offset 16";
+    line b ".cfi_offset rbp, -16");
+  mov b ~width:W64 ~dst:Rbp ~src:Rsp;
+  if unwind then line b ".cfi_def_cfa_register rbp"
 let long b value = line b "  .long %d" value
 let quad b value = line b "  .quad %Ld" value
 let quad_symbol b symbol = line b "  .quad %s" symbol

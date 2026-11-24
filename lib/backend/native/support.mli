@@ -3,4 +3,5 @@ val method_names : Mir.func list -> string list
 
 val emit_data : Buffer.t -> Liveoak_ir.Loir.t -> string list -> unit
 val emit_text : Buffer.t -> unit
-val emit_entry : Buffer.t -> unit
+val emit_entry : unwind:bool -> Buffer.t -> unit
+(** The C [main]. With [unwind], its unwind rules too. *)

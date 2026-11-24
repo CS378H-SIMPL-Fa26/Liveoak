@@ -163,12 +163,12 @@ let emit_text b =
         X86.jump b (Abi.Libc_symbol.to_string Write)))
     outputs
 
-let emit_entry b =
+let emit_entry ~unwind b =
   X86.global b Abi.entry_symbol;
   X86.function_type b Abi.entry_symbol;
   X86.label b Abi.entry_symbol;
-  X86.push b Rbp;
-  X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
+  if unwind then X86.cfi_start b;
+  X86.enter_frame ~unwind b;
   X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int Abi.stack_alignment);
   X86.call b (Runtime.to_string Runtime_init);
   X86.call b Abi.start_symbol;
@@ -177,4 +177,5 @@ let emit_entry b =
   X86.load b ~width:W32 ~dst:Rax ~src:(X86.Address.base_disp Rbp (-4));
   X86.leave b;
   X86.ret b;
+  if unwind then X86.cfi_end b;
   X86.function_size b Abi.entry_symbol

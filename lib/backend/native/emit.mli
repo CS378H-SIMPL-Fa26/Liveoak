@@ -10,7 +10,7 @@
     jump to the block laid out next is dropped. *)
 
 type debug = {
-  line : int;
+  line : int option;
   locals : Mir.Vreg_set.t;
   record_frame : Frame.t -> unit;
 }
