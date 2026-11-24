@@ -30,7 +30,11 @@ val source_line : Buffer.t -> line_kind -> int -> unit
 type template
 
 val prepare :
-  file:string -> directory:string -> Liveoak_ir.Loir.Debug.t -> template
+  file:string ->
+  directory:string ->
+  Liveoak_ir.Loir.Class.t list ->
+  Liveoak_ir.Loir.Func.t list ->
+  template
 (** Build the source DIEs and symbolic fixups before native emission. *)
 
 val resolve : target:target -> function_layout list -> template -> Die.t

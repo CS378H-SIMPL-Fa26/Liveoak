@@ -40,8 +40,7 @@ let func blocks : L.Func.t =
     locals = [ ("unused", L.TInt) ];
     temps = [];
     ret = L.TVoid;
-    line = Liveoak_support.Loc.dummy;
-    named = [];
+    source = None;
     blocks;
   }
 
@@ -235,8 +234,7 @@ let () =
         params = [ ("a", L.TInt); ("b", L.TInt) ];
         temps = [ ("sum", L.TInt) ];
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   let liveness = Prepared.liveness prepared in
@@ -369,8 +367,7 @@ let () =
         locals = [ ("a", L.TInt); ("b", L.TInt); ("c", L.TInt) ];
         temps = [ ("t", L.TInt) ];
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   let allocation = allocate prepared in
@@ -474,8 +471,7 @@ let () =
         locals = List.map (fun name -> (name, L.TInt)) ("r" :: names);
         temps = temps ("r" :: names);
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   let allocation =
@@ -519,8 +515,7 @@ let () =
         locals = [ ("q", L.TInt); ("r", L.TInt) ];
         temps = temps [ "q"; "r" ];
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   let allocation =
@@ -569,8 +564,7 @@ let () =
         locals = [ ("x", L.TInt); ("y", L.TInt) ];
         temps = temps [ "x"; "y" ];
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   check (List.length (ranges prepared "x") = 2) "x has no hole";
@@ -623,8 +617,7 @@ let () =
         locals = [ ("i", L.TInt); ("far", L.TInt); ("r", L.TInt) ];
         temps = ("c", L.TBool) :: temps [ "i"; "r" ];
         ret = L.TInt;
-        line = Liveoak_support.Loc.dummy;
-        named = [];
+        source = None;
       }
   in
   let allocation =

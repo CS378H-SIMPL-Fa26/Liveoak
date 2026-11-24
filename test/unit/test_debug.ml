@@ -1,5 +1,5 @@
 module Dwarf = Liveoak_debug.Dwarf
-module Debug = Liveoak_ir.Loir.Debug
+module L = Liveoak_ir.Loir
 
 let contains text expected =
   let n = String.length expected in
@@ -18,22 +18,27 @@ let check_address_size size width address_directive =
       field_offset = (fun index -> width * (index + 2));
     }
   in
-  let variable name : Debug.variable =
-    { name; ty = Int; line = 1; parameter = false; artificial = false }
-  in
-  let procedure : Debug.procedure =
+  let line = Liveoak_support.Loc.of_line 1 in
+  let variable name : L.Source.var = { name; ty = Int; line } in
+  let func : L.Func.t =
     {
       name = "f";
-      linkage = "f";
-      line = 1;
-      ret = None;
-      variables = [ variable "has_home"; variable "no_home" ];
+      params = [];
+      locals = [ ("has_home", TInt); ("no_home", TInt) ];
+      temps = [];
+      ret = TVoid;
+      blocks = [];
+      source =
+        Some
+          {
+            name = "f";
+            line;
+            ret = None;
+            vars = [ variable "has_home"; variable "no_home" ];
+          };
     }
   in
-  let template =
-    Dwarf.prepare ~file:"test.lo" ~directory:"."
-      { Debug.classes = []; procedures = [ ("f", procedure) ] }
-  in
+  let template = Dwarf.prepare ~file:"test.lo" ~directory:"." [] [ func ] in
   let unit =
     Dwarf.resolve ~target
       [

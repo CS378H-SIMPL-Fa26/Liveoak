@@ -77,8 +77,25 @@ module Method_ref = struct
   type t = { owner : class_name; name : method_name }
 end
 
+module Source = struct
+  type ty = Int | Bool | Ref of class_name | Generator
+  type nonrec var = { name : var; ty : ty; line : Liveoak_support.Loc.t }
+
+  type func = {
+    name : string;
+    line : Liveoak_support.Loc.t;
+    ret : ty option;
+    vars : var list;
+  }
+end
+
 module Field = struct
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = {
+    owner : class_name;
+    name : field_name;
+    ty : ty;
+    source : Source.ty;
+  }
 end
 
 module Class = struct
@@ -98,45 +115,12 @@ module Func = struct
     temps : (temp * ty) list;
     ret : ty;
     blocks : Block.t list;
-    line : Liveoak_support.Loc.t;
-    named : var list;
+    source : Source.func option;
   }
-end
-
-module Debug = struct
-  type ty = Int | Bool | Class of string
-
-  type variable = {
-    name : string;
-    ty : ty;
-    line : int;
-    parameter : bool;
-    artificial : bool;
-  }
-
-  type procedure = {
-    name : string;
-    linkage : symbol;
-    line : int;
-    ret : ty option;
-    variables : variable list;
-  }
-
-  type field = { name : string; ty : ty; index : int }
-
-  type class_ = {
-    name : string;
-    parent : string option;
-    fields : field list;
-    field_count : int;
-  }
-
-  type t = { classes : class_ list; procedures : (symbol * procedure) list }
 end
 
 type t = {
   classes : Class.t list;
   literals : string list;
   functions : Func.t list;
-  debug : Debug.t option;
 }

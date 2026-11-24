@@ -199,12 +199,15 @@ let func ~literals (f : Loir.Func.t) =
   let params = List.map (fun (name, _) -> var registers name) f.params in
   let blocks = List.map (block ~literals registers) (Tree.build f) in
   let variables =
-    List.filter_map
-      (fun name ->
-        Option.map
-          (fun vreg -> (name, vreg))
-          (Hashtbl.find_opt registers.vars name))
-      f.named
+    match f.source with
+    | None -> []
+    | Some source ->
+        List.filter_map
+          (fun (v : Loir.Source.var) ->
+            Option.map
+              (fun vreg -> (v.name, vreg))
+              (Hashtbl.find_opt registers.vars v.name))
+          source.vars
   in
   ( ({
        name = f.name;

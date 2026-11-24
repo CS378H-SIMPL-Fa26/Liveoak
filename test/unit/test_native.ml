@@ -20,8 +20,7 @@ let func : L.Func.t =
     locals = [];
     temps = [ ("result", L.TInt) ];
     ret = L.TInt;
-    line = Liveoak_support.Loc.dummy;
-    named = [];
+    source = None;
     blocks =
       [
         block "entry"
@@ -44,8 +43,7 @@ let func : L.Func.t =
       ];
   }
 
-let program functions : L.t =
-  { classes = []; literals = []; debug = None; functions }
+let program functions : L.t = { classes = []; literals = []; functions }
 
 let assembly = function
   | Ok text -> text

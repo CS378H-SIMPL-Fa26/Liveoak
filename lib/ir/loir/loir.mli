@@ -100,8 +100,34 @@ module Method_ref : sig
   type t = { owner : class_name; name : method_name }
 end
 
+(** What the source declared, as a debugger shows it. Lowering erases it from
+    the instructions; debug information reads it back. *)
+module Source : sig
+  type ty =
+    | Int
+    | Bool
+    | Ref of class_name  (** A string is [Ref "String"]. *)
+    | Generator
+
+  type nonrec var = { name : var; ty : ty; line : Liveoak_support.Loc.t }
+
+  type func = {
+    name : string;  (** The method's name, or a constructor's class. *)
+    line : Liveoak_support.Loc.t;
+    ret : ty option;  (** [None] for void. *)
+    vars : var list;
+        (** The variables the source names, in slot order: the receiver, the
+            formals and the hoisted locals. *)
+  }
+end
+
 module Field : sig
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = {
+    owner : class_name;
+    name : field_name;
+    ty : ty;
+    source : Source.ty;
+  }
 end
 
 module Class : sig
@@ -122,52 +148,14 @@ module Func : sig
         (** Types of generated temporaries, used to identify GC roots. *)
     ret : ty;
     blocks : Block.t list;  (** The first block is the entry. *)
-    line : Liveoak_support.Loc.t;
-        (** Where the source declares it; [Loc.dummy] for a function the
-            compiler makes up. *)
-    named : var list;
-        (** The variables the source names, in slot order: the receiver, the
-            formals and the hoisted locals. The rest of [locals] are join
-            variables that lowering made. *)
+    source : Source.func option;
+        (** [None] for a function the compiler makes up. The [locals] that
+            [source] does not name are join variables lowering made. *)
   }
-end
-
-(** Source facts preserved by debug lowering. The native backend supplies
-    addresses, stack slots, and byte offsets. *)
-module Debug : sig
-  type ty = Int | Bool | Class of string
-
-  type variable = {
-    name : string;
-    ty : ty;
-    line : int;
-    parameter : bool;
-    artificial : bool;
-  }
-
-  type procedure = {
-    name : string;
-    linkage : symbol;
-    line : int;
-    ret : ty option;
-    variables : variable list;
-  }
-
-  type field = { name : string; ty : ty; index : int }
-
-  type class_ = {
-    name : string;
-    parent : string option;
-    fields : field list;
-    field_count : int;
-  }
-
-  type t = { classes : class_ list; procedures : (symbol * procedure) list }
 end
 
 type t = {
   classes : Class.t list;
   literals : string list;  (** Sorted, deduplicated literal bytes. *)
   functions : Func.t list;
-  debug : Debug.t option;
 }

@@ -18,8 +18,6 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 
-module Debug = Liveoak_ir.Loir.Debug
-
 type debug = { file : string; directory : string }
 
 type selected = {
@@ -65,47 +63,51 @@ let stable_home allocation vreg =
   | _ -> false
 
 let debug_emission functions ordinal allocation prepared
-    (procedure : Debug.procedure) : Emit.debug =
+    (func : Liveoak_ir.Loir.Func.t) (source : Liveoak_ir.Loir.Source.func) :
+    Emit.debug =
   let variables = Prepared_function.variables prepared in
   let homes =
     List.filter_map
-      (fun (variable : Debug.variable) ->
+      (fun (variable : Liveoak_ir.Loir.Source.var) ->
         match List.assoc_opt variable.name variables with
-        | Some vreg when stable_home allocation vreg -> Some (variable, vreg)
+        | Some vreg when stable_home allocation vreg -> Some (variable.name, vreg)
         | _ -> None)
-      procedure.variables
+      source.vars
   in
   let locals =
     List.fold_left
-      (fun locals (variable, vreg) ->
-        if variable.Debug.parameter then locals
+      (fun locals (name, vreg) ->
+        if List.mem_assoc name func.params then locals
         else Mir.Vreg_set.add vreg locals)
       Mir.Vreg_set.empty homes
   in
   let record_frame frame =
     let locations =
       List.map
-        (fun ((variable : Debug.variable), vreg) ->
+        (fun (name, vreg) ->
           let offset = X86.Address.frame_offset (Frame.home frame vreg) in
-          ( variable.Debug.name,
-            Dwarf.Frame_offset (offset - (2 * Abi.slot_size)) ))
+          (name, Dwarf.Frame_offset (offset - (2 * Abi.slot_size))))
         homes
     in
     functions :=
       {
-        Dwarf.linkage = procedure.linkage;
+        Dwarf.linkage = func.name;
         until = Dwarf.end_label ordinal;
         locate = (fun var -> List.assoc_opt var locations);
       }
       :: !functions
   in
-  { line = Some procedure.line; locals; record_frame }
+  {
+    line = Some (Liveoak_support.Loc.line source.line);
+    locals;
+    record_frame;
+  }
 
 let prepare_debug debug (p : Liveoak_ir.Loir.t) =
-  match (debug, p.debug) with
-  | Some { file; directory }, Some source ->
-      Some (Dwarf.prepare ~file ~directory source)
-  | _ -> None
+  Option.map
+    (fun { file; directory } ->
+      Dwarf.prepare ~file ~directory p.classes p.functions)
+    debug
 
 let assemble ~allocate { program = p; prepared; debug; template } =
   let b = Buffer.create 16384 in
@@ -124,22 +126,20 @@ let assemble ~allocate { program = p; prepared; debug; template } =
   let functions = ref [] in
   List.iteri
     (fun ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) ->
-      (* GNU as drops a row for line 0, so a function the compiler makes up
-         gets no row at all. *)
+      (* A function the compiler makes up gets no row at all. *)
       let line =
-        match (debug, Liveoak_support.Loc.line func.line) with
-        | Some _, line when line > 0 -> Some line
-        | Some _, _ | None, _ -> None
+        match (debug, func.source) with
+        | Some _, Some source -> Some (Liveoak_support.Loc.line source.line)
+        | Some _, None | None, _ -> None
       in
       let allocation = allocate prepared in
       let emission_debug =
-        match (debug, p.debug, line) with
-        | None, _, _ -> None
-        | Some _, Some source, Some _ ->
-            Option.map
-              (debug_emission functions ordinal allocation prepared)
-              (List.assoc_opt func.name source.procedures)
-        | Some _, _, _ ->
+        match (debug, func.source) with
+        | None, _ -> None
+        | Some _, Some source ->
+            Some
+              (debug_emission functions ordinal allocation prepared func source)
+        | Some _, None ->
             Some
               {
                 Emit.line = None;

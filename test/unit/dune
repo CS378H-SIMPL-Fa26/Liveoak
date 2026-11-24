@@ -61,4 +61,4 @@
 (test
  (name test_debug)
  (modules test_debug)
- (libraries liveoak_debug liveoak_ir))
+ (libraries liveoak_support liveoak_ir liveoak_debug))

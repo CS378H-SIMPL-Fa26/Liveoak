@@ -8,6 +8,15 @@ let lower_ty : Ty.t -> ty = function
   | Ty.String | Ty.Class _ | Ty.Null | Ty.Gen _ -> TPtr
   | Ty.Void -> TVoid
 
+let source_ty : Ty.t -> Source.ty = function
+  | Ty.Int -> Int
+  | Ty.Bool -> Bool
+  | Ty.String -> Ref "String"
+  | Ty.Class name -> Ref name
+  | Ty.Gen _ -> Generator
+  | Ty.Null | Ty.Void ->
+      invalid_arg "source_ty: nothing is declared null or void"
+
 (* The names below are internal: they identify the temporaries, join variables
    and blocks of one function, and nothing outside it reads them. The linkage
    names the backend and the runtime agree on are in [Symbols]. [$] cannot
@@ -104,7 +113,7 @@ let terminate builder terminator =
           current = None;
         }
 
-let finish builder ~params ~locals ~ret ~line =
+let finish builder ~params ~locals ~ret ~source =
   match builder.current with
   | Some _ -> Error Lower_error.Unfinished_block
   | None ->
@@ -116,8 +125,7 @@ let finish builder ~params ~locals ~ret ~line =
           temps = List.rev builder.temps_rev;
           ret;
           blocks = List.rev builder.blocks_rev;
-          line;
-          named = List.map fst (params @ locals);
+          source;
         }
       in
       Ok func

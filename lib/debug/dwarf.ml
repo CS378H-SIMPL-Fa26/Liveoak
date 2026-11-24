@@ -1,4 +1,5 @@
-module Debug = Liveoak_ir.Loir.Debug
+module Loir = Liveoak_ir.Loir
+module Loc = Liveoak_support.Loc
 
 type address_size = Addr32 | Addr64
 
@@ -168,29 +169,31 @@ let template ?label ?(children = []) ?(fixups = []) tag attributes =
   in
   { tag; label; attributes; children }
 
-let prepare ~file ~directory (source : Debug.t) =
+let prepare ~file ~directory (classes : Loir.Class.t list)
+    (functions : Loir.Func.t list) =
   let open Dw.At in
   let classes =
-    if List.exists (fun (c : Debug.class_) -> c.name = "String") source.classes
-    then source.classes
+    if List.exists (fun (c : Loir.Class.t) -> c.name = "String") classes then
+      classes
     else
-      { Debug.name = "String"; parent = None; fields = []; field_count = 0 }
-      :: source.classes
+      { Loir.Class.name = "String"; parent = None; fields = []; vtable = [] }
+      :: classes
   in
   let classes =
     List.mapi
-      (fun index (c : Debug.class_) ->
+      (fun index (c : Loir.Class.t) ->
         (c.name, (Printf.sprintf ".Llo_dwarf_class_%d" index, c)))
       classes
   in
   let class_label name = Option.map fst (List.assoc_opt name classes) in
-  let type_ref : Debug.ty -> Die.value option = function
+  let type_ref : Loir.Source.ty -> Die.value option = function
     | Int -> Some (Ref ".Llo_dwarf_int")
     | Bool -> Some (Ref ".Llo_dwarf_bool")
-    | Class name ->
+    | Ref name ->
         Option.map (fun label -> Die.Ref (label ^ "_ptr")) (class_label name)
+    | Generator -> None
   in
-  let class_entries (_, (label, (c : Debug.class_))) =
+  let class_entries (_, (label, (c : Loir.Class.t))) =
     let inherited =
       Option.bind c.parent class_label
       |> Option.map (fun parent ->
@@ -199,21 +202,23 @@ let prepare ~file ~directory (source : Debug.t) =
       |> Option.to_list
     in
     let fields =
-      List.filter_map
-        (fun (field : Debug.field) ->
-          Option.map
-            (fun ty ->
-              template
-                ~fixups:
-                  [ (Dw.At.Data_member_location, Field_offset field.index) ]
-                Member
-                [ (Name, String field.name); (Type, ty) ])
-            (type_ref field.ty))
-        c.fields
+      List.concat
+        (List.mapi
+           (fun index (field : Loir.Field.t) ->
+             match type_ref field.source with
+             | Some ty when field.owner = c.name ->
+                 [
+                   template
+                     ~fixups:[ (Dw.At.Data_member_location, Field_offset index) ]
+                     Member
+                     [ (Name, String field.name); (Type, ty) ];
+                 ]
+             | Some _ | None -> [])
+           c.fields)
     in
     [
       template ~label ~children:(inherited @ fields)
-        ~fixups:[ (Byte_size, Instance_size c.field_count) ]
+        ~fixups:[ (Byte_size, Instance_size (List.length c.fields)) ]
         Class_type
         [ (Name, String c.name) ];
       {
@@ -224,30 +229,31 @@ let prepare ~file ~directory (source : Debug.t) =
       };
     ]
   in
-  let function_entry (_, (p : Debug.procedure)) =
+  let function_entry (func : Loir.Func.t) (source : Loir.Source.func) =
     let children =
-      List.filter_map
-        (fun (v : Debug.variable) ->
-          Option.map
-            (fun ty ->
-              let attrs =
-                [
-                  (Dw.At.Name, Fixed (Die.String v.name));
-                  (Decl_file, Fixed (Data1 0));
-                  (Decl_line, Fixed (Udata v.line));
-                  (Type, Fixed ty);
-                  (Location, Stack_location (p.linkage, v.name));
-                ]
-              in
-              let tag, attributes =
-                if v.parameter then
-                  ( Dw.Tag.Formal_parameter,
-                    attrs @ [ (Artificial, Fixed (Flag v.artificial)) ] )
-                else (Dw.Tag.Variable, attrs)
-              in
-              { tag; attributes; label = None; children = [] })
-            (type_ref v.ty))
-        p.variables
+      List.concat
+        (List.mapi
+           (fun index (v : Loir.Source.var) ->
+             match type_ref v.ty with
+             | None -> []
+             | Some ty ->
+                 let attrs =
+                   [
+                     (Dw.At.Name, Fixed (Die.String v.name));
+                     (Decl_file, Fixed (Data1 0));
+                     (Decl_line, Fixed (Udata (Loc.line v.line)));
+                     (Type, Fixed ty);
+                     (Location, Stack_location (func.name, v.name));
+                   ]
+                 in
+                 let tag, attributes =
+                   if List.mem_assoc v.name func.params then
+                     ( Dw.Tag.Formal_parameter,
+                       attrs @ [ (Artificial, Fixed (Flag (index = 0))) ] )
+                   else (Dw.Tag.Variable, attrs)
+                 in
+                 [ { tag; attributes; label = None; children = [] } ])
+           source.vars)
     in
     {
       tag = Subprogram;
@@ -255,18 +261,18 @@ let prepare ~file ~directory (source : Debug.t) =
       children;
       attributes =
         [
-          (Name, Fixed (String p.name));
-          (Linkage_name, Fixed (String p.linkage));
+          (Name, Fixed (String source.name));
+          (Linkage_name, Fixed (String func.name));
           (Decl_file, Fixed (Data1 0));
-          (Decl_line, Fixed (Udata p.line));
-          (Low_pc, Fixed (Address p.linkage));
-          (High_pc, Function_range p.linkage);
+          (Decl_line, Fixed (Udata (Loc.line source.line)));
+          (Low_pc, Fixed (Address func.name));
+          (High_pc, Function_range func.name);
           (Frame_base, Fixed (Expr Call_frame_cfa));
         ]
         @ Option.to_list
             (Option.map
                (fun ty -> (Dw.At.Type, Fixed ty))
-               (Option.bind p.ret type_ref));
+               (Option.bind source.ret type_ref));
     }
   in
   let children =
@@ -277,7 +283,10 @@ let prepare ~file ~directory (source : Debug.t) =
         [ (Name, String "bool"); (Byte_size, Udata 1); (Encoding, Data1 2) ];
     ]
     @ List.concat_map class_entries classes
-    @ List.map function_entry source.procedures
+    @ List.filter_map
+        (fun (func : Loir.Func.t) ->
+          Option.map (function_entry func) func.source)
+        functions
   in
   {
     entries = children;

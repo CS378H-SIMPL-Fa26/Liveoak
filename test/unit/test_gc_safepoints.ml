@@ -99,8 +99,7 @@ let func : L.Func.t =
     locals = [];
     temps = [ ("result", L.TPtr) ];
     ret = L.TPtr;
-    line = Liveoak_support.Loc.dummy;
-    named = [];
+    source = None;
     blocks =
       [
         block "entry"
@@ -209,8 +208,7 @@ let () =
       locals = [];
       temps = [];
       ret = L.TPtr;
-      line = Liveoak_support.Loc.dummy;
-      named = [];
+      source = None;
       blocks =
         [
           block "entry" [] (L.Terminator.Br "loop");
@@ -309,8 +307,18 @@ let () =
       locals = [ ("q", L.TPtr) ];
       temps = [];
       ret = L.TVoid;
-      line = Liveoak_support.Loc.dummy;
-      named = [ "this"; "p"; "q" ];
+      source =
+        Some
+          {
+            name = "debug_roots";
+            line = Liveoak_support.Loc.of_line 1;
+            ret = None;
+            vars =
+              List.map
+                (fun name : L.Source.var ->
+                  { name; ty = Ref "C"; line = Liveoak_support.Loc.of_line 1 })
+                [ "this"; "p"; "q" ];
+          };
       blocks =
         [
           block "entry"

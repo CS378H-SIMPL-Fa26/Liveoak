@@ -95,10 +95,28 @@ let pp_block ppf ({ label; hint; instrs; terminator } : Block.t) =
 
 let typed (name, ty) = string_of_ty ty ^ " " ^ name
 
-let pp_func ppf ({ name; params; locals; temps; ret; blocks } : Func.t) =
+let string_of_source_ty : Source.ty -> string = function
+  | Int -> "int"
+  | Bool -> "bool"
+  | Ref name -> name
+  | Generator -> "generator"
+
+let pp_source ppf ({ name; line; ret; vars } : Source.func) =
+  let var ({ name; ty; line } : Source.var) =
+    Printf.sprintf "%s: %s@%d" name (string_of_source_ty ty)
+      (Liveoak_support.Loc.line line)
+  in
+  Format.fprintf ppf "  source %s@%d -> %s (%s)@." name
+    (Liveoak_support.Loc.line line)
+    (Option.fold ~none:"void" ~some:string_of_source_ty ret)
+    (String.concat ", " (List.map var vars))
+
+let pp_func ppf ({ name; params; locals; temps; ret; blocks; source } : Func.t)
+    =
   Format.fprintf ppf "func %s(%s) -> %s {@." name
     (String.concat ", " (List.map typed params))
     (string_of_ty ret);
+  Option.iter (pp_source ppf) source;
   if locals <> [] then
     Format.fprintf ppf "  locals %s@."
       (String.concat ", " (List.map typed locals));
@@ -108,8 +126,9 @@ let pp_func ppf ({ name; params; locals; temps; ret; blocks } : Func.t) =
   List.iter (pp_block ppf) blocks;
   Format.fprintf ppf "}@."
 
-let pp_field ({ owner; name; ty } : Field.t) =
-  Printf.sprintf "%s %s.%s" (string_of_ty ty) owner name
+let pp_field ({ owner; name; ty; source } : Field.t) =
+  Printf.sprintf "%s %s.%s: %s" (string_of_ty ty) owner name
+    (string_of_source_ty source)
 
 let pp_method_ref ({ owner; name } : Method_ref.t) =
   Printf.sprintf "%s -> %s.%s" name owner name
@@ -125,7 +144,7 @@ let pp_class ppf ({ name; parent; fields; vtable } : Class.t) =
       (String.concat ", " (List.map pp_method_ref vtable));
   Format.fprintf ppf "}@."
 
-let pp ppf ({ classes; literals; functions; _ } : Loir.t) =
+let pp ppf ({ classes; literals; functions } : Loir.t) =
   List.iteri
     (fun i class_ ->
       if i > 0 then Format.fprintf ppf "@.";

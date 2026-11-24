@@ -1,7 +1,8 @@
 let func (f : Loir.Func.t) =
-  match f.named with
-  | [] -> f
-  | named ->
+  match f.source with
+  | None -> f
+  | Some source ->
+      let named = List.map (fun (v : Loir.Source.var) -> v.name) source.vars in
       let block (b : Loir.Block.t) =
         match b.terminator with
         | Ret _ | Abort _ ->

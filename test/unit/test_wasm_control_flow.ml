@@ -18,8 +18,7 @@ let func ?(params = []) ?(locals = []) ?(temps = []) name blocks : L.Func.t =
     temps;
     ret = TInt;
     blocks;
-    line = Liveoak_support.Loc.dummy;
-    named = [];
+    source = None;
   }
 
 let cfg_exn f =
