@@ -35,17 +35,14 @@ Compiler-generated entry and prelude adapters get no statement lines.
   lo.start:
   lo.user.Counter.next:
   .loc 0 6 0 is_stmt 0
-  .loc 0 6 0 is_stmt 1 prologue_end
-  .loc 0 7 0 is_stmt 1
+  .loc 0 7 0 is_stmt 1 prologue_end
   .loc 0 8 0 is_stmt 1
   lo.ctor.Counter.1:
   .loc 0 2 0 is_stmt 0
-  .loc 0 2 0 is_stmt 1 prologue_end
-  .loc 0 3 0 is_stmt 1
+  .loc 0 3 0 is_stmt 1 prologue_end
   lo.user.Main.main:
   .loc 0 13 0 is_stmt 0
-  .loc 0 13 0 is_stmt 1 prologue_end
-  .loc 0 15 0 is_stmt 1
+  .loc 0 15 0 is_stmt 1 prologue_end
   .loc 0 16 0 is_stmt 1
   lo.ctor.Main.0:
   .loc 0 12 0 is_stmt 0

@@ -61,11 +61,13 @@ val non_executable_stack : Buffer.t -> unit
 val source_file : Buffer.t -> directory:string -> string -> unit
 (** DWARF 5 file zero names the primary source and its directory. *)
 
-val source_line : Buffer.t -> int -> unit
-(** The code from here on comes from this line in the primary file. *)
+val source_line : ?prologue_end:bool -> Buffer.t -> int -> unit
+(** The code from here on is a statement of this line in the primary file. With
+    [prologue_end], it is where a breakpoint on the function stops. *)
 
 val function_line : Buffer.t -> int -> unit
-val prologue_end : Buffer.t -> int -> unit
+(** The function's entry, on its declaring line but not a statement. *)
+
 val cfi_start : Buffer.t -> unit
 val cfi_end : Buffer.t -> unit
 

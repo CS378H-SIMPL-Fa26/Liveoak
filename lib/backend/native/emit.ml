@@ -673,7 +673,9 @@ let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
     (changes ctx (live_in entry) ~from:1
        ~until:(Live.input (Label_map.find entry spans).first));
   (* Lowering initializes the named locals at the start of the entry block.
-     A source breakpoint must land after their homes have been initialized. *)
+     A breakpoint on the function must land after their homes have been
+     initialized: on the first statement's row when that comes next, and on a
+     row of the function's own line otherwise. *)
   let line = Option.bind debug (fun debug -> debug.line) in
   let pending_locals =
     ref
@@ -681,17 +683,21 @@ let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
       | Some { line = Some _; locals; _ } -> Some locals
       | Some { line = None; _ } | None -> None)
   in
-  let mark_prologue definitions =
+  let prologue_ends_at_statement = ref false in
+  let mark_prologue definitions next =
     match (!pending_locals, line) with
     | Some pending, Some line ->
         let pending = Mir.Vreg_set.diff pending definitions in
         if Mir.Vreg_set.is_empty pending then (
-          X86.prologue_end b line;
-          pending_locals := None)
+          pending_locals := None;
+          match next with
+          | Some (Mir.Source_line _) -> prologue_ends_at_statement := true
+          | Some _ | None -> X86.source_line ~prologue_end:true b line)
         else pending_locals := Some pending
     | _ -> ()
   in
-  mark_prologue Mir.Vreg_set.empty;
+  let entry_instrs = (List.hd f.blocks).instrs in
+  mark_prologue Mir.Vreg_set.empty (List.nth_opt entry_instrs 0);
   let rec blocks = function
     | [] -> ()
     | (block : Mir.block) :: rest ->
@@ -722,10 +728,16 @@ let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
         List.iteri
           (fun instruction_index i ->
             let facts = at instruction_index in
-            instr ctx facts.point i;
+            (match i with
+            | Mir.Source_line line when !prologue_ends_at_statement ->
+                prologue_ends_at_statement := false;
+                X86.source_line ~prologue_end:true b line
+            | _ -> instr ctx facts.point i);
             store_definitions ctx facts;
             clear ctx (dying ctx facts);
-            if block.label = entry then mark_prologue facts.def)
+            if block.label = entry then
+              mark_prologue facts.def
+                (List.nth_opt entry_instrs (instruction_index + 1)))
           block.instrs;
         let facts = at (List.length block.instrs) in
         terminator ctx facts.point ~next ~epilogue ~ret:f.ret
