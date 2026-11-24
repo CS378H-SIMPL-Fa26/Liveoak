@@ -242,31 +242,34 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
 
 (* Both code generators consume the shared target-independent lowering. A debug
    build states in the IR what it needs from every later analysis. *)
-let lower (ctx : Pass.ctx) ~debug checked =
-  let open Liveoak_ir.Loir_lower in
-  let program = Pass.apply ctx (if debug then debug_pass else pass) checked in
+let loir (ctx : Pass.ctx) ~(level : Level.t) ~(debug : bool) (src : string) :
+    Liveoak_ir.Loir.t =
+  let lower =
+    if debug then Liveoak_ir.Loir_lower.debug_pass
+    else Liveoak_ir.Loir_lower.pass
+  in
+  let program = checked_program ctx ~level src |> Pass.apply ctx lower in
   if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
   else program
-
-let loir (ctx : Pass.ctx) ~(level : Level.t) ~debug src =
-  checked_program ctx ~level src |> lower ctx ~debug
 
 let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
   loir ctx ~level ~debug:false src
   |> Liveoak_backend.Wasm.Emit.program
   |> Liveoak_backend.Wasm.Assembly.to_string
 
-let native_assembly (ctx : Pass.ctx) ~(level : Level.t) ~debug (src : string) =
-  let checked = checked_program ctx ~level src in
-  let metadata =
-    Option.map (fun (file, directory) -> Native.debug ~file ~directory) debug
-  in
-  lower ctx ~debug:(Option.is_some metadata) checked
-  |> Pass.apply ctx (Native.select_pass metadata)
-  |> Pass.apply ctx Native.x86_pass
+let selected (ctx : Pass.ctx) ~(level : Level.t) ~(debug : Native.debug option)
+    (src : string) : Native.selected =
+  loir ctx ~level ~debug:(Option.is_some debug) src
+  |> Pass.apply ctx Native.select_pass
 
-let debug_source ~debug name =
-  if debug then Some (name, Sys.getcwd ()) else None
+let native_assembly (ctx : Pass.ctx) ~(level : Level.t)
+    ~(debug : Native.debug option) (src : string) : string =
+  selected ctx ~level ~debug src |> Pass.apply ctx (Native.x86_pass debug)
+
+(* Under -g, the source as the line table names it: the path as given, relative
+   to the directory the compiler runs in. *)
+let debug_source ~(debug : bool) (name : string) : Native.debug option =
+  if debug then Some { Native.file = name; directory = Sys.getcwd () } else None
 
 let cmd_loir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
     =
@@ -283,8 +286,7 @@ let cmd_native_mir (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) :
   with_diagnostics ~file:name (fun () ->
       try
         Format.printf "%a" Native.pp_selected
-          (loir ctx ~level ~debug:false src
-          |> Pass.apply ctx (Native.select_pass None))
+          (selected ctx ~level ~debug:None src)
       with Pass.Stop -> ())
 
 let cmd_native_asm (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t)

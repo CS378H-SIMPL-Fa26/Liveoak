@@ -7,79 +7,92 @@ module Tag = struct
     | Member
     | Inheritance
     | Subprogram
-    | Variable
     | Formal_parameter
+    | Variable
 
   let code = function
+    | Class_type -> 0x02
+    | Formal_parameter -> 0x05
+    | Member -> 0x0d
+    | Pointer_type -> 0x0f
     | Compile_unit -> 0x11
-    | Base_type -> 0x24
-    | Class_type -> 0x2
-    | Pointer_type -> 0xf
-    | Member -> 0xd
     | Inheritance -> 0x1c
+    | Base_type -> 0x24
     | Subprogram -> 0x2e
     | Variable -> 0x34
-    | Formal_parameter -> 0x5
 end
 
 module At = struct
   type t =
+    | Location
     | Name
-    | Producer
-    | Comp_dir
-    | Stmt_list
     | Byte_size
-    | Encoding
-    | Type
-    | Data_member_location
-    | Linkage_name
-    | Decl_file
-    | Decl_line
+    | Stmt_list
     | Low_pc
     | High_pc
-    | Frame_base
-    | Location
+    | Comp_dir
+    | Producer
     | Artificial
+    | Decl_file
+    | Decl_line
+    | Data_member_location
+    | Encoding
+    | Frame_base
+    | Type
+    | Linkage_name
 
   let code = function
-    | Name -> 0x3
-    | Producer -> 0x25
-    | Comp_dir -> 0x1b
+    | Location -> 0x02
+    | Name -> 0x03
+    | Byte_size -> 0x0b
     | Stmt_list -> 0x10
-    | Byte_size -> 0xb
-    | Encoding -> 0x3e
-    | Type -> 0x49
-    | Data_member_location -> 0x38
-    | Linkage_name -> 0x6e
-    | Decl_file -> 0x3a
-    | Decl_line -> 0x3b
     | Low_pc -> 0x11
     | High_pc -> 0x12
-    | Frame_base -> 0x40
-    | Location -> 0x2
+    | Comp_dir -> 0x1b
+    | Producer -> 0x25
     | Artificial -> 0x34
+    | Data_member_location -> 0x38
+    | Decl_file -> 0x3a
+    | Decl_line -> 0x3b
+    | Encoding -> 0x3e
+    | Frame_base -> 0x40
+    | Type -> 0x49
+    | Linkage_name -> 0x6e
 end
 
 module Form = struct
   type t =
-    | String
-    | Sec_offset
-    | Udata
-    | Data1
-    | Ref4
     | Addr
     | Data4
-    | Exprloc
+    | String
+    | Data1
     | Flag
+    | Udata
+    | Ref4
+    | Sec_offset
+    | Exprloc
 
   let code = function
-    | String -> 0x8
-    | Sec_offset -> 0x17
-    | Udata -> 0xf
-    | Data1 -> 0xb
+    | Addr -> 0x01
+    | Data4 -> 0x06
+    | String -> 0x08
+    | Data1 -> 0x0b
+    | Flag -> 0x0c
+    | Udata -> 0x0f
     | Ref4 -> 0x13
-    | Addr -> 0x1
-    | Data4 -> 0x6
+    | Sec_offset -> 0x17
     | Exprloc -> 0x18
-    | Flag -> 0xc
 end
+
+module Op = struct
+  let fbreg = 0x91
+  let call_frame_cfa = 0x9c
+end
+
+module Ate = struct
+  let boolean = 0x02
+  let signed = 0x05
+end
+
+let ut_compile = 0x01
+let version = 5

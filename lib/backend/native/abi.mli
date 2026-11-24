@@ -26,6 +26,9 @@ val callee_saved_registers : Register.t list
 
 val incoming_argument_offset : int -> int
 
+val frame_base_offset : int
+(** From [rbp] to the CFA, the frame base of debug information. *)
+
 val object_header_size : int
 (** LiveOak object and shadow-stack layouts. TPtr is traced; TAddr is not. *)
 

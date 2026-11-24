@@ -21,13 +21,11 @@ module Emit = Emit
 
 type error = { function_name : string; cause : Prepared_function.error }
 
-type debug
+type debug = { file : string; directory : string }
 (** What a debug build knows of its source: the file's name, and the directory
     that name is relative to. *)
 
-val debug : file:string -> directory:string -> debug
-
-type selected
+type selected = Liveoak_ir.Loir.t * Prepared_function.t list
 (** The program alongside every function's machine code before register
     allocation. *)
 
@@ -37,22 +35,22 @@ val program :
   Liveoak_ir.Loir.t ->
   (string, error) result
 (** Allocates with [allocate]; every strategy receives the same prepared
-    function. With [debug], each function the source declares maps its code to
-    the declaring line, and the assembler builds DWARF line information from
-    that. [allocate] defaults to linear scan, or with [debug] to keeping every
-    value in its stack home, so each variable has one location for the whole
-    function. Pass [p] through [Loir_keep_named] for a debug build so the
-    variables the source names stay live until their function leaves. *)
+    function. With [debug], the assembly carries DWARF: statement lines for the
+    assembler's line table, unwind rules, and the unit that describes the
+    program's types, functions and variables. [allocate] defaults to linear
+    scan, or with [debug] to keeping every value in its stack home, so each
+    variable has one location for the whole function. Pass [p] through
+    [Loir_keep_named] for a debug build so the variables the source names stay
+    live until their function leaves. *)
 
 val pp_error : Format.formatter -> error -> unit
 
 val pp_selected : Format.formatter -> selected -> unit
 (** Every function's machine code, each followed by a blank line. *)
 
-val select_pass :
-  debug option -> (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
-(** Builds the debug template before selecting any native instructions. A
-    failure during instruction selection is reported as [E_INTERNAL]. *)
+val select_pass : (Liveoak_ir.Loir.t, selected) Liveoak_support.Pass.t
+(** Prepares every function, as [program] does; a failure is reported as
+    [E_INTERNAL]. *)
 
-val x86_pass : (selected, string) Liveoak_support.Pass.t
+val x86_pass : debug option -> (selected, string) Liveoak_support.Pass.t
 (** Allocates by [program]'s default and emits the assembly. *)

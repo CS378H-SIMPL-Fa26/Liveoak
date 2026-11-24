@@ -63,7 +63,7 @@ Typed debug metadata and call frame rules are emitted only for debug builds.
   $ liveoakc native-asm -g counter.lo | grep -E '^\.pushsection \.debug_(abbrev|info)' | sort
   .pushsection .debug_abbrev,"",@progbits
   .pushsection .debug_info,"",@progbits
-  $ liveoakc native-asm -g counter.lo | grep -q '^  \.sleb128 -'
+  $ liveoakc native-asm -g counter.lo | grep -q '^  \.byte 0x91$'
   $ liveoakc native-asm -g counter.lo | grep -c '^\.cfi_startproc'
   6
   $ liveoakc native-asm counter.lo | grep -cE '^\.cfi_startproc|^\.pushsection \.debug_'

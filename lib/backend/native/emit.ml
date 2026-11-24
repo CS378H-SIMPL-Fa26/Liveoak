@@ -1,4 +1,3 @@
-module Dwarf = Liveoak_debug.Dwarf
 module Loir = Liveoak_ir.Loir
 module Live = Mir_liveness
 module Label_map = Liveoak_ir.Loir_cfg.Label_map
@@ -327,7 +326,7 @@ let instr ctx point = function
       settle ctx dst acc
   | Div { op; dst; lhs; rhs } -> divide ctx op dst lhs rhs
   | Call { dst; callee; args } -> call ctx point ~dst ~callee ~args
-  | Source_line line -> Dwarf.source_line ctx.b Statement line
+  | Source_line line -> X86.source_line ctx.b line
   | Nullcheck { ptr; method_name } -> nullcheck ctx ptr method_name
 
 (* ------------------------------------------------------------------------ *)
@@ -541,14 +540,10 @@ let receive_parameters ctx (f : Mir.func) =
       | In _ | At _ -> ())
     placed
 
-type debug = {
-  line : int option;
-  locals : Mir.Vreg_set.t;
-  record_frame : Frame.t -> unit;
-}
+type debug = { line : int option; locals : Mir.Vreg_set.t; until : string }
 
-let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
-    allocation =
+let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
+    =
   let frame = Frame.create f liveness allocation in
   let ctx =
     {
@@ -649,7 +644,7 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
       (Frame.roots frame)
   in
   X86.label b f.name;
-  Option.iter (Dwarf.source_line b Declaration) line;
+  Option.iter (X86.function_line b) (Option.bind debug (fun d -> d.line));
   if Option.is_some debug then X86.cfi_start b;
   X86.enter_frame ~unwind:(Option.is_some debug) b;
   if Frame.size frame <> 0 then
@@ -691,7 +686,7 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
     | Some pending, Some line ->
         let pending = Mir.Vreg_set.diff pending definitions in
         if Mir.Vreg_set.is_empty pending then (
-          Dwarf.source_line b Prologue_end line;
+          X86.prologue_end b line;
           pending_locals := None)
         else pending_locals := Some pending
     | _ -> ()
@@ -760,8 +755,8 @@ let function_ ?line ?debug b ~method_names ~ordinal (f : Mir.func) liveness
   Option.iter
     (fun debug ->
       X86.cfi_end b;
-      X86.label b (Dwarf.end_label ordinal);
-      debug.record_frame frame)
+      X86.label b debug.until)
     debug;
   X86.function_size b f.name;
-  X86.blank b
+  X86.blank b;
+  frame

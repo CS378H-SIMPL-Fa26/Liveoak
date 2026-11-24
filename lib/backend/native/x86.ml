@@ -105,6 +105,26 @@ let text b = line b ".text"
 let intel_syntax b = line b ".intel_syntax noprefix"
 let non_executable_stack b = line b ".section .note.GNU-stack,\"\",@progbits"
 let blank b = line b ""
+
+let quoted text =
+  let b = Buffer.create (String.length text + 2) in
+  Buffer.add_char b '"';
+  String.iter
+    (function
+      | ('"' | '\\') as c ->
+          Buffer.add_char b '\\';
+          Buffer.add_char b c
+      | c -> Buffer.add_char b c)
+    text;
+  Buffer.add_char b '"';
+  Buffer.contents b
+
+let source_file b ~directory name =
+  line b ".file 0 %s %s" (quoted directory) (quoted name)
+
+let source_line b number = line b ".loc 0 %d 0 is_stmt 1" number
+let function_line b number = line b ".loc 0 %d 0 is_stmt 0" number
+let prologue_end b number = line b ".loc 0 %d 0 is_stmt 1 prologue_end" number
 let cfi_start b = line b ".cfi_startproc"
 let cfi_end b = line b ".cfi_endproc"
 
@@ -117,6 +137,7 @@ let enter_frame ~unwind b =
     line b ".cfi_offset rbp, -16");
   mov b ~width:W64 ~dst:Rbp ~src:Rsp;
   if unwind then line b ".cfi_def_cfa_register rbp"
+
 let long b value = line b "  .long %d" value
 let quad b value = line b "  .quad %Ld" value
 let quad_symbol b symbol = line b "  .quad %s" symbol

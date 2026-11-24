@@ -11,12 +11,15 @@
 
 type debug = {
   line : int option;
+      (** The line that declares the function; [None] for one the compiler makes
+          up, which gets unwind rules but no rows. *)
   locals : Mir.Vreg_set.t;
-  record_frame : Frame.t -> unit;
+      (** The source's locals, which the entry initializes before the first
+          statement. *)
+  until : string;  (** A label to place just past the function's code. *)
 }
 
 val function_ :
-  ?line:int ->
   ?debug:debug ->
   Buffer.t ->
   method_names:string list ->
@@ -24,7 +27,8 @@ val function_ :
   Mir.func ->
   Mir_liveness.t ->
   Allocation.t ->
-  unit
+  Frame.t
 (** [method_names] index the null-receiver messages; [ordinal] makes the
-    function's local labels unique. With [line], the function's code maps to
-    that line of the source in the line table. *)
+    function's local labels unique. With [debug], the function's code maps to
+    source lines in the line table and carries unwind rules. The result is the
+    frame the code was laid out in. *)

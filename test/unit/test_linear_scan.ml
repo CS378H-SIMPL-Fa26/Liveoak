@@ -429,9 +429,10 @@ let () =
       | A.Stack -> failwith (name ^ " not allocated"))
     [ "pointer"; "address"; "condition" ];
   let b = Buffer.create 128 in
-  N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
-    (Prepared.liveness prepared)
-    allocation;
+  ignore
+    (N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
+       (Prepared.liveness prepared)
+       allocation);
   check (Buffer.length b > 0) "allocation cannot be emitted"
 
 (* [dest = lhs op rhs] into a local, through a temporary that folds into the
@@ -540,9 +541,10 @@ let () =
   | Some (A.Register _) -> ()
   | _ -> failwith "the quotient did not take a register");
   let b = Buffer.create 128 in
-  N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
-    (Prepared.liveness prepared)
-    allocation;
+  ignore
+    (N.Emit.function_ b ~method_names:[] ~ordinal:0 (Prepared.func prepared)
+       (Prepared.liveness prepared)
+       allocation);
   check (Buffer.length b > 0) "allocation cannot be emitted"
 
 (* [x] is dead between its read and its second write; [y] lives only there

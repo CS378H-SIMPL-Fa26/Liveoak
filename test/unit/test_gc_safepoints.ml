@@ -48,10 +48,11 @@ let vreg prepared name =
 
 let emit prepared allocation =
   let b = Buffer.create 128 in
-  N.Emit.function_ b ~method_names:[] ~ordinal:0
-    (N.Prepared_function.func prepared)
-    (N.Prepared_function.liveness prepared)
-    allocation;
+  ignore
+    (N.Emit.function_ b ~method_names:[] ~ordinal:0
+       (N.Prepared_function.func prepared)
+       (N.Prepared_function.liveness prepared)
+       allocation);
   Buffer.contents b
 
 let frame prepared allocation =
