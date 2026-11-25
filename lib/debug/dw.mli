@@ -53,6 +53,7 @@ end
 
 (** Location operators. *)
 module Op : sig
+  val addr : int
   val fbreg : int
   val call_frame_cfa : int
 end

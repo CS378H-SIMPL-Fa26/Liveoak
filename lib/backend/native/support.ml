@@ -66,6 +66,17 @@ let method_names (functions : Mir.func list) =
         acc f.blocks)
     [] functions
 
+let globals = [ ("in", "Input", 0); ("out", "Output", 0); ("err", "Output", 1) ]
+
+let emit_global_cells b =
+  X86.section b ".rodata";
+  X86.align b Abi.slot_size;
+  List.iter
+    (fun (name, _, _) ->
+      X86.label b (Abi.global_cell_symbol name);
+      X86.quad_symbol b (Abi.global_symbol name))
+    globals
+
 let emit_data b (p : Loir.t) names =
   X86.section b ".rodata";
   List.iter
@@ -82,7 +93,7 @@ let emit_data b (p : Loir.t) names =
       X86.quad_symbol b (Abi.class_symbol class_name);
       X86.quad b 0L;
       X86.quad b (Int64.of_int stream))
-    [ ("in", "Input", 0); ("out", "Output", 0); ("err", "Output", 1) ];
+    globals;
   List.iteri (emit_literal b) p.literals;
   List.iter (emit_class b) p.classes;
   List.iteri

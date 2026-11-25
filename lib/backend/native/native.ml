@@ -155,11 +155,18 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
       X86.label b entry_end;
       let described = emit_all declared in
       X86.label b code_end;
+      Support.emit_global_cells b;
+      let globals =
+        List.map
+          (fun (name, class_name, _) ->
+            { Debug.Build.name; class_name; cell = Abi.global_cell_symbol name })
+          Support.globals
+      in
       Debug.Encode.unit b ~address_size:target.address_size
         (Debug.Build.unit target ~producer:"liveoakc" ~file ~directory
            ~code:(code_start, code_end)
            ~entry:(Abi.entry_symbol, entry_end)
-           p.classes described));
+           ~globals p.classes described));
   X86.non_executable_stack b;
   Buffer.contents b
 

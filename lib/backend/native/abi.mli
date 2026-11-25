@@ -54,6 +54,9 @@ val class_vtable_symbol : string -> string
 val method_symbol : string -> string -> string
 val global_symbol : string -> string
 
+val global_cell_symbol : string -> string
+(** A word holding the address of the pre-bound object, for the debugger. *)
+
 module Runtime_symbol : sig
   type output = Print_int | Print_bool | Print_string | Println
 

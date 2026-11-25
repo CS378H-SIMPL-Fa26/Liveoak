@@ -5,6 +5,7 @@ type id = string
 type op =
   | Call_frame_cfa
   | Fbreg of int  (** The frame base plus this many bytes. *)
+  | Addr of string  (** The address of this symbol or label. *)
 
 type value =
   | String of string
@@ -30,4 +31,8 @@ val make : ?id:id -> ?children:t list -> Dw.Tag.t -> (Dw.At.t * value) list -> t
 val form : value -> Dw.Form.t
 (** Each value has one form, so an attribute's form follows from its value. *)
 
-val location_bytes : op list -> int list
+(** A location expression's encoding: bytes, and addresses the assembler fills
+    in. *)
+type piece = Byte of int | Address of string
+
+val location : op list -> piece list

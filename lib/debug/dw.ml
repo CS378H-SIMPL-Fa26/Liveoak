@@ -87,6 +87,7 @@ module Form = struct
 end
 
 module Op = struct
+  let addr = 0x03
   let fbreg = 0x91
   let call_frame_cfa = 0x9c
 end

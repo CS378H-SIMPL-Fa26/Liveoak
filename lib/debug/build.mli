@@ -13,6 +13,13 @@ type target = {
       (** The bytes of an object with this many fields. *)
 }
 
+type global = {
+  name : string;
+  class_name : string;  (** It holds a reference to an object of this class. *)
+  cell : string;  (** A label on the word that holds the reference. *)
+}
+(** A pre-bound name: [in], [out] or [err]. *)
+
 type func = {
   func : Liveoak_ir.Loir.Func.t;
   until : string;  (** A label just past the function's code. *)
@@ -27,6 +34,7 @@ val unit :
   directory:string ->
   code:string * string ->
   entry:string * string ->
+  globals:global list ->
   Liveoak_ir.Loir.Class.t list ->
   func list ->
   Die.t

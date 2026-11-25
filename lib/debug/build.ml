@@ -9,6 +9,8 @@ type target = {
   instance_size : int -> int;
 }
 
+type global = { name : string; class_name : string; cell : string }
+
 type func = {
   func : Loir.Func.t;
   until : string;
@@ -92,6 +94,14 @@ let variable { func; locate; _ } index (v : Loir.Source.var) =
         @ if index = 0 then [ (Artificial, Flag true) ] else []))
     (type_ref v.ty)
 
+let global { name; class_name; cell } =
+  Die.make Variable
+    [
+      (Dw.At.Name, Die.String name);
+      (Type, Ref ("ptr_" ^ class_name));
+      (Location, Location [ Addr cell ]);
+    ]
+
 let subprogram ({ func; until; _ } as f) =
   Option.map
     (fun (source : Loir.Source.func) ->
@@ -112,7 +122,7 @@ let subprogram ({ func; until; _ } as f) =
     func.source
 
 let unit target ~producer ~file ~directory ~code:(start, end_)
-    ~entry:(symbol, until) classes functions =
+    ~entry:(symbol, until) ~globals classes functions =
   let types =
     [ base "int" 4 Dw.Ate.signed; base "bool" 1 Dw.Ate.boolean ]
     @ class_type target "String" (target.instance_size 0) []
@@ -124,7 +134,10 @@ let unit target ~producer ~file ~directory ~code:(start, end_)
       @ [ (Type, Ref "int"); (External, Flag true) ])
   in
   Die.make
-    ~children:(types @ List.filter_map subprogram functions @ [ main ])
+    ~children:
+      (types @ List.map global globals
+      @ List.filter_map subprogram functions
+      @ [ main ])
     Compile_unit
     ([
        (Dw.At.Producer, Die.String producer);

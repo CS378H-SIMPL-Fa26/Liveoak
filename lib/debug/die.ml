@@ -1,5 +1,5 @@
 type id = string
-type op = Call_frame_cfa | Fbreg of int
+type op = Call_frame_cfa | Fbreg of int | Addr of string
 
 type value =
   | String of string
@@ -38,9 +38,13 @@ let rec sleb128 value =
   if (rest = 0 && not sign) || (rest = -1 && sign) then [ byte ]
   else (byte lor 0x80) :: sleb128 rest
 
-let location_bytes ops =
+type piece = Byte of int | Address of string
+
+let location ops =
+  let bytes = List.map (fun byte -> Byte byte) in
   List.concat_map
     (function
-      | Call_frame_cfa -> [ Dw.Op.call_frame_cfa ]
-      | Fbreg offset -> Dw.Op.fbreg :: sleb128 offset)
+      | Call_frame_cfa -> bytes [ Dw.Op.call_frame_cfa ]
+      | Fbreg offset -> bytes (Dw.Op.fbreg :: sleb128 offset)
+      | Addr symbol -> [ Byte Dw.Op.addr; Address symbol ])
     ops

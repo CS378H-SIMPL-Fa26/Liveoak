@@ -10,18 +10,22 @@ let line = Liveoak_support.Loc.of_line
 (* Offsets below the frame base are negative, and a byte's seventh bit carries
    the sign. *)
 let () =
+  let bytes = List.map (fun byte -> Die.Byte byte) in
   check
-    (Die.location_bytes [ Fbreg (-24) ] = [ Dw.Op.fbreg; 0x68 ])
+    (Die.location [ Fbreg (-24) ] = bytes [ Dw.Op.fbreg; 0x68 ])
     "a one-byte negative offset";
   check
-    (Die.location_bytes [ Fbreg (-128) ] = [ Dw.Op.fbreg; 0x80; 0x7f ])
+    (Die.location [ Fbreg (-128) ] = bytes [ Dw.Op.fbreg; 0x80; 0x7f ])
     "a two-byte negative offset";
   check
-    (Die.location_bytes [ Fbreg 64 ] = [ Dw.Op.fbreg; 0xc0; 0x00 ])
+    (Die.location [ Fbreg 64 ] = bytes [ Dw.Op.fbreg; 0xc0; 0x00 ])
     "a positive offset whose seventh bit is set";
   check
-    (Die.location_bytes [ Call_frame_cfa ] = [ Dw.Op.call_frame_cfa ])
-    "the frame base"
+    (Die.location [ Call_frame_cfa ] = bytes [ Dw.Op.call_frame_cfa ])
+    "the frame base";
+  check
+    (Die.location [ Addr "cell" ] = [ Byte Dw.Op.addr; Address "cell" ])
+    "an address the assembler fills in"
 
 (* Entries of the same shape share an abbreviation, whatever their values. *)
 let () =
@@ -112,7 +116,9 @@ let () =
   let offsets = [ ("this", -24); ("scale", -32); ("total", -40) ] in
   let root =
     Build.unit target ~producer:"test" ~file:"x.lo" ~directory:"/src"
-      ~code:("start", "end") ~entry:("main", "main_end") classes
+      ~code:("start", "end") ~entry:("main", "main_end")
+      ~globals:[ { name = "out"; class_name = "Output"; cell = "out_cell" } ]
+      classes
       [
         {
           func;
@@ -164,6 +170,14 @@ let () =
        (get Subprogram "main").attributes)
     "the entry is the one external subprogram";
   check
+    ((get Variable "out").attributes
+    = [
+        (Name, String "out");
+        (Type, Ref "ptr_Output");
+        (Location, Location [ Addr "out_cell" ]);
+      ])
+    "a pre-bound name is a reference found at a fixed address";
+  check
     (List.length
        (List.filter (fun (d : Die.t) -> d.tag = Subprogram) root.children)
     = 2)
@@ -191,7 +205,10 @@ let () =
       in
       let root =
         Build.unit target ~producer:"test" ~file:"x.lo" ~directory:"/src"
-          ~code:("start", "end") ~entry:("main", "main_end") classes
+          ~code:("start", "end") ~entry:("main", "main_end")
+          ~globals:
+            [ { name = "out"; class_name = "Output"; cell = "out_cell" } ]
+          classes
           [
             {
               func;
@@ -215,5 +232,10 @@ let () =
         "the unit header states the address size";
       check
         (contains asm (Printf.sprintf "  %s lo.user.Square.area\n" directive))
-        "a low_pc is one address wide")
+        "a low_pc is one address wide";
+      check
+        (contains asm
+           (Printf.sprintf "  .uleb128 %#x\n  .byte 0x3\n  %s out_cell\n"
+              (1 + bytes) directive))
+        "an address in a location is one address wide")
     [ (Encode.Addr32, ".long"); (Addr64, ".quad") ]

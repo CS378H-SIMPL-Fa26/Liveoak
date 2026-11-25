@@ -58,6 +58,7 @@ let instance_size fields =
 
 let method_symbol owner name = "lo.user." ^ owner ^ "." ^ name
 let global_symbol name = "lo.preamble." ^ name
+let global_cell_symbol name = "lo.preamble.cell." ^ name
 
 module Runtime_symbol = struct
   type output = Print_int | Print_bool | Print_string | Println

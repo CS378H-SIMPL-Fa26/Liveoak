@@ -63,9 +63,10 @@ Without -g there are no unwind rules or debug sections either.
 
 The debug unit describes the classes as types (the directory name is inline, so
 entry offsets vary and references are not shown), with each subclass's own fields
-after an inheritance entry, every source function as a subprogram whose
-parameters and locals are found from the frame base, and the C entry as the one
-external subprogram.
+after an inheritance entry, the pre-bound in, out and err as references found
+at fixed addresses, every source function as a subprogram whose parameters and
+locals are found from the frame base, and the C entry as the one external
+subprogram.
 
   $ liveoakc native-asm -g counter.lo > counter.s
   $ as --64 counter.s -o counter.o
@@ -119,7 +120,19 @@ external subprogram.
   Abbrev Number: 4 (DW_TAG_pointer_type)
   DW_AT_byte_size   : 8
   DW_AT_type        : <ref>
-  Abbrev Number: 7 (DW_TAG_subprogram)
+  Abbrev Number: 7 (DW_TAG_variable)
+  DW_AT_name        : in
+  DW_AT_type        : <ref>
+  DW_AT_location    : 9 byte block: 3 c8 1 0 0 0 0 0 0 	(DW_OP_addr: 1c8)
+  Abbrev Number: 7 (DW_TAG_variable)
+  DW_AT_name        : out
+  DW_AT_type        : <ref>
+  DW_AT_location    : 9 byte block: 3 d0 1 0 0 0 0 0 0 	(DW_OP_addr: 1d0)
+  Abbrev Number: 7 (DW_TAG_variable)
+  DW_AT_name        : err
+  DW_AT_type        : <ref>
+  DW_AT_location    : 9 byte block: 3 d8 1 0 0 0 0 0 0 	(DW_OP_addr: 1d8)
+  Abbrev Number: 8 (DW_TAG_subprogram)
   DW_AT_name        : next
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 6
@@ -128,13 +141,13 @@ external subprogram.
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>
   DW_AT_external    : 0
-  Abbrev Number: 8 (DW_TAG_formal_parameter)
+  Abbrev Number: 9 (DW_TAG_formal_parameter)
   DW_AT_name        : this
   DW_AT_decl_line   : 6
   DW_AT_type        : <ref>
   DW_AT_location    : 2 byte block: 91 68 	(DW_OP_fbreg: -24)
   DW_AT_artificial  : 1
-  Abbrev Number: 9 (DW_TAG_subprogram)
+  Abbrev Number: 10 (DW_TAG_subprogram)
   DW_AT_name        : Counter
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 2
@@ -142,18 +155,18 @@ external subprogram.
   DW_AT_high_pc     : 0x1d
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_external    : 0
-  Abbrev Number: 8 (DW_TAG_formal_parameter)
+  Abbrev Number: 9 (DW_TAG_formal_parameter)
   DW_AT_name        : this
   DW_AT_decl_line   : 2
   DW_AT_type        : <ref>
   DW_AT_location    : 2 byte block: 91 68 	(DW_OP_fbreg: -24)
   DW_AT_artificial  : 1
-  Abbrev Number: 10 (DW_TAG_formal_parameter)
+  Abbrev Number: 11 (DW_TAG_formal_parameter)
   DW_AT_name        : start
   DW_AT_decl_line   : 2
   DW_AT_type        : <ref>
   DW_AT_location    : 2 byte block: 91 60 	(DW_OP_fbreg: -32)
-  Abbrev Number: 7 (DW_TAG_subprogram)
+  Abbrev Number: 8 (DW_TAG_subprogram)
   DW_AT_name        : main
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 13
@@ -162,18 +175,18 @@ external subprogram.
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>
   DW_AT_external    : 0
-  Abbrev Number: 8 (DW_TAG_formal_parameter)
+  Abbrev Number: 9 (DW_TAG_formal_parameter)
   DW_AT_name        : this
   DW_AT_decl_line   : 13
   DW_AT_type        : <ref>
   DW_AT_location    : 3 byte block: 91 a0 7f 	(DW_OP_fbreg: -96)
   DW_AT_artificial  : 1
-  Abbrev Number: 11 (DW_TAG_variable)
+  Abbrev Number: 12 (DW_TAG_variable)
   DW_AT_name        : c
   DW_AT_decl_line   : 14
   DW_AT_type        : <ref>
   DW_AT_location    : 3 byte block: 91 a8 7f 	(DW_OP_fbreg: -88)
-  Abbrev Number: 9 (DW_TAG_subprogram)
+  Abbrev Number: 10 (DW_TAG_subprogram)
   DW_AT_name        : Main
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 12
@@ -181,13 +194,13 @@ external subprogram.
   DW_AT_high_pc     : 0xe
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_external    : 0
-  Abbrev Number: 8 (DW_TAG_formal_parameter)
+  Abbrev Number: 9 (DW_TAG_formal_parameter)
   DW_AT_name        : this
   DW_AT_decl_line   : 12
   DW_AT_type        : <ref>
   DW_AT_location    : 2 byte block: 91 68 	(DW_OP_fbreg: -24)
   DW_AT_artificial  : 1
-  Abbrev Number: 12 (DW_TAG_subprogram)
+  Abbrev Number: 13 (DW_TAG_subprogram)
   DW_AT_name        : main
   DW_AT_low_pc      : 0x144
   DW_AT_high_pc     : 0x1f

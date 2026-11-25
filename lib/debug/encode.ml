@@ -79,22 +79,32 @@ let abbreviation_table b abbreviations =
         abbreviations;
       byte b 0)
 
+let address b ~address_size symbol =
+  match address_size with
+  | Addr64 -> line b "  .quad %s" symbol
+  | Addr32 -> line b "  .long %s" symbol
+
 let value b ~address_size : Die.value -> unit = function
   | String text -> asciz b text
   | Data1 number -> byte b number
   | Udata number -> uleb b number
   | Flag flag -> byte b (if flag then 1 else 0)
-  | Addr symbol -> (
-      match address_size with
-      | Addr64 -> line b "  .quad %s" symbol
-      | Addr32 -> line b "  .long %s" symbol)
+  | Addr symbol -> address b ~address_size symbol
   | Length { from; until } -> line b "  .long %s - %s" until from
   | Section_offset name -> line b "  .long %s" name
   | Ref id -> line b "  .long %s - %s" (die_label id) unit_start
   | Location ops ->
-      let bytes = Die.location_bytes ops in
-      uleb b (List.length bytes);
-      List.iter (byte b) bytes
+      let pieces = Die.location ops in
+      let size = function
+        | Die.Byte _ -> 1
+        | Address _ -> address_bytes address_size
+      in
+      uleb b (List.fold_left (fun total piece -> total + size piece) 0 pieces);
+      List.iter
+        (function
+          | Die.Byte value -> byte b value
+          | Address symbol -> address b ~address_size symbol)
+        pieces
 
 let unit b ~address_size root =
   let abbreviations = abbreviations root in
