@@ -18,8 +18,23 @@ let func : L.Func.t =
     locals = [ ("q", L.TPtr); ("join", L.TPtr) ];
     temps = [];
     ret = L.TVoid;
-    line = Liveoak_support.Loc.dummy;
-    named = [ "this"; "p"; "flag"; "q" ];
+    source =
+      Some
+        {
+          name = "f";
+          line = Liveoak_support.Loc.of_line 1;
+          ret = None;
+          vars =
+            List.map
+              (fun (name, ty) : L.Source.var ->
+                { name; ty; line = Liveoak_support.Loc.of_line 1 })
+              [
+                ("this", L.Source.Ref "C");
+                ("p", Ref "C");
+                ("flag", Bool);
+                ("q", Ref "C");
+              ];
+        };
     blocks =
       [
         block "entry"
@@ -36,14 +51,15 @@ let instrs (f : L.Func.t) label =
 
 let () =
   let kept = Keep.func func in
-  let keep = L.Instr.Keep_alive func.named in
+  let named = [ "this"; "p"; "flag"; "q" ] in
+  let keep = L.Instr.Keep_alive named in
   check (instrs kept "exit" = [ keep ]) "no keep-alive before a return";
   check (instrs kept "fail" = [ keep ]) "no keep-alive before an abort";
   check (instrs kept "entry" = instrs func "entry") "a branch acquired a use";
   check (instrs kept "next" = []) "a jump acquired a use";
   check
-    (Keep.func { func with named = [] } = { func with named = [] })
-    "a function without named variables changed";
+    (Keep.func { func with source = None } = { func with source = None })
+    "a function the compiler made up changed";
   (* LOIR liveness, which the Wasm backend roots by, keeps the named variables
      live at calls in a debug build, without knowing it is one. *)
   let live_at_call f =
@@ -82,5 +98,5 @@ let () =
   in
   check (exit_reads func = [ []; [] ]) "an optimized exit keeps variables";
   check
-    (exit_reads kept = [ func.named; func.named ])
+    (exit_reads kept = [ named; named ])
     "a debug exit does not read the named variables"

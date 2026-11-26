@@ -326,6 +326,7 @@ let instr ctx point = function
       settle ctx dst acc
   | Div { op; dst; lhs; rhs } -> divide ctx op dst lhs rhs
   | Call { dst; callee; args } -> call ctx point ~dst ~callee ~args
+  | Source_line line -> X86.source_line ctx.b line
   | Nullcheck { ptr; method_name } -> nullcheck ctx ptr method_name
 
 (* ------------------------------------------------------------------------ *)
@@ -539,7 +540,9 @@ let receive_parameters ctx (f : Mir.func) =
       | In _ | At _ -> ())
     placed
 
-let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
+type debug = { line : int option; locals : Mir.Vreg_set.t; until : string }
+
+let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
     =
   let frame = Frame.create f liveness allocation in
   let ctx =
@@ -641,9 +644,9 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
       (Frame.roots frame)
   in
   X86.label b f.name;
-  Option.iter (X86.source_line b) line;
-  X86.push b Rbp;
-  X86.mov b ~width:W64 ~dst:Rbp ~src:Rsp;
+  Option.iter (X86.function_line b) (Option.bind debug (fun d -> d.line));
+  if Option.is_some debug then X86.cfi_start b;
+  X86.enter_frame ~unwind:(Option.is_some debug) b;
   if Frame.size frame <> 0 then
     X86.sub_immediate b ~width:W64 ~dst:Rsp (Int64.of_int (Frame.size frame));
   List.iter
@@ -669,6 +672,32 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
   transfer ctx
     (changes ctx (live_in entry) ~from:1
        ~until:(Live.input (Label_map.find entry spans).first));
+  (* Lowering initializes the named locals at the start of the entry block.
+     A breakpoint on the function must land after their homes have been
+     initialized: on the first statement's row when that comes next, and on a
+     row of the function's own line otherwise. *)
+  let line = Option.bind debug (fun debug -> debug.line) in
+  let pending_locals =
+    ref
+      (match debug with
+      | Some { line = Some _; locals; _ } -> Some locals
+      | Some { line = None; _ } | None -> None)
+  in
+  let prologue_ends_at_statement = ref false in
+  let mark_prologue definitions next =
+    match (!pending_locals, line) with
+    | Some pending, Some line ->
+        let pending = Mir.Vreg_set.diff pending definitions in
+        if Mir.Vreg_set.is_empty pending then (
+          pending_locals := None;
+          match next with
+          | Some (Mir.Source_line _) -> prologue_ends_at_statement := true
+          | Some _ | None -> X86.source_line ~prologue_end:true b line)
+        else pending_locals := Some pending
+    | _ -> ()
+  in
+  let entry_instrs = (List.hd f.blocks).instrs in
+  mark_prologue Mir.Vreg_set.empty (List.nth_opt entry_instrs 0);
   let rec blocks = function
     | [] -> ()
     | (block : Mir.block) :: rest ->
@@ -699,9 +728,16 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
         List.iteri
           (fun instruction_index i ->
             let facts = at instruction_index in
-            instr ctx facts.point i;
+            (match i with
+            | Mir.Source_line line when !prologue_ends_at_statement ->
+                prologue_ends_at_statement := false;
+                X86.source_line ~prologue_end:true b line
+            | _ -> instr ctx facts.point i);
             store_definitions ctx facts;
-            clear ctx (dying ctx facts))
+            clear ctx (dying ctx facts);
+            if block.label = entry then
+              mark_prologue facts.def
+                (List.nth_opt entry_instrs (instruction_index + 1)))
           block.instrs;
         let facts = at (List.length block.instrs) in
         terminator ctx facts.point ~next ~epilogue ~ret:f.ret
@@ -728,5 +764,11 @@ let function_ ?line b ~method_names ~ordinal (f : Mir.func) liveness allocation
       cross ctx work;
       X86.jump b (block_label ctx label))
     (List.rev !stubs);
+  Option.iter
+    (fun debug ->
+      X86.cfi_end b;
+      X86.label b debug.until)
+    debug;
   X86.function_size b f.name;
-  X86.blank b
+  X86.blank b;
+  frame

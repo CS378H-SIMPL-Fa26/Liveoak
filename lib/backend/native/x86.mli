@@ -8,6 +8,7 @@ module Address : sig
   val base : Register.t -> t
   val base_disp : Register.t -> int -> t
   val rip : string -> t
+  val frame_offset : t -> int
   val to_string : t -> string
 end
 
@@ -58,12 +59,22 @@ val intel_syntax : Buffer.t -> unit
 val non_executable_stack : Buffer.t -> unit
 
 val source_file : Buffer.t -> directory:string -> string -> unit
-(** The program's one source file in the line table: file 0, the primary file,
-    with the directory its name is relative to, and file 1, which {!source_line}
-    names. *)
+(** DWARF 5 file zero names the primary source and its directory. *)
 
-val source_line : Buffer.t -> int -> unit
-(** The code from here on comes from this line of file 1. *)
+val source_line : ?prologue_end:bool -> Buffer.t -> int -> unit
+(** The code from here on is a statement of this line in the primary file. With
+    [prologue_end], it is where a breakpoint on the function stops. *)
+
+val function_line : Buffer.t -> int -> unit
+(** The function's entry, on its declaring line but not a statement. *)
+
+val cfi_start : Buffer.t -> unit
+val cfi_end : Buffer.t -> unit
+
+val enter_frame : unwind:bool -> Buffer.t -> unit
+(** [push rbp; mov rbp, rsp]. With [unwind], the CFA rules for each step, after
+    which the frame pointer describes the frame for the rest of the function.
+    The epilogue gets no rules: a debugger never stops inside it. *)
 
 val blank : Buffer.t -> unit
 val label : Buffer.t -> string -> unit

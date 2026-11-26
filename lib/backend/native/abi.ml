@@ -24,6 +24,7 @@ let class_ptrs_symbol name = "lo.class.ptrs." ^ name
 let class_vtable_symbol name = "lo.class.vtable." ^ name
 let slot_size = 8
 let stack_alignment = 16
+let frame_base_offset = 16
 let object_header_size = 16
 let descriptor_vtable_offset = 48
 let shadow_header_size = 16
@@ -57,6 +58,7 @@ let instance_size fields =
 
 let method_symbol owner name = "lo.user." ^ owner ^ "." ^ name
 let global_symbol name = "lo.preamble." ^ name
+let global_cell_symbol name = "lo.preamble.cell." ^ name
 
 module Runtime_symbol = struct
   type output = Print_int | Print_bool | Print_string | Println

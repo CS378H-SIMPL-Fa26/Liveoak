@@ -57,3 +57,8 @@
  (name test_keep_named)
  (modules test_keep_named)
  (libraries liveoak_support liveoak_backend liveoak_ir))
+
+(test
+ (name test_debug)
+ (modules test_debug)
+ (libraries liveoak_support liveoak_ir liveoak_debug))

@@ -16,8 +16,7 @@ let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks
     temps;
     ret;
     blocks;
-    line = Liveoak_support.Loc.dummy;
-    named = [];
+    source = None;
   }
 
 let return_block name = block name (Terminator.Ret None)

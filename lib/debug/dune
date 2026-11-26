@@ -1,0 +1,8 @@
+; Debug information that does not depend on the target: the DWARF vocabulary,
+; a tree of debugging entries and its encoding, and the tree that describes a
+; LOIR program. A backend supplies what only it knows, such as where each
+; variable lives and where each function's code ends.
+
+(library
+ (name liveoak_debug)
+ (libraries liveoak_support liveoak_ir))

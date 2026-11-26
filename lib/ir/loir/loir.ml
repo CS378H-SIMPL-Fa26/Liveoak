@@ -52,6 +52,7 @@ module Instr = struct
         dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
+    | Source_line of int
     | Keep_alive of var list
 end
 
@@ -76,8 +77,25 @@ module Method_ref = struct
   type t = { owner : class_name; name : method_name }
 end
 
+module Source = struct
+  type ty = Int | Bool | Ref of class_name | Generator
+  type nonrec var = { name : var; ty : ty; line : Liveoak_support.Loc.t }
+
+  type func = {
+    name : string;
+    line : Liveoak_support.Loc.t;
+    ret : ty option;
+    vars : var list;
+  }
+end
+
 module Field = struct
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = {
+    owner : class_name;
+    name : field_name;
+    ty : ty;
+    source : Source.ty;
+  }
 end
 
 module Class = struct
@@ -97,8 +115,7 @@ module Func = struct
     temps : (temp * ty) list;
     ret : ty;
     blocks : Block.t list;
-    line : Liveoak_support.Loc.t;
-    named : var list;
+    source : Source.func option;
   }
 end
 

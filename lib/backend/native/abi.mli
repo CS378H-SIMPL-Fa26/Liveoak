@@ -26,6 +26,9 @@ val callee_saved_registers : Register.t list
 
 val incoming_argument_offset : int -> int
 
+val frame_base_offset : int
+(** From [rbp] to the CFA, the frame base of debug information. *)
+
 val object_header_size : int
 (** LiveOak object and shadow-stack layouts. TPtr is traced; TAddr is not. *)
 
@@ -50,6 +53,9 @@ val class_ptrs_symbol : string -> string
 val class_vtable_symbol : string -> string
 val method_symbol : string -> string -> string
 val global_symbol : string -> string
+
+val global_cell_symbol : string -> string
+(** A word holding the address of the pre-bound object, for the debugger. *)
 
 module Runtime_symbol : sig
   type output = Print_int | Print_bool | Print_string | Println

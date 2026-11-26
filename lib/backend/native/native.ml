@@ -46,6 +46,42 @@ let default_allocation debug =
         Allocation.spill_everything (Prepared_function.func prepared)
   | None -> linear_scan
 
+module Debug = Liveoak_debug
+
+let code_start = ".Llo_debug_code"
+let code_end = ".Llo_debug_code_end"
+let entry_end = ".Llo_debug_entry_end"
+let function_end ordinal = Printf.sprintf ".Llo_debug_end_%d" ordinal
+
+let target : Debug.Build.target =
+  {
+    address_size = Addr64;
+    field_offset = Abi.field_offset;
+    instance_size = Abi.instance_size;
+  }
+
+(* Where a source variable lives: the debug build's allocation keeps each in
+   its stack home for the whole function. *)
+let locate allocation prepared frame name =
+  match List.assoc_opt name (Prepared_function.variables prepared) with
+  | Some vreg -> (
+      match Allocation.pieces allocation vreg with
+      | [ { location = Stack; ranges = [ { from = 0; until } ] } ]
+        when until = max_int ->
+          Debug.Build.Frame_offset
+            (X86.Address.frame_offset (Frame.home frame vreg)
+            - Abi.frame_base_offset)
+      | _ -> invalid_arg ("debug build: no stack home for " ^ name))
+  | None -> invalid_arg ("debug build: no register for " ^ name)
+
+(* The source's locals, as opposed to its parameters. *)
+let locals prepared (func : Liveoak_ir.Loir.Func.t) =
+  List.fold_left
+    (fun set (name, vreg) ->
+      if List.mem_assoc name func.params then set else Mir.Vreg_set.add vreg set)
+    Mir.Vreg_set.empty
+    (Prepared_function.variables prepared)
+
 let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   let b = Buffer.create 16384 in
   let method_names =
@@ -53,26 +89,84 @@ let assemble ~allocate ~debug (p : Liveoak_ir.Loir.t) prepared =
   in
   X86.intel_syntax b;
   Option.iter
-    (fun { file; directory } -> X86.source_file b ~directory file)
+    (fun { file; directory } ->
+      X86.source_file b ~directory file;
+      Debug.Encode.line_table_start b)
     debug;
   Support.emit_data b p method_names;
+  if Option.is_some debug then (
+    X86.text b;
+    X86.label b code_start);
   Support.emit_text b;
-  (* [prepare] keeps the program's order, one prepared function each. *)
-  List.iteri
-    (fun ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) ->
-      (* GNU as drops a row for line 0, so a function the compiler makes up
-         gets no row at all. *)
-      let line =
-        match (debug, Liveoak_support.Loc.line func.line) with
-        | Some _, line when line > 0 -> Some line
-        | Some _, _ | None, _ -> None
-      in
-      Emit.function_ ?line b ~method_names ~ordinal
+  let emit ordinal ((func : Liveoak_ir.Loir.Func.t), prepared) =
+    let allocation = allocate prepared in
+    let emission =
+      Option.map
+        (fun _ ->
+          {
+            Emit.line =
+              Option.map
+                (fun (source : Liveoak_ir.Loir.Source.func) ->
+                  Liveoak_support.Loc.line source.line)
+                func.source;
+            locals = locals prepared func;
+            until = function_end ordinal;
+          })
+        debug
+    in
+    let frame =
+      Emit.function_ ?debug:emission b ~method_names ~ordinal
         (Prepared_function.func prepared)
         (Prepared_function.liveness prepared)
-        (allocate prepared))
-    (List.combine p.functions prepared);
-  Support.emit_entry b;
+        allocation
+    in
+    Option.map
+      (fun (emission : Emit.debug) ->
+        {
+          Debug.Build.func;
+          until = emission.until;
+          locate = locate allocation prepared frame;
+        })
+      emission
+  in
+  (* [prepare] keeps the program's order, one prepared function each. *)
+  let functions =
+    List.mapi
+      (fun ordinal f -> (ordinal, f))
+      (List.combine p.functions prepared)
+  in
+  let emit_all = List.filter_map (fun (ordinal, f) -> emit ordinal f) in
+  (match debug with
+  | None ->
+      ignore (emit_all functions);
+      Support.emit_entry ~unwind:false b
+  | Some { file; directory } ->
+      (* The assembler gives code after the last row that row's line, and a
+         row cannot say "no line", so the code the compiler makes up goes
+         before the source's. *)
+      let made, declared =
+        List.partition
+          (fun (_, ((func : Liveoak_ir.Loir.Func.t), _)) ->
+            Option.is_none func.source)
+          functions
+      in
+      ignore (emit_all made);
+      Support.emit_entry ~unwind:true b;
+      X86.label b entry_end;
+      let described = emit_all declared in
+      X86.label b code_end;
+      Support.emit_global_cells b;
+      let globals =
+        List.map
+          (fun (name, class_name, _) ->
+            { Debug.Build.name; class_name; cell = Abi.global_cell_symbol name })
+          Support.globals
+      in
+      Debug.Encode.unit b ~address_size:target.address_size
+        (Debug.Build.unit target ~producer:"liveoakc" ~file ~directory
+           ~code:(code_start, code_end)
+           ~entry:(Abi.entry_symbol, entry_end)
+           ~globals p.classes described));
   X86.non_executable_stack b;
   Buffer.contents b
 

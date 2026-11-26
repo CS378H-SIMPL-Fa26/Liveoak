@@ -71,6 +71,8 @@ module Instr : sig
         dispatch : virtual_dispatch;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
+    | Source_line of int
+        (** A debug-only boundary before the code for a source statement. *)
     | Keep_alive of var list
         (** Generates no code; the block's exit reads the variables. Debug
             builds put one before every exit, so a variable stays live, and a GC
@@ -98,8 +100,34 @@ module Method_ref : sig
   type t = { owner : class_name; name : method_name }
 end
 
+(** What the source declared, as a debugger shows it. Lowering erases it from
+    the instructions; debug information reads it back. *)
+module Source : sig
+  type ty =
+    | Int
+    | Bool
+    | Ref of class_name  (** A string is [Ref "String"]. *)
+    | Generator
+
+  type nonrec var = { name : var; ty : ty; line : Liveoak_support.Loc.t }
+
+  type func = {
+    name : string;  (** The method's name, or a constructor's class. *)
+    line : Liveoak_support.Loc.t;
+    ret : ty option;  (** [None] for void. *)
+    vars : var list;
+        (** The variables the source names, in slot order: the receiver, the
+            formals and the hoisted locals. *)
+  }
+end
+
 module Field : sig
-  type t = { owner : class_name; name : field_name; ty : ty }
+  type t = {
+    owner : class_name;
+    name : field_name;
+    ty : ty;
+    source : Source.ty;
+  }
 end
 
 module Class : sig
@@ -120,13 +148,9 @@ module Func : sig
         (** Types of generated temporaries, used to identify GC roots. *)
     ret : ty;
     blocks : Block.t list;  (** The first block is the entry. *)
-    line : Liveoak_support.Loc.t;
-        (** Where the source declares it; [Loc.dummy] for a function the
-            compiler makes up. *)
-    named : var list;
-        (** The variables the source names, in slot order: the receiver, the
-            formals and the hoisted locals. The rest of [locals] are join
-            variables that lowering made. *)
+    source : Source.func option;
+        (** [None] for a function the compiler makes up. The [locals] that
+            [source] does not name are join variables lowering made. *)
   }
 end
 

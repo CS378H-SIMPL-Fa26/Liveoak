@@ -16,6 +16,10 @@ val lower_ty : Liveoak_frontend.Ty.t -> Loir.ty
 (** A source type as the IR sees it. Lowering needs this everywhere it makes a
     temporary or a local, which is why it sits here. *)
 
+val source_ty : Liveoak_frontend.Ty.t -> Loir.Source.ty
+(** A declared type as debug information describes it; nothing is declared null
+    or void. *)
+
 val create : Layout.t -> name:Loir.symbol -> t
 (** A builder for the function [name], with the entry block open under [name] as
     its label. *)
@@ -46,11 +50,10 @@ val finish :
   params:(Loir.var * Loir.ty) list ->
   locals:(Loir.var * Loir.ty) list ->
   ret:Loir.ty ->
-  line:Liveoak_support.Loc.t ->
+  source:Loir.Source.func option ->
   (Loir.Func.t, Lower_error.t) result
 (** The finished function, with [locals] extended by those [fresh_local] made,
-    or [Unfinished_block] if a block is still open. The [params] and [locals]
-    given are the variables the source names. *)
+    or [Unfinished_block] if a block is still open. *)
 
 val fresh_blocks :
   t -> string -> string -> string -> t * block_ref * block_ref * block_ref

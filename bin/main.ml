@@ -244,9 +244,11 @@ let cmd_check (file : string option) ~(ctx : Pass.ctx) ~(level : Level.t) : unit
    build states in the IR what it needs from every later analysis. *)
 let loir (ctx : Pass.ctx) ~(level : Level.t) ~(debug : bool) (src : string) :
     Liveoak_ir.Loir.t =
-  let program =
-    checked_program ctx ~level src |> Pass.apply ctx Liveoak_ir.Loir_lower.pass
+  let lower =
+    if debug then Liveoak_ir.Loir_lower.debug_pass
+    else Liveoak_ir.Loir_lower.pass
   in
+  let program = checked_program ctx ~level src |> Pass.apply ctx lower in
   if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
   else program
 

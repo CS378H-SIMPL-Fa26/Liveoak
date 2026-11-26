@@ -35,12 +35,13 @@ val program :
   Liveoak_ir.Loir.t ->
   (string, error) result
 (** Allocates with [allocate]; every strategy receives the same prepared
-    function. With [debug], each function the source declares maps its code to
-    the declaring line, and the assembler builds DWARF line information from
-    that. [allocate] defaults to linear scan, or with [debug] to keeping every
-    value in its stack home, so each variable has one location for the whole
-    function. A debug build runs [Loir_keep_named] on [p] first, so that the
-    variables the source names stay live until their function leaves. *)
+    function. With [debug], the assembly carries DWARF: statement lines for the
+    assembler's line table, unwind rules, and the unit that describes the
+    program's types, functions and variables. [allocate] defaults to linear
+    scan, or with [debug] to keeping every value in its stack home, so each
+    variable has one location for the whole function. Pass [p] through
+    [Loir_keep_named] for a debug build so the variables the source names stay
+    live until their function leaves. *)
 
 val pp_error : Format.formatter -> error -> unit
 

@@ -138,6 +138,7 @@ let fixed ~literals registers code instr =
       emit
         (Nullcheck
            { ptr = in_register ~literals registers code ptr; method_name })
+  | Source_line line -> emit (Mir.Source_line line)
   | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Keep_alive _ ->
       invalid_arg "instruction selection: a tree instruction left unfolded"
 
@@ -184,7 +185,7 @@ let lookup bindings name =
   | Some ty -> ty
   | None -> invalid_arg ("instruction selection: undeclared " ^ name)
 
-let func ~literals (f : Loir.Func.t) : Mir.func =
+let func ~literals (f : Loir.Func.t) =
   let registers =
     {
       next = 0;
@@ -197,4 +198,23 @@ let func ~literals (f : Loir.Func.t) : Mir.func =
   in
   let params = List.map (fun (name, _) -> var registers name) f.params in
   let blocks = List.map (block ~literals registers) (Tree.build f) in
-  { name = f.name; params; vregs = List.rev registers.all; ret = f.ret; blocks }
+  let variables =
+    match f.source with
+    | None -> []
+    | Some source ->
+        List.filter_map
+          (fun (v : Loir.Source.var) ->
+            Option.map
+              (fun vreg -> (v.name, vreg))
+              (Hashtbl.find_opt registers.vars v.name))
+          source.vars
+  in
+  ( ({
+       name = f.name;
+       params;
+       vregs = List.rev registers.all;
+       ret = f.ret;
+       blocks;
+     }
+      : Mir.func),
+    variables )
