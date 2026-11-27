@@ -56,12 +56,22 @@ module Instr = struct
     | Keep_alive of var list
 end
 
+module Generator = struct
+  type t = {
+    owner : class_name;
+    method_name : method_name;
+    input : ty option;
+    default : Operand.t;
+  }
+end
+
 module Terminator = struct
   type t =
     | Br of label
     | Cbr of { cond : Operand.t; if_true : label; if_false : label }
     | Ret of Operand.t option
     | Abort of { callee : symbol; args : Operand.t list }
+    | Suspend of { value : Operand.t; resume : label; receive : var option }
 end
 
 module Block = struct
@@ -116,6 +126,7 @@ module Func = struct
     ret : ty;
     blocks : Block.t list;
     source : Source.func option;
+    generator : Generator.t option;
   }
 end
 

@@ -126,6 +126,7 @@ let finish builder ~params ~locals ~ret ~source =
           ret;
           blocks = List.rev builder.blocks_rev;
           source;
+          generator = None;
         }
       in
       Ok func

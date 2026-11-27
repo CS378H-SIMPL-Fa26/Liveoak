@@ -77,6 +77,10 @@ let of_cfg cfg =
                     [ If (cond, branch label if_true, branch label if_false) ]
               | Ret value -> [ Ret (label, value) ]
               | Abort { callee; args } -> [ Abort (label, callee, args) ]
+              | Suspend _ ->
+                  invalid_arg
+                    "wasm control flow: a suspension survived the generator \
+                     pass"
             in
             Actions (label, block.instrs) :: outgoing
       and branch source target =

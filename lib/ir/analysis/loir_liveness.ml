@@ -61,7 +61,8 @@ let exit_uses (block : Loir.Block.t) =
     | Br _ -> Value_set.empty
     | Cbr { cond; _ } -> operand cond
     | Ret value -> Option.fold ~none:Value_set.empty ~some:operand value
-    | Abort { args; _ } -> operands args)
+    | Abort { args; _ } -> operands args
+    | Suspend { value; _ } -> operand value)
     block.instrs
 
 let transfer instr after =

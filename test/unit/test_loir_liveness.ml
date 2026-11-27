@@ -23,6 +23,7 @@ let () =
       temps = [ ("result", TPtr) ];
       ret = TPtr;
       source = None;
+      generator = None;
       blocks =
         [
           block "entry"

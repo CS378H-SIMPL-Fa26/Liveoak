@@ -83,6 +83,9 @@ let string_of_terminator = function
   | Abort { callee; args } ->
       if args = [] then "abort " ^ callee
       else "abort " ^ callee ^ ", " ^ commas args
+  | Suspend { value; resume; receive } ->
+      Printf.sprintf "suspend %s, %s%s" (string_of_operand value) resume
+        (match receive with None -> "" | Some var -> ", -> " ^ var)
 
 let pp_block ppf ({ label; hint; instrs; terminator } : Block.t) =
   (match hint with

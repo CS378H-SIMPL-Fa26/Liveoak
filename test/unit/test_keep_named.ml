@@ -17,6 +17,7 @@ let func : L.Func.t =
     params = [ ("this", L.TPtr); ("p", L.TPtr); ("flag", L.TBool) ];
     locals = [ ("q", L.TPtr); ("join", L.TPtr) ];
     temps = [];
+    generator = None;
     ret = L.TVoid;
     source =
       Some

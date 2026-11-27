@@ -5,7 +5,7 @@ let func (f : Loir.Func.t) =
       let named = List.map (fun (v : Loir.Source.var) -> v.name) source.vars in
       let block (b : Loir.Block.t) =
         match b.terminator with
-        | Ret _ | Abort _ ->
+        | Ret _ | Abort _ | Suspend _ ->
             { b with instrs = b.instrs @ [ Loir.Instr.Keep_alive named ] }
         | Br _ | Cbr _ -> b
       in

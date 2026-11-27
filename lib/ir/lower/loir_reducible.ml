@@ -195,6 +195,8 @@ let func (original : Loir.Func.t) =
                     let if_true = target if_true in
                     let if_false = target if_false in
                     Cbr { cond; if_true; if_false }
+                | Suspend { value; resume; receive } ->
+                    Suspend { value; resume = target resume; receive }
                 | (Ret _ | Abort _) as terminal -> terminal
               in
               { block with terminator })

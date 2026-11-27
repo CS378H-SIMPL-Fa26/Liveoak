@@ -19,6 +19,7 @@ let func ?(params = []) ?(locals = []) ?(temps = []) name blocks : L.Func.t =
     ret = TInt;
     blocks;
     source = None;
+    generator = None;
   }
 
 let cfg_exn f =
@@ -104,6 +105,7 @@ let run_cfg f params =
     | Ret value ->
         raise (Returned (Option.fold ~none:0l ~some:(operand m) value))
     | Abort _ -> failwith "unexpected fixture abort"
+    | Suspend _ -> failwith "unexpected fixture suspend"
   in
   try run (List.hd f.blocks).label
   with Returned value -> (value, List.rev m.trace)

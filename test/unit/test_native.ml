@@ -21,6 +21,7 @@ let func : L.Func.t =
     temps = [ ("result", L.TInt) ];
     ret = L.TInt;
     source = None;
+    generator = None;
     blocks =
       [
         block "entry"

@@ -17,6 +17,7 @@ let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks
     ret;
     blocks;
     source = None;
+    generator = None;
   }
 
 let return_block name = block name (Terminator.Ret None)

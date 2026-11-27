@@ -101,6 +101,7 @@ let func : L.Func.t =
     temps = [ ("result", L.TPtr) ];
     ret = L.TPtr;
     source = None;
+    generator = None;
     blocks =
       [
         block "entry"
@@ -210,6 +211,7 @@ let () =
       temps = [];
       ret = L.TPtr;
       source = None;
+      generator = None;
       blocks =
         [
           block "entry" [] (L.Terminator.Br "loop");
@@ -307,6 +309,7 @@ let () =
       params = [ ("this", L.TPtr); ("p", L.TPtr) ];
       locals = [ ("q", L.TPtr) ];
       temps = [];
+      generator = None;
       ret = L.TVoid;
       source =
         Some

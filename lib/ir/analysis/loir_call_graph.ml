@@ -158,7 +158,7 @@ let site_for_terminator functions point = function
           may_gc = true;
           returns = false;
         }
-  | Br _ | Cbr _ | Ret _ -> None
+  | Br _ | Cbr _ | Ret _ | Suspend _ -> None
 
 let collect_callsites program functions =
   List.concat_map

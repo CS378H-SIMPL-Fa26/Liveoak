@@ -38,6 +38,7 @@ let edges_of_terminator source = function
         { source; target = if_true; kind = True_branch };
         { source; target = if_false; kind = False_branch };
       ]
+  | Suspend { resume; _ } -> [ { source; target = resume; kind = Unconditional } ]
   | Ret _ | Abort _ -> []
 
 let graph_orders nodes entry =
