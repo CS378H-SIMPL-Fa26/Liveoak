@@ -1,0 +1,16 @@
+// Resuming a generator that has run off the end of its body aborts with 103.
+
+class Main () {
+    int main() {
+        gen int g;
+        int x;
+        g = this.one();
+        x = g.next();
+        x = g.next();
+        return g.next();
+    }
+
+    gen int one() {
+        yield 1;
+    }
+}

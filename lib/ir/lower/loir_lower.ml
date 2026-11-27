@@ -24,21 +24,47 @@ let source ~name ~owner ~loc ~ret formals locals : Source.func =
       :: List.map var (formals @ locals);
   }
 
+(* A generator method lowers to a body that suspends, and returns the yielded
+   type rather than the generator: the generator pass turns the body into the
+   resume function and leaves a factory under the method's own symbol. *)
+let generator_spec (method_ : T.Method.t) =
+  match method_.target.ret with
+  | Liveoak_frontend.Ty.Gen { input; output } ->
+      let default =
+        match Runtime.Initialize.default_value output with
+        | Some value -> value
+        | None -> Null
+      in
+      ( Some
+          ({
+             owner = method_.target.owner;
+             method_name = method_.target.name;
+             input = Option.map lower_ty input;
+             default;
+           }
+            : Generator.t),
+        lower_ty output )
+  | ret -> (None, lower_ty ret)
+
 let lower_method ~debug layout (method_ : T.Method.t) =
-  match (method_.body, method_.target.ret) with
-  | Intrinsic _, _ -> Ok None
-  (* Lowered as an ordinary method, the body would run eagerly. *)
-  | Source _, Liveoak_frontend.Ty.Gen _ ->
-      Lower_expr.unsupported_generator ~loc:method_.loc
-  | Source body, _ ->
+  match method_.body with
+  | Intrinsic _ -> Ok None
+  | Source body ->
       let name = Symbols.method_ method_.target in
-      let builder = create layout ~name in
+      let generator, ret = generator_spec method_ in
+      let builder =
+        create
+          ?entry_label:
+            (Option.map (fun _ -> Loir_generators.body_label) generator)
+          layout ~name
+      in
       let%bind builder = Runtime.Initialize.locals builder method_.locals in
       let%bind builder = Lower_stmt.block ~debug builder None body in
-      let ret = lower_ty method_.target.ret in
       let%bind builder =
         if not (is_open builder) then Ok builder
-        else if ret = TVoid then terminate builder (Ret None)
+        else if ret = TVoid || Option.is_some generator then
+          (* Running off the end of a generator body is completion. *)
+          terminate builder (Ret None)
         else Error Lower_error.Non_void_fall_through
       in
       let%bind func =
@@ -51,6 +77,7 @@ let lower_method ~debug layout (method_ : T.Method.t) =
                (source ~name:method_.target.name ~owner:method_.target.owner
                   ~loc:method_.loc ~ret:method_.target.ret method_.formals
                   method_.locals))
+          ~generator
       in
       Ok (Some func)
 
@@ -89,6 +116,7 @@ let lower_constructor ~debug layout (constructor : T.Constructor.t) =
          (source ~name:constructor.target.owner ~owner:constructor.target.owner
             ~loc:constructor.loc ~ret:Liveoak_frontend.Ty.Void
             constructor.formals constructor.locals))
+    ~generator:None
 
 let lower_start layout =
   let constructor, method_ = Layout.entry layout in
@@ -105,7 +133,7 @@ let lower_start layout =
          })
   in
   let%bind builder = terminate builder (Ret (Some (Temp result))) in
-  finish builder ~params:[] ~locals:[] ~ret:TInt ~source:None
+  finish builder ~params:[] ~locals:[] ~ret:TInt ~source:None ~generator:None
 
 let lower_class layout (c : T.Class.t) : Class.t =
   {

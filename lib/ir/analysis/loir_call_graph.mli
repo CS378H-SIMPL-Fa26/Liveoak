@@ -40,11 +40,11 @@ val callsites : t -> callsite list
 val callsites_from : t -> Loir.symbol -> callsite list
 val callsites_to : t -> target -> callsite list
 
-(** Internal functions possibly called directly or virtually by the function. *)
 val successors : t -> Loir.symbol -> Function_set.t
+(** Internal functions possibly called directly or virtually by the function. *)
 
-(** Internal functions reachable from [lo.start]. Empty when it is absent. *)
 val reachable_functions : t -> Function_set.t
+(** Internal functions reachable from [lo.start]. Empty when it is absent. *)
 
 val pp_target : Format.formatter -> target -> unit
 val pp : Format.formatter -> t -> unit

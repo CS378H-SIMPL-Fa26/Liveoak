@@ -15,13 +15,35 @@ The LO-5 interpreter suspends and resumes generators with OCaml effects.
   $ { liveoakc interpret -lo5 examples/lo5/nested.lo; echo; } | sed 's/ $//'
   3 4 0 1 5 6 3 2 1
 
-Compiled generators still require a state-machine lowering pass.
+The generator pass runs between lowering and both backends, so a generator now
+reaches assembly on each target: the generator's descriptor, the factory under
+the method's own symbol, and the resume function whose address each generator
+carries.
 
-  $ liveoakc compile -lo5 examples/lo5/range_sum.lo -o range.o 2>&1 | sed 's/^.*error\[/error[/'
-  error[E_INTERNAL]: generator code generation is not implemented; use interpret -lo5
+  $ liveoakc native-asm -lo5 examples/lo5/range_sum.lo | grep -c 'lo.gen.Main.range.resume'
+  27
 
-  $ liveoakc native-asm -lo5 examples/lo5/range_sum.lo 2>&1 | sed 's/^.*error\[/error[/'
-  error[E_INTERNAL]: generator code generation is not implemented; use interpret -lo5
+  $ liveoakc asm -lo5 examples/lo5/range_sum.lo | grep -c 'lo.gen.Main.range.resume'
+  7
+
+A value that is still needed after a suspension survives it, pointers included.
+
+  $ liveoakc interpret -lo5 examples/lo5/pointer_liveness.lo; echo
+  aabc
+
+The three illegal resumptions abort with their documented status.
+
+  $ liveoakc interpret -lo5 examples/lo5/abort_exhausted.lo
+  generator is exhausted
+  [103]
+
+  $ liveoakc interpret -lo5 examples/lo5/abort_reentered.lo
+  generator is already running
+  [104]
+
+  $ liveoakc interpret -lo5 examples/lo5/abort_unstarted.lo
+  cannot send to an unstarted generator
+  [105]
 
 Generators can transfer control by yielding another task to a dispatcher.
 

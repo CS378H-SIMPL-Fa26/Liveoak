@@ -41,7 +41,7 @@ type t = {
   current : open_block option;
 }
 
-let create layout ~name =
+let create ?entry_label layout ~name =
   {
     layout;
     name;
@@ -51,7 +51,13 @@ let create layout ~name =
     temps_rev = [];
     locals_rev = [];
     blocks_rev = [];
-    current = Some { block = { label = name; hint = "entry" }; instrs_rev = [] };
+    current =
+      Some
+        {
+          block =
+            { label = Option.value entry_label ~default:name; hint = "entry" };
+          instrs_rev = [];
+        };
   }
 
 let layout builder = builder.layout
@@ -113,7 +119,7 @@ let terminate builder terminator =
           current = None;
         }
 
-let finish builder ~params ~locals ~ret ~source =
+let finish builder ~params ~locals ~ret ~source ~generator =
   match builder.current with
   | Some _ -> Error Lower_error.Unfinished_block
   | None ->
@@ -126,7 +132,7 @@ let finish builder ~params ~locals ~ret ~source =
           ret;
           blocks = List.rev builder.blocks_rev;
           source;
-          generator = None;
+          generator;
         }
       in
       Ok func

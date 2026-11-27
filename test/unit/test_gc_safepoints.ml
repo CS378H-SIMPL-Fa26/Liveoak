@@ -118,12 +118,13 @@ let func : L.Func.t =
                 callee = L.Operand.Var "target";
                 args = [ L.Operand.Temp "result"; L.Operand.Var "spilled" ];
                 dispatch =
-                  {
-                    receiver_class = "Object";
-                    method_owner = "Object";
-                    method_name = "consume";
-                    slot = 0;
-                  };
+                  Some
+                    {
+                      receiver_class = "Object";
+                      method_owner = "Object";
+                      method_name = "consume";
+                      slot = 0;
+                    };
               };
           ]
           (L.Terminator.Ret (Some (L.Operand.Var "keep")));

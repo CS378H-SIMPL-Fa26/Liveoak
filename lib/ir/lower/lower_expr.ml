@@ -7,10 +7,6 @@ open Loir_builder
 open Core.Result.Let_syntax
 module T = Dast
 
-let unsupported_generator ~loc =
-  Liveoak_support.Diag.errorf ~code:E_INTERNAL ~loc
-    "generator code generation is not implemented; use interpret -lo5"
-
 let rec lower builder (e : T.Expr.t) =
   let open T.Expr in
   match e.desc with
@@ -30,7 +26,8 @@ let rec lower builder (e : T.Expr.t) =
   | Prim (prim, operands) ->
       let%bind builder, operands = lower_list builder operands in
       Runtime.primitive_call builder prim operands
-  | Resume _ | Is_done _ -> unsupported_generator ~loc:e.loc
+  | Resume (generator, sent) -> lower_resume builder e generator sent
+  | Is_done generator -> lower_is_done builder generator
 
 and lower_list builder exprs =
   let%bind builder, operands_rev =
@@ -103,6 +100,109 @@ and lower_binary builder expression op lhs rhs =
   let%bind builder = emit builder (Binary { dest; op; lhs; rhs }) in
   Ok (builder, Temp dest)
 
+(* A resume loads the address the generator carries and calls through it, so
+   resuming needs no vtable. [send] must refuse a generator that has not
+   started: it is suspended at no yield, so the value has nowhere to go. *)
+and lower_resume builder expression generator sent =
+  let%bind builder, object_ = lower builder generator in
+  let%bind builder =
+    emit builder
+      (Nullcheck
+         {
+           ptr = object_;
+           method_name = (match sent with None -> "next" | Some _ -> "send");
+         })
+  in
+  let%bind builder, input =
+    match sent with
+    | None -> Ok (builder, Int 0l)
+    | Some value -> lower builder value
+  in
+  let%bind builder =
+    match sent with
+    | None -> Ok builder
+    | Some _ ->
+        let builder, state = fresh_temp builder TInt in
+        let%bind builder =
+          emit builder
+            (Load
+               { dest = state; base = object_; offset = Loir_generators.state })
+        in
+        let builder, unstarted = fresh_temp builder TBool in
+        let%bind builder =
+          emit builder
+            (Binary
+               {
+                 dest = unstarted;
+                 op = Ieq;
+                 lhs = Temp state;
+                 rhs = Int Loir_generators.State.fresh;
+               })
+        in
+        let builder, refuse = fresh_block builder "refuse: unstarted" in
+        let builder, started = fresh_block builder "started" in
+        let%bind builder =
+          terminate builder
+            (Cbr
+               {
+                 cond = Temp unstarted;
+                 if_true = refuse.label;
+                 if_false = started.label;
+               })
+        in
+        let%bind builder = start_block builder refuse in
+        let%bind builder =
+          terminate builder
+            (Abort { callee = Runtime.abort_generator_unstarted; args = [] })
+        in
+        start_block builder started
+  in
+  let builder, address = fresh_temp builder TAddr in
+  let%bind builder =
+    emit builder
+      (Load
+         {
+           dest = address;
+           base = object_;
+           offset = Loir_generators.resume_address;
+         })
+  in
+  let builder, dest = fresh_temp builder (lower_ty expression.ty) in
+  let%bind builder =
+    emit builder
+      (Call_indirect
+         {
+           dest = Some dest;
+           callee = Temp address;
+           args = [ object_; input ];
+           dispatch = None;
+         })
+  in
+  Ok (builder, Temp dest)
+
+and lower_is_done builder generator =
+  let%bind builder, object_ = lower builder generator in
+  let%bind builder =
+    emit builder (Nullcheck { ptr = object_; method_name = "done" })
+  in
+  let builder, state = fresh_temp builder TInt in
+  let%bind builder =
+    emit builder
+      (Load { dest = state; base = object_; offset = Loir_generators.state })
+  in
+  let builder, dest = fresh_temp builder TBool in
+  let%bind builder =
+    emit builder
+      (Binary
+         {
+           dest;
+           op = Ieq;
+           lhs = Temp state;
+           rhs = Int Loir_generators.State.finished;
+         })
+  in
+  Ok (builder, Temp dest)
+
 and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
   let%bind builder, object_ = lower builder receiver in
   let%bind builder, actuals = lower_list builder actuals in
@@ -155,12 +255,13 @@ and call builder ({ receiver; target; actuals; dispatch } : T.Expr.call) =
                callee = Temp callee;
                args;
                dispatch =
-                 {
-                   receiver_class;
-                   method_owner = target.owner;
-                   method_name = target.name;
-                   slot = Layout.slot (layout builder) target;
-                 };
+                 Some
+                   {
+                     receiver_class;
+                     method_owner = target.owner;
+                     method_name = target.name;
+                     slot = Layout.slot (layout builder) target;
+                   };
              })
   in
   Ok (builder, Option.map (fun temp -> Temp temp) dest)

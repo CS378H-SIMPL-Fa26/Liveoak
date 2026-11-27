@@ -122,7 +122,10 @@ let site_for_instr program functions point = function
         {
           point;
           kind = Virtual;
-          targets = virtual_targets program functions dispatch;
+          targets =
+            (match dispatch with
+            | Some dispatch -> virtual_targets program functions dispatch
+            | None -> Target_set.empty);
           may_gc = true;
           returns = true;
         }

@@ -49,7 +49,7 @@ module Instr = struct
         dest : temp option;
         callee : Operand.t;
         args : Operand.t list;
-        dispatch : virtual_dispatch;
+        dispatch : virtual_dispatch option;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
     | Source_line of int

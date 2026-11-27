@@ -24,9 +24,10 @@ type virtual_dispatch = {
   slot : int;
 }
 (** Static information retained at an indirect call site for whole-program
-    analyses. The runtime still selects the implementation from the receiver's
-    vtable; this record only bounds the implementations that may occupy the
-    selected slot. *)
+    analyses. [None] where no vtable is involved, as when a generator resumes
+    through the address it carries. The runtime still selects the implementation
+    from the receiver's vtable; this record only bounds the implementations that
+    may occupy the selected slot. *)
 
 (** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
     [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
@@ -68,7 +69,7 @@ module Instr : sig
         dest : temp option;
         callee : Operand.t;
         args : Operand.t list;
-        dispatch : virtual_dispatch;
+        dispatch : virtual_dispatch option;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
     | Source_line of int
@@ -101,7 +102,8 @@ module Terminator : sig
     | Abort of { callee : symbol; args : Operand.t list }
     | Suspend of { value : Operand.t; resume : label; receive : var option }
         (** Yields [value] and stops; a resume continues at [resume], with any
-            sent value delivered to [receive]. The generator pass replaces it. *)
+            sent value delivered to [receive]. The generator pass replaces it.
+        *)
 end
 
 module Block : sig

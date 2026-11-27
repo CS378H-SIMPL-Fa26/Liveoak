@@ -87,6 +87,9 @@ let cfg_result name = function
    blocks, loops and conditionals are known. The frame owns the outer return
    block, one level beyond this lexical context. *)
 let function_ (source : Loir.Func.t) =
+  if Option.is_some source.generator then
+    Liveoak_support.Diag.errorf ~code:E_INTERNAL
+      "Wasm: the generator pass has not run on %s" source.name;
   let module Cfg = Liveoak_ir.Loir_cfg in
   let func = cfg_result source.name (Liveoak_ir.Loir_reducible.func source) in
   let cfg = cfg_result func.name (Cfg.build func) in

@@ -12,6 +12,15 @@ let is_pointer_ty : Ty.t -> bool = function
   | Ty.String | Ty.Class _ | Ty.Null | Ty.Gen _ -> true
   | Ty.Int | Ty.Bool | Ty.Void -> false
 
+let store builder (target : T.Target.t) value =
+  match target with
+  | Local var -> emit builder (Copy { dest = var.name; src = value })
+  | Field field ->
+      let offset = Offset.Field field.index in
+      if is_pointer_ty field.ty then
+        emit builder (Gc_write_barrier { base = Var "this"; offset; value })
+      else emit builder (Store { base = Var "this"; offset; value })
+
 let mark ~debug builder loc =
   let line = Liveoak_support.Loc.line loc in
   if debug && line > 0 then emit builder (Source_line line) else Ok builder
@@ -24,18 +33,9 @@ let rec lower ~debug builder loop_exit (stmt : T.Stmt.t) =
     | _ -> mark ~debug builder stmt.loc
   in
   match stmt.desc with
-  | Assign (Local var, value) ->
+  | Assign (target, value) ->
       let%bind builder, value = Lower_expr.lower builder value in
-      emit builder (Copy { dest = var.name; src = value })
-  | Assign (Field field, value) ->
-      let%bind builder, value = Lower_expr.lower builder value in
-      if is_pointer_ty field.ty then
-        emit builder
-          (Gc_write_barrier
-             { base = Var "this"; offset = Offset.Field field.index; value })
-      else
-        emit builder
-          (Store { base = Var "this"; offset = Offset.Field field.index; value })
+      store builder target value
   | CallStmt call ->
       let%bind builder, _ = Lower_expr.call builder call in
       Ok builder
@@ -50,7 +50,29 @@ let rec lower ~debug builder loop_exit (stmt : T.Stmt.t) =
   | Return value ->
       let%bind builder, value = Lower_expr.lower builder value in
       terminate builder (Ret (Some value))
-  | Yield _ | Receive _ -> Lower_expr.unsupported_generator ~loc:stmt.loc
+  | Yield value ->
+      let%bind builder, value = Lower_expr.lower builder value in
+      let builder, resume = fresh_block builder "yield resume" in
+      let%bind builder =
+        terminate builder
+          (Suspend { value; resume = resume.label; receive = None })
+      in
+      start_block builder resume
+  | Receive (target, value) ->
+      let ty =
+        match target with
+        | T.Target.Local var -> var.ty
+        | T.Target.Field field -> field.ty
+      in
+      let%bind builder, value = Lower_expr.lower builder value in
+      let builder, received = fresh_local builder (lower_ty ty) in
+      let builder, resume = fresh_block builder "yield resume" in
+      let%bind builder =
+        terminate builder
+          (Suspend { value; resume = resume.label; receive = Some received })
+      in
+      let%bind builder = start_block builder resume in
+      store builder target (Var received)
   | Skip -> Ok builder
 
 and lower_list ~debug builder loop_exit stmts =

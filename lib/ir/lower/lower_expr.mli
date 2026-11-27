@@ -6,7 +6,6 @@ type value := (Loir_builder.t * Loir.Operand.t, Lower_error.t) result
 
 val lower : Loir_builder.t -> Dast.Expr.t -> value
 
-val unsupported_generator : loc:Liveoak_support.Loc.t -> 'a
 (** Reports a generator construct, which this backend cannot compile yet. *)
 
 val lower_list :

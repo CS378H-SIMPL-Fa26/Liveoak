@@ -1,0 +1,157 @@
+The generator pass replaces a generator body with a class whose objects hold
+the state, a factory and a resume function. Only a variable that is live where
+some resume lands gets a field: `range` reads neither the receiver nor its
+receive var after a suspension, so neither is kept.
+
+  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/^class lo.gen/,/^}/p'
+  class lo.gen.Main.range {
+    fields int lo.gen.Main.range.$state: int, int lo.gen.Main.range.$pc: int, addr lo.gen.Main.range.$resume: int, int lo.gen.Main.range.lo: int, int lo.gen.Main.range.hi: int, int lo.gen.Main.range.i: int
+  }
+
+A pointer that is live across a suspension keeps its field, and with it the
+write barrier on each save and the null-release at completion.
+
+  $ liveoakc loir -lo5 examples/lo5/pointer_liveness.lo | sed -n '/^class lo.gen/,/^}/p'
+  class lo.gen.Main.pieces {
+    fields int lo.gen.Main.pieces.$state: int, int lo.gen.Main.pieces.$pc: int, addr lo.gen.Main.pieces.$resume: int, ptr lo.gen.Main.pieces.this: Main, ptr lo.gen.Main.pieces.part: String
+  }
+
+  $ liveoakc loir -lo5 examples/lo5/pointer_liveness.lo | grep -c 'lo_gc_write_barrier'
+  9
+
+The original method keeps its symbol and vtable slot, so dispatch and
+overriding are unchanged; it now allocates the generator and stores the
+formals that survive a suspension. State and pc start at zero, which reads as Fresh at pc zero, and the
+locals stay zeroed because the body's entry block assigns their defaults on the
+first resume.
+
+  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/^func lo.user.Main.range/,/^}/p'
+  func lo.user.Main.range(ptr this, int lo, int hi) -> ptr {
+    source range@17 -> generator (this: Main@17, lo: int@17, hi: int@17, i: int@18)
+    temps ptr t0
+  lo.user.Main.range:     ; entry
+    t0 = call lo_alloc, @lo.class.lo.gen.Main.range
+    store [t0 + field(2)], @lo.gen.Main.range.resume
+    store [t0 + field(3)], lo
+    store [t0 + field(4)], hi
+    ret t0
+  }
+
+The resume function holds the original blocks. Its prologue rejects an
+exhausted generator with 103 and a re-entered one with 104, claims the
+generator, and branches on the saved pc to a block that restores its fields; pc
+zero enters the body instead. Each suspension stores the fields,
+writes its pc, and returns the yielded value, and falling off the end becomes
+completion: Done, every pointer field nulled, and the yielded type's default.
+
+  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
+  func lo.gen.Main.range.resume(ptr $gen, int $input) -> int {
+    locals ptr this, int lo, int hi, int i
+    temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, int t9, bool t10
+  lo.gen.Main.range.resume:     ; entry
+    t2 = load [$gen + field(0)]
+    t3 = t2 == 3
+    cbr t3, .L.gen.abort_exhausted, .L.gen.check_running
+  .L.gen.check_running:     ; is it running?
+    t4 = load [$gen + field(0)]
+    t5 = t4 == 2
+    cbr t5, .L.gen.abort_reentered, .L.gen.claim
+  .L.gen.abort_exhausted:     ; refuse: exhausted
+    abort lo_abort_generator_exhausted
+  .L.gen.abort_reentered:     ; refuse: re-entered
+    abort lo_abort_generator_running
+  .L.gen.claim:     ; claim it
+    store [$gen + field(0)], 2
+    br .L.gen.restore
+  .L.gen.restore:     ; restore
+    t6 = load [$gen + field(3)]
+    lo = t6
+    t7 = load [$gen + field(4)]
+    hi = t7
+    t8 = load [$gen + field(5)]
+    i = t8
+    br .L.gen.dispatch.0
+  .L.gen.dispatch.0:     ; which point?
+    t9 = load [$gen + field(1)]
+    t10 = t9 == 0
+    cbr t10, .L.gen.body, .L.gen.dispatch.1
+  .L.gen.dispatch.1:     ; which point?
+    br .L3
+  .L.gen.body:     ; entry
+    i = 0
+    i = lo
+    br .L0
+  .L0:     ; while condition
+    t0 = i < hi
+    cbr t0, .L1, .L2
+  .L1:     ; while body
+    store [$gen + field(3)], lo
+    store [$gen + field(4)], hi
+    store [$gen + field(5)], i
+    store [$gen + field(1)], 1
+    store [$gen + field(0)], 1
+    ret i
+  .L3:     ; yield resume
+    t1 = i + 1
+    i = t1
+    br .L0
+  .L2:     ; while exit
+    store [$gen + field(0)], 3
+    ret 0
+  }
+
+A coroutine's resume takes the sent value in its second parameter, and the
+restore block copies it into the receive variable.
+
+  $ liveoakc loir -lo5 examples/lo5/running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
+  func lo.gen.Main.acc.resume(ptr $gen, int $input) -> int {
+    locals ptr this, int total, int x, int $join0
+    temps int t0, int t1, bool t2, int t3, bool t4, int t5, int t6, bool t7
+  lo.gen.Main.acc.resume:     ; entry
+    t1 = load [$gen + field(0)]
+    t2 = t1 == 3
+    cbr t2, .L.gen.abort_exhausted, .L.gen.check_running
+  .L.gen.check_running:     ; is it running?
+    t3 = load [$gen + field(0)]
+    t4 = t3 == 2
+    cbr t4, .L.gen.abort_reentered, .L.gen.claim
+  .L.gen.abort_exhausted:     ; refuse: exhausted
+    abort lo_abort_generator_exhausted
+  .L.gen.abort_reentered:     ; refuse: re-entered
+    abort lo_abort_generator_running
+  .L.gen.claim:     ; claim it
+    store [$gen + field(0)], 2
+    br .L.gen.restore
+  .L.gen.restore:     ; restore
+    t5 = load [$gen + field(3)]
+    total = t5
+    br .L.gen.dispatch.0
+  .L.gen.dispatch.0:     ; which point?
+    t6 = load [$gen + field(1)]
+    t7 = t6 == 0
+    cbr t7, .L.gen.body, .L.gen.dispatch.1
+  .L.gen.dispatch.1:     ; which point?
+    br .L.gen.deliver.1
+  .L.gen.deliver.1:     ; deliver the sent value
+    $join0 = $input
+    br .L3
+  .L.gen.body:     ; entry
+    total = 0
+    x = 0
+    br .L0
+  .L0:     ; while condition
+    br .L1
+  .L1:     ; while body
+    store [$gen + field(3)], total
+    store [$gen + field(1)], 1
+    store [$gen + field(0)], 1
+    ret total
+  .L3:     ; yield resume
+    x = $join0
+    t0 = total + x
+    total = t0
+    br .L0
+  .L2:     ; while exit
+    store [$gen + field(0)], 3
+    ret 0
+  }
