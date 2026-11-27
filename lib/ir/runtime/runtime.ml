@@ -20,11 +20,8 @@ let call builder ty callee args =
   in
   Ok (builder, Operand.Temp dest)
 
-let alloc builder class_name =
-  call builder TPtr "lo_alloc" [ class_descriptor class_name ]
-
-let prim builder (prim : T.Expr.prim) operands =
-  match (prim, operands) with
+let primitive_call builder (primitive : T.Expr.prim) operands =
+  match (primitive, operands) with
   | String_concat, [ _; _ ] -> call builder TPtr "lo_string_concat" operands
   | String_repeat, [ _; _ ] -> call builder TPtr "lo_string_repeat" operands
   | String_compare, [ _; _ ] -> call builder TInt "lo_string_compare" operands
@@ -54,7 +51,9 @@ module Initialize = struct
     | Ty.String | Ty.Void -> false
 
   let allocate builder class_name =
-    let%bind builder, object_ = alloc builder class_name in
+    let%bind builder, object_ =
+      call builder TPtr "lo_alloc" [ class_descriptor class_name ]
+    in
     let%bind builder =
       Core.List.fold_result
         (Layout.fields (layout builder) class_name)

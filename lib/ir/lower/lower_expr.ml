@@ -29,7 +29,7 @@ let rec lower builder (e : T.Expr.t) =
   | Cond (condition, yes, no) -> lower_cond builder e condition yes no
   | Prim (prim, operands) ->
       let%bind builder, operands = lower_list builder operands in
-      Runtime.prim builder prim operands
+      Runtime.primitive_call builder prim operands
   | Resume _ | Is_done _ -> unsupported_generator ~loc:e.loc
 
 and lower_list builder exprs =
