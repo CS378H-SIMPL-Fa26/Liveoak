@@ -13,6 +13,17 @@ val class_descriptor : Loir.class_name -> Loir.Operand.t
 (** The descriptor [lo_alloc], a cast and [instanceof] identify a class by. A
     class the compiler synthesizes, such as a generator's, has one too. *)
 
+val abort_generator_exhausted : Loir.symbol
+(** Exit 103: resuming a generator that has run off the end of its body. *)
+
+val abort_generator_running : Loir.symbol
+(** Exit 104: resuming a generator from inside its own body. *)
+
+val abort_generator_unstarted : Loir.symbol
+(** Exit 105: sending to a generator that has not been started. Codegen calls
+    these three through an [Abort], so unlike the routines below they appear
+    here as names rather than as something that emits the call. *)
+
 val preamble_object : Liveoak_sema.Global.t -> Loir.Operand.t
 (** The [in], [out] or [err] object the preamble provides. *)
 

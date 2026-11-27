@@ -249,8 +249,13 @@ let loir (ctx : Pass.ctx) ~(level : Level.t) ~(debug : bool) (src : string) :
     else Liveoak_ir.Loir_lower.pass
   in
   let program = checked_program ctx ~level src |> Pass.apply ctx lower in
-  if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
-  else program
+  let program =
+    if debug then Pass.apply ctx Liveoak_ir.Loir_keep_named.pass program
+    else program
+  in
+  (* After Loir_keep_named, so that a debug build's named variables are live
+     across a suspension and therefore still get a field to be read back from. *)
+  Pass.apply ctx Liveoak_ir.Loir_generators.pass program
 
 let assembly (ctx : Pass.ctx) ~(level : Level.t) (src : string) : string =
   loir ctx ~level ~debug:false src

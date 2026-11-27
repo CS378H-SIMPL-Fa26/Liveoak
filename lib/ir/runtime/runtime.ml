@@ -7,6 +7,9 @@ module Global = Liveoak_sema.Global
 
 let class_descriptor name = Operand.Global ("lo.class." ^ name)
 let empty_string = Operand.Global "LO_EMPTY_STRING"
+let abort_generator_exhausted = "lo_abort_generator_exhausted"
+let abort_generator_running = "lo_abort_generator_running"
+let abort_generator_unstarted = "lo_abort_generator_unstarted"
 
 let preamble_object : Global.t -> Operand.t = function
   | In -> Global "lo.preamble.in"

@@ -95,9 +95,17 @@ let analyze cfg =
   in
   let live_in = ref (Label_map.map (fun _ -> Value_set.empty) summaries) in
   let live_out label =
+    (* A Suspend's receive var is written by the resume that lands in its
+       successor, not carried across the suspension, so it dies on that edge. *)
+    let killed =
+      match (block label).terminator with
+      | Suspend { receive = Some var; _ } -> Value_set.singleton (Value.Var var)
+      | _ -> Value_set.empty
+    in
     List.fold_left
       (fun out (edge : Cfg.edge) ->
-        Value_set.union out (Label_map.find edge.target !live_in))
+        Value_set.union out
+          (Value_set.diff (Label_map.find edge.target !live_in) killed))
       Value_set.empty (Cfg.successors cfg label)
   in
   (* A worklist seeded in postorder: successors settle before predecessors. *)

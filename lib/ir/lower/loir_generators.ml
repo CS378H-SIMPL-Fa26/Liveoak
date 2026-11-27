@@ -1,0 +1,465 @@
+(* The generator pass. A generator body becomes three things: a class whose
+   objects hold the suspended state, a factory under the method's original
+   symbol, and a resume function that runs the body. *)
+
+open Loir
+open Operand
+open Instr
+open Terminator
+
+(* The names this pass invents and the protocol it gives a generator object.
+   [.] and [$] cannot appear in a LiveOak identifier, so none of these collide
+   with source names. The linkage names are in [Symbols], the runtime's in
+   [Runtime]; none of this reaches the runtime, which sees a generator as any
+   other class. *)
+
+let body_label = ".L.gen.body"
+let generator_var = "$gen"
+let input_var = "$input"
+let abort_exhausted_label = ".L.gen.abort_exhausted"
+let check_running_label = ".L.gen.check_running"
+let abort_reentered_label = ".L.gen.abort_reentered"
+let claim_label = ".L.gen.claim"
+let restore_label = ".L.gen.restore"
+let dispatch_label index = Printf.sprintf ".L.gen.dispatch.%d" index
+let deliver_label pc = Printf.sprintf ".L.gen.deliver.%d" pc
+
+(* The three fields every generator starts with; a method's own saved variables
+   follow them, which is why these offsets are fixed and the rest computed. *)
+let protocol_fields = [ ("$state", TInt); ("$pc", TInt); ("$resume", TAddr) ]
+let state = Offset.Field 0
+let pc = Offset.Field 1
+let resume_address = Offset.Field 2
+
+(* The value in [state]. [fresh] is zero so that the zero fill [lo_alloc] gives
+   already reads as an unstarted generator. *)
+module State = struct
+  let fresh = 0l
+  let suspended = 1l
+  let running = 2l
+  let finished = 3l
+end
+
+let invariantf fmt =
+  Format.kasprintf
+    (fun message -> failwith ("generator pass invariant violated: " ^ message))
+    fmt
+
+(* A variable needs a field only if it is live where some resume lands: the
+   entry, for the receiver and formals the factory stores, and each suspension's
+   continuation. A suspension's own receive var is excluded, since the resume
+   function delivers it from its input parameter rather than from a field. *)
+let saved_variables (func : Func.t) =
+  match Loir_cfg.build func with
+  | Error _ -> invariantf "%s has no valid control-flow graph" func.name
+  | Ok cfg ->
+      let liveness = Loir_liveness.analyze cfg in
+      let crossing =
+        List.fold_left
+          (fun crossing (block : Block.t) ->
+            match block.terminator with
+            | Suspend { resume; receive; _ } ->
+                let landing = Loir_liveness.live_in liveness resume in
+                Loir_liveness.Value_set.union crossing
+                  (Option.fold ~none:landing
+                     ~some:(fun var ->
+                       Loir_liveness.Value_set.remove
+                         (Loir_liveness.Value.Var var) landing)
+                     receive)
+            | _ -> crossing)
+          (Loir_liveness.live_in liveness (Loir_cfg.entry cfg))
+          func.blocks
+      in
+      List.filter
+        (fun (name, _) ->
+          Loir_liveness.Value_set.mem (Loir_liveness.Value.Var name) crossing)
+        (func.params @ func.locals)
+
+(* The protocol fields come first, so a saved variable's offset is its place in
+   what follows them. *)
+let fields ~saved = protocol_fields @ saved
+
+let field ~saved variable =
+  match
+    Core.List.findi (fields ~saved) ~f:(fun _ (name, _) ->
+        String.equal name variable)
+  with
+  | Some (index, _) -> Offset.Field index
+  | None -> invariantf "no generator field for %s" variable
+
+(* One generator method and what rewriting it takes: the body the lowering
+   produced, the spec naming it, and the variables that cross a suspension and
+   so get fields. *)
+type method_ = { body : Func.t; spec : Generator.t; saved : (var * ty) list }
+
+let of_function (body : Func.t) (spec : Generator.t) =
+  { body; spec; saved = saved_variables body }
+
+(* Blocks accumulate here rather than through [Loir_builder]: this pass places
+   whole blocks it already knows the shape of, and continues the body's own temp
+   numbering so the two do not collide. *)
+type emitter = {
+  mutable temps_rev : (temp * ty) list;
+  mutable next_temp : int;
+  mutable blocks_rev : Block.t list;
+}
+
+let emitter (body : Func.t) =
+  {
+    temps_rev = List.rev body.temps;
+    next_temp = List.length body.temps;
+    blocks_rev = [];
+  }
+
+let temp e ty =
+  let name = "t" ^ string_of_int e.next_temp in
+  e.next_temp <- e.next_temp + 1;
+  e.temps_rev <- (name, ty) :: e.temps_rev;
+  name
+
+let place e ~label ~hint instrs terminator =
+  e.blocks_rev <-
+    { Block.label; hint = Some hint; instrs; terminator } :: e.blocks_rev
+
+let generator = Operand.Var generator_var
+
+(* Storing a pointer into the generator goes through the collector's barrier. *)
+let store ~offset ~ty value =
+  if ty = TPtr then Gc_write_barrier { base = generator; offset; value }
+  else Store { base = generator; offset; value }
+
+let store_state value = store ~offset:state ~ty:TInt (Int value)
+
+(* A generator's fields are compiler-internal, so their debug types are only as
+   precise as the body's source names make them: a saved variable the source
+   declares keeps its declared type, and anything else is described by its
+   machine type. *)
+let field_source_ty method_ name ty : Source.ty =
+  let declared =
+    Option.bind method_.body.source (fun (source : Source.func) ->
+        List.find_opt (fun (v : Source.var) -> v.name = name) source.vars)
+  in
+  match declared with
+  | Some var -> var.ty
+  | None -> (
+      match ty with
+      | TBool -> Bool
+      | TPtr -> Ref "String"
+      | TInt | TAddr | TVoid -> Int)
+
+(* The class the collector traces the generator through: no methods, since
+   resumption goes through the resume address rather than a vtable. *)
+let descriptor method_ =
+  let class_name = Symbols.generator_class method_.spec in
+  {
+    Class.name = class_name;
+    parent = None;
+    fields =
+      List.map
+        (fun (name, ty) : Field.t ->
+          {
+            owner = class_name;
+            name;
+            ty;
+            source = field_source_ty method_ name ty;
+          })
+        (fields ~saved:method_.saved);
+    vtable = [];
+  }
+
+(* The original method keeps its symbol and vtable slot, so dispatch and
+   overriding are unchanged; it now allocates the generator instead of running
+   the body. State and pc start at zero, which reads as Fresh at pc zero, and
+   the locals stay zeroed because the body's entry block assigns their defaults
+   on the first resume. *)
+let factory method_ =
+  let object_ = "t0" in
+  let saved_params =
+    List.filter
+      (fun (variable, _) -> List.mem_assoc variable method_.saved)
+      method_.body.params
+  in
+  let instrs =
+    Call
+      {
+        dest = Some object_;
+        callee = "lo_alloc";
+        args =
+          [ Runtime.class_descriptor (Symbols.generator_class method_.spec) ];
+      }
+    :: Store
+         {
+           base = Temp object_;
+           offset = resume_address;
+           value = Global (Symbols.generator_resume method_.spec);
+         }
+    :: List.map
+         (fun (variable, ty) ->
+           let offset = field ~saved:method_.saved variable in
+           if ty = TPtr then
+             Gc_write_barrier
+               { base = Temp object_; offset; value = Var variable }
+           else Store { base = Temp object_; offset; value = Var variable })
+         saved_params
+  in
+  {
+    Func.name = method_.body.name;
+    params = method_.body.params;
+    locals = [];
+    temps = [ (object_, TPtr) ];
+    ret = TPtr;
+    blocks =
+      [
+        {
+          Block.label = method_.body.name;
+          hint = Some "entry";
+          instrs;
+          terminator = Ret (Some (Temp object_));
+        };
+      ];
+    source = method_.body.source;
+    generator = None;
+  }
+
+(* A [Suspend] the lowering left in the body, numbered from one: zero is the
+   method entry, which is not a suspension. *)
+type suspension = {
+  pc : int;
+  block : label;
+  resume : label;
+  receive : var option;
+}
+
+let suspensions (func : Func.t) =
+  List.filter_map
+    (fun (source : Block.t) ->
+      match source.terminator with
+      | Suspend { resume; receive; _ } -> Some (source.label, resume, receive)
+      | _ -> None)
+    func.blocks
+  |> List.mapi (fun index (block, resume, receive) ->
+      { pc = index + 1; block; resume; receive })
+
+(* Somewhere dispatch may send a resume: one per suspension, plus the entry. *)
+type point = {
+  pc : int;
+  entry : label;
+  continuation : label;
+  receive : var option;
+}
+
+(* The method entry is resumption point zero, so every point has the same
+   shape. A point with nothing to deliver is entered directly, so its entry is
+   the body block itself. *)
+let resumption_points (func : Func.t) =
+  List.map
+    (fun (pc, continuation, receive) ->
+      let entry =
+        match receive with None -> continuation | Some _ -> deliver_label pc
+      in
+      { pc; entry; continuation; receive })
+    ((0, body_label, None)
+    :: List.map
+         (fun (suspension : suspension) ->
+           (suspension.pc, suspension.resume, suspension.receive))
+         (suspensions func))
+
+(* Refuse an exhausted or re-entered generator, then claim it. Running is set
+   before any body statement, so a recursive resume reaches the check. *)
+let prologue e ~entry =
+  let state_is value =
+    let current = temp e TInt in
+    let answer = temp e TBool in
+    ( [
+        Load { dest = current; base = generator; offset = state };
+        Binary { dest = answer; op = Ieq; lhs = Temp current; rhs = Int value };
+      ],
+      Temp answer )
+  in
+  let instrs, is_done = state_is State.finished in
+  place e ~label:entry ~hint:"entry" instrs
+    (Cbr
+       {
+         cond = is_done;
+         if_true = abort_exhausted_label;
+         if_false = check_running_label;
+       });
+  let instrs, is_running = state_is State.running in
+  place e ~label:check_running_label ~hint:"is it running?" instrs
+    (Cbr
+       {
+         cond = is_running;
+         if_true = abort_reentered_label;
+         if_false = claim_label;
+       });
+  List.iter
+    (fun (label, hint, callee) ->
+      place e ~label ~hint [] (Abort { callee; args = [] }))
+    [
+      ( abort_exhausted_label,
+        "refuse: exhausted",
+        Runtime.abort_generator_exhausted );
+      ( abort_reentered_label,
+        "refuse: re-entered",
+        Runtime.abort_generator_running );
+    ];
+  place e ~label:claim_label ~hint:"claim it"
+    [ store_state State.running ]
+    (Br restore_label)
+
+let restore e method_ =
+  let instrs =
+    List.concat_map
+      (fun (variable, ty) ->
+        let kept = temp e ty in
+        [
+          Load
+            {
+              dest = kept;
+              base = generator;
+              offset = field ~saved:method_.saved variable;
+            };
+          Copy { dest = variable; src = Temp kept };
+        ])
+      method_.saved
+  in
+  place e ~label:restore_label ~hint:"restore" instrs (Br (dispatch_label 0))
+
+(* One test per point, the last falling through: n + 1 points need n tests. *)
+let dispatch e points =
+  let last = List.length points - 1 in
+  List.iteri
+    (fun index point ->
+      let instrs, branch =
+        if index = last then ([], Br point.entry)
+        else
+          let stopped_at = temp e TInt in
+          let resuming_here = temp e TBool in
+          ( [
+              Load { dest = stopped_at; base = generator; offset = pc };
+              Binary
+                {
+                  dest = resuming_here;
+                  op = Ieq;
+                  lhs = Temp stopped_at;
+                  rhs = Int (Int32.of_int point.pc);
+                };
+            ],
+            Cbr
+              {
+                cond = Temp resuming_here;
+                if_true = point.entry;
+                if_false = dispatch_label (index + 1);
+              } )
+      in
+      place e ~label:(dispatch_label index) ~hint:"which point?" instrs branch)
+    points
+
+(* Only a receiving yield needs a block of its own: its entry is that block,
+   where every other point's entry is already the body. *)
+let deliveries e points =
+  List.iter
+    (fun point ->
+      Option.iter
+        (fun variable ->
+          place e ~label:point.entry ~hint:"deliver the sent value"
+            [ Copy { dest = variable; src = Operand.Var input_var } ]
+            (Br point.continuation))
+        point.receive)
+    points
+
+(* A suspension saves the variables, records where it stopped and returns the
+   yielded value; running off the end is completion, which releases every
+   pointer the generator still holds. *)
+let body e method_ =
+  let pc_of_block =
+    List.map
+      (fun (suspension : suspension) -> (suspension.block, suspension.pc))
+      (suspensions method_.body)
+  in
+  let save (variable, ty) =
+    store ~offset:(field ~saved:method_.saved variable) ~ty (Var variable)
+  in
+  List.iter
+    (fun (source : Block.t) ->
+      let rewritten =
+        match source.terminator with
+        | Suspend { value; _ } ->
+            let suspending =
+              List.map save method_.saved
+              @ [
+                  store ~offset:pc ~ty:TInt
+                    (Int (Int32.of_int (List.assoc source.label pc_of_block)));
+                  store_state State.suspended;
+                ]
+            in
+            {
+              source with
+              instrs = source.instrs @ suspending;
+              terminator = Ret (Some value);
+            }
+        | Ret None ->
+            let release (variable, ty) =
+              if ty = TPtr then
+                Some
+                  (store ~offset:(field ~saved:method_.saved variable) ~ty Null)
+              else None
+            in
+            let completing =
+              store_state State.finished
+              :: List.filter_map release method_.saved
+            in
+            {
+              source with
+              instrs = source.instrs @ completing;
+              terminator = Ret (Some method_.spec.default);
+            }
+        | Ret (Some _) -> invariantf "%s returns a value" method_.body.name
+        | _ -> source
+      in
+      e.blocks_rev <- rewritten :: e.blocks_rev)
+    method_.body.blocks
+
+let resume method_ =
+  let e = emitter method_.body in
+  let points = resumption_points method_.body in
+  let entry = Symbols.generator_resume method_.spec in
+  prologue e ~entry;
+  restore e method_;
+  dispatch e points;
+  deliveries e points;
+  body e method_;
+  {
+    Func.name = entry;
+    params =
+      [
+        (generator_var, TPtr);
+        (input_var, Option.value method_.spec.input ~default:TInt);
+      ];
+    locals = method_.body.params @ method_.body.locals;
+    temps = List.rev e.temps_rev;
+    ret = method_.body.ret;
+    blocks = List.rev e.blocks_rev;
+    source = None;
+    generator = None;
+  }
+
+let pass : (Loir.t, Loir.t) Liveoak_support.Pass.t =
+  Liveoak_support.Pass.make ~name:"generators"
+    ~sentinel:Liveoak_support.Error_code.E_INTERNAL ~pp:Loir_print.pp
+    ~pp_in:Loir_print.pp (fun (program : Loir.t) ->
+      List.fold_left
+        (fun (rewritten : Loir.t) (func : Func.t) ->
+          match func.generator with
+          | None ->
+              { rewritten with functions = rewritten.functions @ [ func ] }
+          | Some spec ->
+              let method_ = of_function func spec in
+              {
+                rewritten with
+                classes = rewritten.classes @ [ descriptor method_ ];
+                functions =
+                  rewritten.functions @ [ factory method_; resume method_ ];
+              })
+        { program with functions = [] }
+        program.functions)

@@ -5,7 +5,8 @@
 
     A [Keep_alive]'s variables are read by its block's exit rather than where
     the instruction stands, so they are still live at the terminator, a [Ret] or
-    an [Abort] whose runtime call is a safepoint. *)
+    an [Abort] whose runtime call is a safepoint. A [Suspend]'s receive var dies
+    on the edge to its resume block, which is where it is written. *)
 
 module Value : sig
   type t = Var of Loir.var | Temp of Loir.temp
