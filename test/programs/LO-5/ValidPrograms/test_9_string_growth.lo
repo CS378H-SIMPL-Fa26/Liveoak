@@ -1,0 +1,45 @@
+// good test case
+// FSD test 5: a gen String keeps a class-typed local and grows a String across
+// 10,000 yields, so collections run while the suspended frame holds pointers.
+// main method return value: 1
+// Author: Liveoak team (Fall 2026)
+
+class Step (int n;) [
+    Step(int start) {
+        n = start;
+    }
+] {
+    int get() {
+        return n;
+    }
+}
+
+class Main () {
+    int main() {
+        gen String g;
+        String last, s;
+        g = this.grow();
+        s = g.next();
+        while ((! g.done())) {
+            last = s;
+            s = g.next();
+        }
+        if ((last = ("a" * 10000))) {
+            return 1;
+        } else {
+            return 0;
+        }
+    }
+
+    gen String grow() {
+        String s;
+        Step step;
+        int i;
+        step = new Step(1);
+        while ((i < 10000)) {
+            s = (s + "a");
+            yield s;
+            i = (i + step.get());
+        }
+    }
+}
