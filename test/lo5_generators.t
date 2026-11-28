@@ -17,7 +17,7 @@ write barrier on each save and the null-release at completion.
   }
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_7_pointer_liveness.lo | grep -c 'lo_gc_write_barrier'
-  9
+  6
 
 The original method keeps its symbol and vtable slot, so dispatch and
 overriding are unchanged; it now allocates the generator and stores the
@@ -86,7 +86,6 @@ completion: Done, every pointer field nulled, and the yielded type's default.
     t0 = i < hi
     cbr t0, .L1, .L2
   .L1:     ; while body
-    store [$gen + field(3)], lo
     store [$gen + field(4)], hi
     store [$gen + field(5)], i
     store [$gen + field(1)], 1

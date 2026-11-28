@@ -47,35 +47,16 @@ let invariantf fmt =
     (fun message -> failwith ("generator pass invariant violated: " ^ message))
     fmt
 
-(* A variable needs a field only if it is live where some resume lands: the
-   entry, for the receiver and formals the factory stores, and each suspension's
-   continuation. A suspension's own receive var is excluded, since the resume
-   function delivers it from its input parameter rather than from a field. *)
-let saved_variables (func : Func.t) =
-  match Loir_cfg.build func with
-  | Error _ -> invariantf "%s has no valid control-flow graph" func.name
-  | Ok cfg ->
-      let liveness = Loir_liveness.analyze cfg in
-      let crossing =
-        List.fold_left
-          (fun crossing (block : Block.t) ->
-            match block.terminator with
-            | Suspend { resume; receive; _ } ->
-                let landing = Loir_liveness.live_in liveness resume in
-                Loir_liveness.Value_set.union crossing
-                  (Option.fold ~none:landing
-                     ~some:(fun var ->
-                       Loir_liveness.Value_set.remove
-                         (Loir_liveness.Value.Var var) landing)
-                     receive)
-            | _ -> crossing)
-          (Loir_liveness.live_in liveness (Loir_cfg.entry cfg))
-          func.blocks
-      in
-      List.filter
-        (fun (name, _) ->
-          Loir_liveness.Value_set.mem (Loir_liveness.Value.Var name) crossing)
-        (func.params @ func.locals)
+(* What a resume landing at [label] needs back from the generator: the
+   variables live there, less a receive var, which the resume function delivers
+   from its input parameter rather than from a field. *)
+let landing_needs liveness (func : Func.t) label ~receive =
+  let live = Loir_liveness.live_in liveness label in
+  List.filter
+    (fun (name, _) ->
+      (not (Option.equal String.equal receive (Some name)))
+      && Loir_liveness.Value_set.mem (Loir_liveness.Value.Var name) live)
+    (func.params @ func.locals)
 
 (* The protocol fields come first, so a saved variable's offset is its place in
    what follows them. *)
@@ -90,12 +71,43 @@ let field ~saved variable =
   | None -> invariantf "no generator field for %s" variable
 
 (* One generator method and what rewriting it takes: the body the lowering
-   produced, the spec naming it, and the variables that cross a suspension and
-   so get fields. *)
-type method_ = { body : Func.t; spec : Generator.t; saved : (var * ty) list }
+   produced, the spec naming it, what each place a resume lands needs, keyed by
+   its label (the body's entry, and each suspension's continuation), and the
+   variables some landing needs, which therefore get fields. *)
+type method_ = {
+  body : Func.t;
+  spec : Generator.t;
+  needs : (label * (var * ty) list) list;
+  saved : (var * ty) list;
+}
 
 let of_function (body : Func.t) (spec : Generator.t) =
-  { body; spec; saved = saved_variables body }
+  match Loir_cfg.build body with
+  | Error _ -> invariantf "%s has no valid control-flow graph" body.name
+  | Ok cfg ->
+      let liveness = Loir_liveness.analyze cfg in
+      let landings =
+        (Loir_cfg.entry cfg, None)
+        :: List.filter_map
+             (fun (block : Block.t) ->
+               match block.terminator with
+               | Suspend { resume; receive; _ } -> Some (resume, receive)
+               | _ -> None)
+             body.blocks
+      in
+      let needs =
+        List.map
+          (fun (label, receive) ->
+            (label, landing_needs liveness body label ~receive))
+          landings
+      in
+      let saved =
+        List.filter
+          (fun (name, _) ->
+            List.exists (fun (_, needed) -> List.mem_assoc name needed) needs)
+          (body.params @ body.locals)
+      in
+      { body; spec; needs; saved }
 
 (* Blocks accumulate here rather than through [Loir_builder]: this pass places
    whole blocks it already knows the shape of, and continues the body's own temp
@@ -390,9 +402,11 @@ let deliveries e points =
         point.receive)
     points
 
-(* A suspension saves the variables, records where it stopped and returns the
-   yielded value; running off the end is completion, which releases every
-   pointer the generator still holds. *)
+(* A suspension saves what its own landing needs, records where it stopped and
+   returns the yielded value. A field it leaves alone may hold a stale value,
+   which is safe: a resume from here reassigns that variable before reading it.
+   Running off the end is completion, which releases every pointer the
+   generator still holds. *)
 let body e method_ =
   let pc_of_block =
     List.map
@@ -406,9 +420,9 @@ let body e method_ =
     (fun (source : Block.t) ->
       let rewritten =
         match source.terminator with
-        | Suspend { value; _ } ->
+        | Suspend { value; resume; _ } ->
             let suspending =
-              List.map save method_.saved
+              List.map save (List.assoc resume method_.needs)
               @ [
                   store ~offset:pc ~ty:TInt
                     (Int (Int32.of_int (List.assoc source.label pc_of_block)));
