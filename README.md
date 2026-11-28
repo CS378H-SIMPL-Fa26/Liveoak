@@ -44,8 +44,9 @@ semantics.
 dune exec -- liveoakc interpret -lo5 test/examples/lo5/range_sum.lo  # exit 10
 ```
 
-`compile`, `asm` and the native commands reject generator programs until
-generator lowering lands.
+`compile`, `asm` and the native commands take `-lo5` too: a LOIR-to-LOIR
+pass turns each generator into ordinary classes and functions before either
+backend runs.
 
 ## Course Docker environment
 
