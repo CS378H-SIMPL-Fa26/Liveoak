@@ -155,6 +155,15 @@ let function_ (source : Loir.Func.t) =
         operand frame cond
         @ Body.if_ (emit (None :: context) yes) (emit (None :: context) no)
     | Br target -> [ "br " ^ string_of_int (branch_depth target context) ]
+    | Switch (value, cases, default) ->
+        let depth target = string_of_int (branch_depth target context) in
+        operand frame value
+        @ [
+            (* The default comes last in the label list. *)
+            "br_table {"
+            ^ String.concat ", " (List.map depth (cases @ [ default ]))
+            ^ "}";
+          ]
     | Ret (_, value) ->
         Option.fold ~none:[]
           ~some:(fun value ->

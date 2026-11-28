@@ -104,6 +104,9 @@ module Terminator : sig
         (** Yields [value] and stops; a resume continues at [resume], with any
             sent value delivered to [receive]. The generator pass replaces it.
         *)
+    | Switch of { value : Operand.t; cases : label list; default : label }
+        (** Continues at the [value]th of [cases], counting from zero, or at
+            [default] when [value] is outside them. *)
 end
 
 module Block : sig

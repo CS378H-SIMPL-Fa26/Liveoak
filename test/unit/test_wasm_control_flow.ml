@@ -85,6 +85,12 @@ let instruction m : L.Instr.t -> unit = function
       Hashtbl.replace m.temps dest result
   | _ -> failwith "unsupported fixture instruction"
 
+(* The label a switch on [value] continues at. *)
+let selected m value cases default =
+  let index = Int32.to_int (operand m value) in
+  if index < 0 then default
+  else Option.value ~default (List.nth_opt cases index)
+
 let actions m label instrs =
   m.fuel <- m.fuel - 1;
   if m.fuel < 0 then failwith "fixture did not terminate";
@@ -106,6 +112,7 @@ let run_cfg f params =
         raise (Returned (Option.fold ~none:0l ~some:(operand m) value))
     | Abort _ -> failwith "unexpected fixture abort"
     | Suspend _ -> failwith "unexpected fixture suspend"
+    | Switch { value; cases; default } -> run (selected m value cases default)
   in
   try run (List.hd f.blocks).label
   with Returned value -> (value, List.rev m.trace)
@@ -124,6 +131,8 @@ let run_structured body params =
         again ()
     | If (cond, yes, no) -> run (if operand m cond <> 0l then yes else no)
     | Br target -> raise (Branch target)
+    | Switch (value, cases, default) ->
+        raise (Branch (selected m value cases default))
     | Ret (_, value) ->
         raise (Returned (Option.fold ~none:0l ~some:(operand m) value))
     | Abort _ -> failwith "unexpected structured abort"
@@ -138,7 +147,7 @@ let all_actions body =
     | Flow.Actions (label, _) -> [ label ]
     | Block (_, body) | Loop (_, body) -> List.concat_map collect body
     | If (_, yes, no) -> List.concat_map collect (yes @ no)
-    | Br _ | Ret _ | Abort _ -> []
+    | Br _ | Switch _ | Ret _ | Abort _ -> []
   in
   List.concat_map collect body
 
@@ -364,6 +373,60 @@ let () =
   check
     (List.length repaired.locals = List.length triple.locals + 1)
     "three-entry SCC did not get exactly one selector";
+  (* A switch's targets all become enclosing labels, whether it picks a case,
+     shares one target between cases or falls to its default, and whether its
+     targets join again or continue a loop. Lowering it to a chain of tests
+     instead must run the same blocks in the same order. *)
+  let switch value cases default =
+    L.Terminator.Switch { value; cases; default }
+  in
+  let flat =
+    declarations "flat_switch"
+      [
+        block "entry" (switch (Var "limit") [ "zero"; "one"; "zero" ] "other");
+        block ~instrs:[ copy "score" (int 10) ] "zero" (Br "exit");
+        block ~instrs:[ copy "score" (int 20) ] "one" (Br "exit");
+        block ~instrs:[ copy "score" (int 30) ] "other" (Br "exit");
+        finish;
+      ]
+  in
+  let looped =
+    declarations "looped_switch"
+      [
+        block "entry" (Br "header");
+        block
+          ~instrs:[ binary "more" Ilt (Var "i") (Var "limit") ]
+          "header"
+          (branch (Temp "more") "body" "exit");
+        block "body" (switch (Var "i") [ "first"; "second" ] "rest");
+        block ~instrs:(increment 1) "first" (Br "header");
+        block ~instrs:(increment 10) "second" (Br "header");
+        block ~instrs:(increment 100) "rest" (Br "header");
+        finish;
+      ]
+  in
+  List.iter
+    (fun f ->
+      ignore (verify f inputs);
+      let chained = Liveoak_ir.Loir_switch.func f in
+      check
+        (List.for_all
+           (fun (b : L.Block.t) ->
+             match b.terminator with Switch _ -> false | _ -> true)
+           chained.blocks)
+        "Loir_switch left a switch";
+      let labels =
+        S.of_list (List.map (fun (b : L.Block.t) -> b.label) f.blocks)
+      in
+      List.iter
+        (fun params ->
+          let value, trace = run_cfg chained params in
+          check
+            ((value, List.filter (fun l -> S.mem l labels) trace)
+            = run_cfg f params)
+            "Loir_switch changed execution")
+        inputs)
+    [ flat; looped ];
   (match Repair.func { normal_loop with blocks = [] } with
   | Error [ Cfg.Empty_function _ ] -> ()
   | _ -> failwith "empty CFG was not rejected");

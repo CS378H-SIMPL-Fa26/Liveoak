@@ -197,6 +197,10 @@ let func (original : Loir.Func.t) =
                     Cbr { cond; if_true; if_false }
                 | Suspend { value; resume; receive } ->
                     Suspend { value; resume = target resume; receive }
+                | Switch { value; cases; default } ->
+                    let cases = List.map target cases in
+                    let default = target default in
+                    Switch { value; cases; default }
                 | (Ret _ | Abort _) as terminal -> terminal
               in
               { block with terminator })

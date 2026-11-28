@@ -3,7 +3,13 @@
 module Label_set : Set.S with type elt = Loir.label
 module Label_map : Map.S with type key = Loir.label
 
-type edge_kind = Unconditional | True_branch | False_branch
+type edge_kind =
+  | Unconditional
+  | True_branch
+  | False_branch
+  | Case of int
+  | Default
+
 type edge = { source : Loir.label; target : Loir.label; kind : edge_kind }
 
 type node = {

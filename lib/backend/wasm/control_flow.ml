@@ -10,12 +10,15 @@ type t =
   | Loop of Loir.label * t list
   | If of Loir.Operand.t * t list * t list
   | Br of Loir.label
+  | Switch of Loir.Operand.t * Loir.label list * Loir.label
   | Ret of Loir.label * Loir.Operand.t option
   | Abort of Loir.label * Loir.symbol * Loir.Operand.t list
 
 (* Norman Ramsey, Beyond Relooper (ICFP 2022), section 5. Forward joins
    follow enclosing blocks; backedges continue loops. Other successors are
-   placed inline. Unlike a dispatcher, this does no dynamic label selection. *)
+   placed inline. Unlike a dispatcher, this does no dynamic label selection.
+   A switch's [br_table] can only name enclosing labels, so each block it
+   reaches by a forward edge is treated as a join, which gives it one. *)
 let of_cfg cfg =
   let dom = Dom.compute cfg in
   match Dom.irreducible_edges cfg dom with
@@ -50,8 +53,19 @@ let of_cfg cfg =
                   else S.add edge.source sources)
                 S.empty incoming
             in
+            let switched =
+              List.exists
+                (fun (edge : Cfg.edge) ->
+                  (not (backward edge.source label))
+                  &&
+                  match (Option.get (Cfg.find_node cfg edge.source)).block with
+                  | { terminator = Switch _; _ } -> true
+                  | _ -> false)
+                incoming
+            in
             let merges =
-              if S.cardinal forward_sources > 1 then S.add label merges
+              if S.cardinal forward_sources > 1 || switched then
+                S.add label merges
               else merges
             in
             (headers, merges))
@@ -77,6 +91,8 @@ let of_cfg cfg =
                     [ If (cond, branch label if_true, branch label if_false) ]
               | Ret value -> [ Ret (label, value) ]
               | Abort { callee; args } -> [ Abort (label, callee, args) ]
+              | Switch { value; cases; default } ->
+                  [ Switch (value, cases, default) ]
               | Suspend _ ->
                   invalid_arg
                     "wasm control flow: a suspension survived the generator \

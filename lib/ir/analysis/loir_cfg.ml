@@ -2,7 +2,13 @@ open Loir
 module Label_set = Set.Make (String)
 module Label_map = Map.Make (String)
 
-type edge_kind = Unconditional | True_branch | False_branch
+type edge_kind =
+  | Unconditional
+  | True_branch
+  | False_branch
+  | Case of int
+  | Default
+
 type edge = { source : label; target : label; kind : edge_kind }
 
 type node = {
@@ -38,6 +44,11 @@ let edges_of_terminator source = function
       ]
   | Suspend { resume; _ } ->
       [ { source; target = resume; kind = Unconditional } ]
+  | Switch { cases; default; _ } ->
+      List.mapi
+        (fun index target -> { source; target; kind = Case index })
+        cases
+      @ [ { source; target = default; kind = Default } ]
   | Ret _ | Abort _ -> []
 
 let graph_orders nodes entry =
@@ -189,6 +200,8 @@ let pp_edge ppf edge =
     | Unconditional -> ""
     | True_branch -> "true:"
     | False_branch -> "false:"
+    | Case index -> string_of_int index ^ ":"
+    | Default -> "default:"
   in
   Format.fprintf ppf "%s%s" kind edge.target
 

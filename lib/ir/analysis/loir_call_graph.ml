@@ -126,7 +126,7 @@ let address_taken (program : Loir.t) functions =
   let terminator_operands : Terminator.t -> Operand.t list = function
     | Br _ | Ret None -> []
     | Cbr { cond; _ } -> [ cond ]
-    | Ret (Some value) | Suspend { value; _ } -> [ value ]
+    | Ret (Some value) | Suspend { value; _ } | Switch { value; _ } -> [ value ]
     | Abort { args; _ } -> args
   in
   let add targets = function
@@ -198,7 +198,7 @@ let site_for_terminator functions point = function
           may_gc = true;
           returns = false;
         }
-  | Br _ | Cbr _ | Ret _ | Suspend _ -> None
+  | Br _ | Cbr _ | Ret _ | Suspend _ | Switch _ -> None
 
 let collect_callsites program functions =
   let indirect = address_taken program functions in

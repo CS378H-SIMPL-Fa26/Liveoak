@@ -23,13 +23,16 @@ let pp_error formatter error =
   Format.fprintf formatter "native code generation in %s: %a"
     error.function_name Prepared_function.pp_error error.cause
 
+(* x86-64 has no multiway branch the selector knows, so a switch becomes a
+   chain of comparisons first. *)
 let prepare (p : Liveoak_ir.Loir.t) =
   Core.Result.all
     (List.map
        (fun (func : Liveoak_ir.Loir.Func.t) ->
          Result.map_error
            (fun cause -> { function_name = func.name; cause })
-           (Prepared_function.create ~literals:p.literals func))
+           (Prepared_function.create ~literals:p.literals
+              (Liveoak_ir.Loir_switch.func func)))
        p.functions)
 
 let linear_scan prepared =

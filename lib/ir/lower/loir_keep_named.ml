@@ -7,7 +7,7 @@ let func (f : Loir.Func.t) =
         match b.terminator with
         | Ret _ | Abort _ | Suspend _ ->
             { b with instrs = b.instrs @ [ Loir.Instr.Keep_alive named ] }
-        | Br _ | Cbr _ -> b
+        | Br _ | Cbr _ | Switch _ -> b
       in
       { f with blocks = List.map block f.blocks }
 

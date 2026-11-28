@@ -86,6 +86,9 @@ let string_of_terminator = function
   | Suspend { value; resume; receive } ->
       Printf.sprintf "suspend %s, %s%s" (string_of_operand value) resume
         (match receive with None -> "" | Some var -> ", -> " ^ var)
+  | Switch { value; cases; default } ->
+      Printf.sprintf "switch %s, [%s], %s" (string_of_operand value)
+        (String.concat ", " cases) default
 
 let pp_block ppf ({ label; hint; instrs; terminator } : Block.t) =
   (match hint with

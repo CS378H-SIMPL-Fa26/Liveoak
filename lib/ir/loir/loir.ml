@@ -72,6 +72,7 @@ module Terminator = struct
     | Ret of Operand.t option
     | Abort of { callee : symbol; args : Operand.t list }
     | Suspend of { value : Operand.t; resume : label; receive : var option }
+    | Switch of { value : Operand.t; cases : label list; default : label }
 end
 
 module Block = struct
