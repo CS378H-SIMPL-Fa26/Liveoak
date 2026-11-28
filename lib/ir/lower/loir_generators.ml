@@ -427,12 +427,25 @@ let point_entries e method_ points =
           (Br point.continuation))
     points
 
-(* A suspension saves what its own landing needs, records where it stopped and
-   returns the yielded value. A field it leaves alone may hold a stale value,
-   which is safe: a resume from here reassigns that variable before reading it.
-   Running off the end is completion, which releases every pointer the
-   generator still holds. *)
+(* The variables the body assigns. Every local is assigned at least by the
+   entry block's default, so the rest are formals the body only reads, such as
+   the receiver: their fields keep what the factory stored, and saving them
+   again would only rewrite the same value. *)
+let assigned (func : Func.t) =
+  List.concat_map
+    (fun (block : Block.t) ->
+      List.filter_map
+        (function Copy { dest; _ } -> Some dest | _ -> None)
+        block.instrs)
+    func.blocks
+
+(* A suspension saves what its own landing needs and the body may have changed,
+   records where it stopped and returns the yielded value. A field it leaves
+   alone may hold a stale value, which is safe: a resume from here reassigns
+   that variable before reading it. Running off the end is completion, which
+   releases every pointer the generator still holds. *)
 let body e method_ =
+  let assigned = assigned method_.body in
   let pc_of_block =
     List.map
       (fun (suspension : suspension) -> (suspension.block, suspension.pc))
@@ -447,7 +460,10 @@ let body e method_ =
         match source.terminator with
         | Suspend { value; resume; _ } ->
             let suspending =
-              List.map save (List.assoc resume method_.needs)
+              List.filter_map
+                (fun ((variable, _) as saved) ->
+                  if List.mem variable assigned then Some (save saved) else None)
+                (List.assoc resume method_.needs)
               @ [
                   store ~offset:pc ~ty:TInt
                     (Int (Int32.of_int (List.assoc source.label pc_of_block)));
