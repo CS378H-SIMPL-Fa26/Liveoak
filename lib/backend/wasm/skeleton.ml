@@ -17,6 +17,9 @@ let entry_points =
     ("lo_gc_write_barrier", 3, 0);
     ("lo_gc_register_static", 1, 0);
     ("lo_abort_null_receiver", 2, 0);
+    ("lo_abort_generator_exhausted", 0, 0);
+    ("lo_abort_generator_running", 0, 0);
+    ("lo_abort_generator_unstarted", 0, 0);
     ("lo_cast_check", 2, 1);
     ("lo_instanceof", 2, 1);
     ("lo_string_new", 2, 1);

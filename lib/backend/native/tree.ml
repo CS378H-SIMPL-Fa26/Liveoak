@@ -95,7 +95,8 @@ let read_counts (f : Loir.Func.t) =
       | Loir.Terminator.Br _ | Ret None -> ()
       | Cbr { cond; _ } -> read cond
       | Ret (Some operand) -> read operand
-      | Abort { args; _ } -> List.iter read args)
+      | Abort { args; _ } -> List.iter read args
+      | Suspend { value; _ } -> read value)
     f.blocks;
   fun name -> Option.value (Hashtbl.find_opt counts name) ~default:0
 
@@ -175,6 +176,8 @@ let build_block ~ty_of_var ~ty_of_temp ~reads (block : Loir.Block.t) =
     block.instrs;
   let exit =
     match block.terminator with
+    | Suspend _ ->
+        invalid_arg "native selection: a suspension survived the generator pass"
     | Loir.Terminator.Br label ->
         flush ();
         Jump label

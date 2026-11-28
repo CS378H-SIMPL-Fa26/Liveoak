@@ -1,0 +1,21 @@
+// send evaluates its argument before it checks the receiver, as a method call
+// does, so the argument's output appears before the null-receiver abort.
+// expected output: f
+
+class Main () {
+    int main() {
+        gen (int) int g;
+        g = null;
+        return g.send(this.f());
+    }
+
+    int f() {
+        out.print_string("f");
+        return 1;
+    }
+
+    gen (int) int acc() {
+        int x;
+        x = yield 0;
+    }
+}

@@ -81,6 +81,7 @@ let program : L.Class.t list * L.Func.t =
       params = [ ("this", TPtr); ("scale", TInt) ];
       locals = [ ("total", TInt); ("g", TPtr); ("join$0", TInt) ];
       temps = [];
+      generator = None;
       ret = TInt;
       blocks = [];
       source =

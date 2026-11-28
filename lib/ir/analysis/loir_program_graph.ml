@@ -1,5 +1,4 @@
 open Loir
-
 module Function_map = Map.Make (String)
 
 type error =
@@ -7,10 +6,7 @@ type error =
   | Missing_entry of symbol
   | Invalid_cfg of { function_name : symbol; error : Loir_cfg.error }
 
-type t = {
-  cfgs : Loir_cfg.t Function_map.t;
-  call_graph : Loir_call_graph.t;
-}
+type t = { cfgs : Loir_cfg.t Function_map.t; call_graph : Loir_call_graph.t }
 
 let build (program : Loir.t) =
   let cfgs, names, errors_rev =
@@ -37,7 +33,8 @@ let build (program : Loir.t) =
               if duplicate then cfgs else Function_map.add func.name cfg cfgs
             in
             (cfgs, names, errors))
-      (Function_map.empty, Function_map.empty, []) program.functions
+      (Function_map.empty, Function_map.empty, [])
+      program.functions
   in
   let errors_rev =
     if Function_map.mem Symbols.start names then errors_rev
@@ -47,7 +44,10 @@ let build (program : Loir.t) =
   else Ok { cfgs; call_graph = Loir_call_graph.build program }
 
 let cfgs graph = graph.cfgs
-let find_cfg graph function_name = Function_map.find_opt function_name graph.cfgs
+
+let find_cfg graph function_name =
+  Function_map.find_opt function_name graph.cfgs
+
 let call_graph graph = graph.call_graph
 
 let pp_error ppf = function
@@ -55,5 +55,5 @@ let pp_error ppf = function
       Format.fprintf ppf "duplicate function symbol %s" name
   | Missing_entry name -> Format.fprintf ppf "missing program entry %s" name
   | Invalid_cfg { function_name; error } ->
-      Format.fprintf ppf "invalid CFG for %s: %a" function_name Loir_cfg.pp_error
-        error
+      Format.fprintf ppf "invalid CFG for %s: %a" function_name
+        Loir_cfg.pp_error error

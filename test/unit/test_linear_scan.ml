@@ -41,6 +41,7 @@ let func blocks : L.Func.t =
     temps = [];
     ret = L.TVoid;
     source = None;
+    generator = None;
     blocks;
   }
 
@@ -235,6 +236,7 @@ let () =
         temps = [ ("sum", L.TInt) ];
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   let liveness = Prepared.liveness prepared in
@@ -368,6 +370,7 @@ let () =
         temps = [ ("t", L.TInt) ];
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   let allocation = allocate prepared in
@@ -473,6 +476,7 @@ let () =
         temps = temps ("r" :: names);
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   let allocation =
@@ -517,6 +521,7 @@ let () =
         temps = temps [ "q"; "r" ];
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   let allocation =
@@ -567,6 +572,7 @@ let () =
         temps = temps [ "x"; "y" ];
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   check (List.length (ranges prepared "x") = 2) "x has no hole";
@@ -620,6 +626,7 @@ let () =
         temps = ("c", L.TBool) :: temps [ "i"; "r" ];
         ret = L.TInt;
         source = None;
+        generator = None;
       }
   in
   let allocation =

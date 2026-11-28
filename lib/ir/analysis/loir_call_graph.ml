@@ -122,7 +122,10 @@ let site_for_instr program functions point = function
         {
           point;
           kind = Virtual;
-          targets = virtual_targets program functions dispatch;
+          targets =
+            (match dispatch with
+            | Some dispatch -> virtual_targets program functions dispatch
+            | None -> Target_set.empty);
           may_gc = true;
           returns = true;
         }
@@ -158,7 +161,7 @@ let site_for_terminator functions point = function
           may_gc = true;
           returns = false;
         }
-  | Br _ | Cbr _ | Ret _ -> None
+  | Br _ | Cbr _ | Ret _ | Suspend _ -> None
 
 let collect_callsites program functions =
   List.concat_map

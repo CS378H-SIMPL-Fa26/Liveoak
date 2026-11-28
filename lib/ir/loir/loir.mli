@@ -24,9 +24,10 @@ type virtual_dispatch = {
   slot : int;
 }
 (** Static information retained at an indirect call site for whole-program
-    analyses. The runtime still selects the implementation from the receiver's
-    vtable; this record only bounds the implementations that may occupy the
-    selected slot. *)
+    analyses. [None] where no vtable is involved, as when a generator resumes
+    through the address it carries. The runtime still selects the implementation
+    from the receiver's vtable; this record only bounds the implementations that
+    may occupy the selected slot. *)
 
 (** [Field] and [Slot] carry logical indices, not byte offsets. [Descriptor] and
     [Field] use an object base; [Vtable] uses a descriptor base; [Slot] uses a
@@ -68,7 +69,7 @@ module Instr : sig
         dest : temp option;
         callee : Operand.t;
         args : Operand.t list;
-        dispatch : virtual_dispatch;
+        dispatch : virtual_dispatch option;
       }
     | Nullcheck of { ptr : Operand.t; method_name : method_name }
     | Source_line of int
@@ -79,12 +80,30 @@ module Instr : sig
             root, until the function leaves ([Loir_keep_named]). *)
 end
 
+module Generator : sig
+  (** Carried by a [Func] that is a generator method: who it belongs to, and the
+      protocol types its lowered signature no longer records. *)
+
+  type t = {
+    owner : class_name;
+    method_name : method_name;
+    input : ty option;
+    default : Operand.t;
+        (** What a completed generator returns: the default of the yielded type,
+            which the lowered [Func.ret] cannot distinguish. *)
+  }
+end
+
 module Terminator : sig
   type t =
     | Br of label
     | Cbr of { cond : Operand.t; if_true : label; if_false : label }
     | Ret of Operand.t option
     | Abort of { callee : symbol; args : Operand.t list }
+    | Suspend of { value : Operand.t; resume : label; receive : var option }
+        (** Yields [value] and stops; a resume continues at [resume], with any
+            sent value delivered to [receive]. The generator pass replaces it.
+        *)
 end
 
 module Block : sig
@@ -151,6 +170,9 @@ module Func : sig
     source : Source.func option;
         (** [None] for a function the compiler makes up. The [locals] that
             [source] does not name are join variables lowering made. *)
+    generator : Generator.t option;
+        (** Set on a generator method's body, which carries [Suspend]
+            terminators until the generator pass rewrites it. *)
   }
 end
 

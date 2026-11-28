@@ -1,0 +1,17 @@
+// Sending to a generator before the first next() aborts with 105: it is
+// suspended at no yield, so the value has nowhere to be delivered.
+
+class Main () {
+    int main() {
+        gen (int) int g;
+        g = this.acc();
+        return g.send(5);
+    }
+
+    gen (int) int acc() {
+        int x;
+        while (true) {
+            x = yield x;
+        }
+    }
+}

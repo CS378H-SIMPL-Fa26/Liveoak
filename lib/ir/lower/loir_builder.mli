@@ -20,9 +20,10 @@ val source_ty : Liveoak_frontend.Ty.t -> Loir.Source.ty
 (** A declared type as debug information describes it; nothing is declared null
     or void. *)
 
-val create : Layout.t -> name:Loir.symbol -> t
-(** A builder for the function [name], with the entry block open under [name] as
-    its label. *)
+val create : ?entry_label:Loir.label -> Layout.t -> name:Loir.symbol -> t
+(** A builder for the function [name], with the entry block open under
+    [entry_label], or under [name] itself when that is not given. A generator
+    body is labelled so that the generator pass can branch to it. *)
 
 val layout : t -> Layout.t
 (** The layout the function is being built against. *)
@@ -51,6 +52,7 @@ val finish :
   locals:(Loir.var * Loir.ty) list ->
   ret:Loir.ty ->
   source:Loir.Source.func option ->
+  generator:Loir.Generator.t option ->
   (Loir.Func.t, Lower_error.t) result
 (** The finished function, with [locals] extended by those [fresh_local] made,
     or [Unfinished_block] if a block is still open. *)

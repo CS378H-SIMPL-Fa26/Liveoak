@@ -186,6 +186,9 @@ let lookup bindings name =
   | None -> invalid_arg ("instruction selection: undeclared " ^ name)
 
 let func ~literals (f : Loir.Func.t) =
+  if Option.is_some f.generator then
+    Liveoak_support.Diag.errorf ~code:E_INTERNAL
+      "native: the generator pass has not run on %s" f.name;
   let registers =
     {
       next = 0;

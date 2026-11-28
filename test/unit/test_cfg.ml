@@ -9,15 +9,7 @@ let block ?(instrs = []) label terminator : Block.t =
 
 let func ?(params = []) ?(locals = []) ?(temps = []) ?(ret = TVoid) name blocks
     : Func.t =
-  {
-    name;
-    params;
-    locals;
-    temps;
-    ret;
-    blocks;
-    source = None;
-  }
+  { name; params; locals; temps; ret; blocks; source = None; generator = None }
 
 let return_block name = block name (Terminator.Ret None)
 
@@ -170,7 +162,7 @@ let call_graph_program () =
             dest = None;
             callee = Operand.Temp "callee";
             args = [ Operand.Var "a" ];
-            dispatch;
+            dispatch = Some dispatch;
           };
         Call { dest = Some "object"; callee = "lo_alloc"; args = [] };
         Gc_write_barrier
@@ -303,7 +295,7 @@ class Cat extends Animal () [ Cat() { super(); } ] {
       program.functions
   in
   (match dispatches with
-  | [ dispatch ] ->
+  | [ Some dispatch ] ->
       assert (dispatch.receiver_class = "Animal");
       assert (dispatch.method_owner = "Animal");
       assert (dispatch.method_name = "speak");

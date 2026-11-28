@@ -1,0 +1,33 @@
+// A pointer local and the receiver both live across a suspension, so both keep
+// a field and a write barrier; a pointer that is dead there keeps neither.
+// main method return value: 0
+
+class Main () {
+    int main() {
+        gen String g;
+        String s;
+        int i;
+        g = this.pieces();
+        s = "";
+        i = 0;
+        while ((i < 3)) {
+            s = (s + g.next());
+            i = (i + 1);
+        }
+        out.print_string(s);
+        return 0;
+    }
+
+    gen String pieces() {
+        String part;
+        part = "a";
+        yield part;
+        part = (part + "b");
+        yield part;
+        yield this.tag();
+    }
+
+    String tag() {
+        return "c";
+    }
+}

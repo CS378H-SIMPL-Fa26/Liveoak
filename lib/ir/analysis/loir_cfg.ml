@@ -1,10 +1,8 @@
 open Loir
-
 module Label_set = Set.Make (String)
 module Label_map = Map.Make (String)
 
 type edge_kind = Unconditional | True_branch | False_branch
-
 type edge = { source : label; target : label; kind : edge_kind }
 
 type node = {
@@ -38,6 +36,8 @@ let edges_of_terminator source = function
         { source; target = if_true; kind = True_branch };
         { source; target = if_false; kind = False_branch };
       ]
+  | Suspend { resume; _ } ->
+      [ { source; target = resume; kind = Unconditional } ]
   | Ret _ | Abort _ -> []
 
 let graph_orders nodes entry =
@@ -89,7 +89,9 @@ let build (func : Func.t) =
         List.fold_left
           (fun errors edge ->
             if Label_map.mem edge.target block_index then errors
-            else Missing_target { source = edge.source; target = edge.target } :: errors)
+            else
+              Missing_target { source = edge.source; target = edge.target }
+              :: errors)
           errors_rev all_edges
       in
       if errors_rev <> [] then Error (List.rev errors_rev)

@@ -101,6 +101,7 @@ let func : L.Func.t =
     temps = [ ("result", L.TPtr) ];
     ret = L.TPtr;
     source = None;
+    generator = None;
     blocks =
       [
         block "entry"
@@ -117,12 +118,13 @@ let func : L.Func.t =
                 callee = L.Operand.Var "target";
                 args = [ L.Operand.Temp "result"; L.Operand.Var "spilled" ];
                 dispatch =
-                  {
-                    receiver_class = "Object";
-                    method_owner = "Object";
-                    method_name = "consume";
-                    slot = 0;
-                  };
+                  Some
+                    {
+                      receiver_class = "Object";
+                      method_owner = "Object";
+                      method_name = "consume";
+                      slot = 0;
+                    };
               };
           ]
           (L.Terminator.Ret (Some (L.Operand.Var "keep")));
@@ -210,6 +212,7 @@ let () =
       temps = [];
       ret = L.TPtr;
       source = None;
+      generator = None;
       blocks =
         [
           block "entry" [] (L.Terminator.Br "loop");
@@ -307,6 +310,7 @@ let () =
       params = [ ("this", L.TPtr); ("p", L.TPtr) ];
       locals = [ ("q", L.TPtr) ];
       temps = [];
+      generator = None;
       ret = L.TVoid;
       source =
         Some

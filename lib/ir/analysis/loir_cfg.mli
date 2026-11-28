@@ -4,12 +4,7 @@ module Label_set : Set.S with type elt = Loir.label
 module Label_map : Map.S with type key = Loir.label
 
 type edge_kind = Unconditional | True_branch | False_branch
-
-type edge = {
-  source : Loir.label;
-  target : Loir.label;
-  kind : edge_kind;
-}
+type edge = { source : Loir.label; target : Loir.label; kind : edge_kind }
 
 type node = {
   block : Loir.Block.t;
@@ -38,8 +33,9 @@ val postorder : t -> Loir.label list
 val reverse_postorder : t -> Loir.label list
 val back_edges : t -> edge list
 
-(** Reachable reverse postorder followed by unreachable blocks in source order. *)
 val layout : t -> Loir.label list
+(** Reachable reverse postorder followed by unreachable blocks in source order.
+*)
 
 val pp_error : Format.formatter -> error -> unit
 val pp : Format.formatter -> t -> unit

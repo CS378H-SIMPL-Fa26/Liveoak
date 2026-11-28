@@ -1,0 +1,17 @@
+// A generator that resumes itself from inside its own body aborts with 104:
+// one object holds one set of saved variables, so re-entry would clobber them.
+
+class Main (gen int g;) [
+    Main() {
+        g = null;
+    }
+] {
+    int main() {
+        g = this.loop();
+        return g.next();
+    }
+
+    gen int loop() {
+        yield g.next();
+    }
+}
