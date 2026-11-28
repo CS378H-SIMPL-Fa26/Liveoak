@@ -19,6 +19,7 @@ module Target_map = Map.Make (Target_order)
 type call_kind =
   | Direct
   | Virtual
+  | Indirect
   | Runtime_call
   | Write_barrier
   | Abort_call
@@ -105,7 +106,48 @@ let virtual_targets program functions dispatch =
 
 let singleton target = Target_set.singleton target
 
-let site_for_instr program functions point = function
+(* The functions whose address the code itself takes, as a generator's factory
+   does with its resume function. An indirect call without a dispatch record
+   can reach any of these; vtable slots are read only through calls that carry
+   one. *)
+let address_taken (program : Loir.t) functions =
+  let instr_operands : Instr.t -> Operand.t list = function
+    | Binary { lhs; rhs; _ } -> [ lhs; rhs ]
+    | Unary { operand; _ } -> [ operand ]
+    | Copy { src; _ } -> [ src ]
+    | Load { base; _ } -> [ base ]
+    | Store { base; value; _ } | Gc_write_barrier { base; value; _ } ->
+        [ base; value ]
+    | Call { args; _ } -> args
+    | Call_indirect { callee; args; _ } -> callee :: args
+    | Nullcheck { ptr; _ } -> [ ptr ]
+    | Source_line _ | Keep_alive _ -> []
+  in
+  let terminator_operands : Terminator.t -> Operand.t list = function
+    | Br _ | Ret None -> []
+    | Cbr { cond; _ } -> [ cond ]
+    | Ret (Some value) | Suspend { value; _ } -> [ value ]
+    | Abort { args; _ } -> args
+  in
+  let add targets = function
+    | Operand.Global symbol when Function_set.mem symbol functions ->
+        Target_set.add (Internal symbol) targets
+    | _ -> targets
+  in
+  List.fold_left
+    (fun targets (func : Func.t) ->
+      List.fold_left
+        (fun targets (block : Block.t) ->
+          List.fold_left add
+            (List.fold_left
+               (fun targets instr ->
+                 List.fold_left add targets (instr_operands instr))
+               targets block.instrs)
+            (terminator_operands block.terminator))
+        targets func.blocks)
+    Target_set.empty program.functions
+
+let site_for_instr program functions ~indirect point = function
   | Instr.Call { callee; _ } ->
       let target = target_for_symbol functions callee in
       let kind = match target with Internal _ -> Direct | _ -> Runtime_call in
@@ -118,17 +160,12 @@ let site_for_instr program functions point = function
           returns = true;
         }
   | Call_indirect { dispatch; _ } ->
-      Some
-        {
-          point;
-          kind = Virtual;
-          targets =
-            (match dispatch with
-            | Some dispatch -> virtual_targets program functions dispatch
-            | None -> Target_set.empty);
-          may_gc = true;
-          returns = true;
-        }
+      let kind, targets =
+        match dispatch with
+        | Some dispatch -> (Virtual, virtual_targets program functions dispatch)
+        | None -> (Indirect, indirect)
+      in
+      Some { point; kind; targets; may_gc = true; returns = true }
   | Gc_write_barrier _ ->
       Some
         {
@@ -164,6 +201,7 @@ let site_for_terminator functions point = function
   | Br _ | Cbr _ | Ret _ | Suspend _ -> None
 
 let collect_callsites program functions =
+  let indirect = address_taken program functions in
   List.concat_map
     (fun (func : Func.t) ->
       List.concat_map
@@ -171,7 +209,7 @@ let collect_callsites program functions =
           let instruction_sites =
             List.filter_map
               (fun (index, instr) ->
-                site_for_instr program functions
+                site_for_instr program functions ~indirect
                   {
                     function_name = func.name;
                     block = block.label;
@@ -303,6 +341,7 @@ let pp_target ppf = function
 let string_of_kind = function
   | Direct -> "direct"
   | Virtual -> "virtual"
+  | Indirect -> "indirect"
   | Runtime_call -> "runtime"
   | Write_barrier -> "barrier"
   | Abort_call -> "abort"
