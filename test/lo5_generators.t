@@ -3,7 +3,7 @@ the state, a factory and a resume function. Only a variable that is live where
 some resume lands gets a field: `range` reads neither the receiver nor its
 receive var after a suspension, so neither is kept.
 
-  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/^class lo.gen/,/^}/p'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/^class lo.gen/,/^}/p'
   class lo.gen.Main.range {
     fields int lo.gen.Main.range.$state: int, int lo.gen.Main.range.$pc: int, addr lo.gen.Main.range.$resume: int, int lo.gen.Main.range.lo: int, int lo.gen.Main.range.hi: int, int lo.gen.Main.range.i: int
   }
@@ -11,12 +11,12 @@ receive var after a suspension, so neither is kept.
 A pointer that is live across a suspension keeps its field, and with it the
 write barrier on each save and the null-release at completion.
 
-  $ liveoakc loir -lo5 examples/lo5/pointer_liveness.lo | sed -n '/^class lo.gen/,/^}/p'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_7_pointer_liveness.lo | sed -n '/^class lo.gen/,/^}/p'
   class lo.gen.Main.pieces {
     fields int lo.gen.Main.pieces.$state: int, int lo.gen.Main.pieces.$pc: int, addr lo.gen.Main.pieces.$resume: int, ptr lo.gen.Main.pieces.this: Main, ptr lo.gen.Main.pieces.part: String
   }
 
-  $ liveoakc loir -lo5 examples/lo5/pointer_liveness.lo | grep -c 'lo_gc_write_barrier'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_7_pointer_liveness.lo | grep -c 'lo_gc_write_barrier'
   9
 
 The original method keeps its symbol and vtable slot, so dispatch and
@@ -25,9 +25,9 @@ formals that survive a suspension. State and pc start at zero, which reads as Fr
 locals stay zeroed because the body's entry block assigns their defaults on the
 first resume.
 
-  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/^func lo.user.Main.range/,/^}/p'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/^func lo.user.Main.range/,/^}/p'
   func lo.user.Main.range(ptr this, int lo, int hi) -> ptr {
-    source range@17 -> generator (this: Main@17, lo: int@17, hi: int@17)
+    source range@19 -> generator (this: Main@19, lo: int@19, hi: int@19)
     temps ptr t0
   lo.user.Main.range:     ; entry
     t0 = call lo_alloc, @lo.class.lo.gen.Main.range
@@ -44,7 +44,7 @@ zero enters the body instead. Each suspension stores the fields,
 writes its pc, and returns the yielded value, and falling off the end becomes
 completion: Done, every pointer field nulled, and the yielded type's default.
 
-  $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.range.resume(ptr $gen, int $input) -> int {
     locals ptr this, int lo, int hi, int i
     temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, int t9, bool t10
@@ -103,7 +103,7 @@ completion: Done, every pointer field nulled, and the yielded type's default.
 A coroutine's resume takes the sent value in its second parameter, and the
 restore block copies it into the receive variable.
 
-  $ liveoakc loir -lo5 examples/lo5/running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_5_running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.acc.resume(ptr $gen, int $input) -> int {
     locals ptr this, int total, int x, int $join0
     temps int t0, int t1, bool t2, int t3, bool t4, int t5, int t6, bool t7
@@ -160,18 +160,18 @@ The factory's debug information names the receiver and formals alone, as the
 dump above shows: the body's locals belong to the resume function, so a debug
 build has no location to give them in the factory.
 
-  $ liveoakc native-asm -lo5 -g examples/lo5/range_sum.lo > /dev/null
+  $ liveoakc native-asm -lo5 -g programs/LO-5/ValidPrograms/test_1_range_sum.lo > /dev/null
 
 next delivers the input type's default; for a String that is the runtime's
 empty string, not zero.
 
-  $ liveoakc loir -lo5 examples/lo5/next_default.lo | grep 'call_indirect t., g'
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_8_next_default.lo | grep 'call_indirect t., g'
     t5 = call_indirect t4, g, @LO_EMPTY_STRING
     t7 = call_indirect t6, g, @LO_EMPTY_STRING
 
 Like a method call, send checks its receiver only once the argument has been
 evaluated: the dispatch of [f] comes first.
 
-  $ liveoakc loir -lo5 examples/lo5/send_null_order.lo | grep nullcheck
+  $ liveoakc loir -lo5 programs/LO-5/RuntimeAbortPrograms/test_4_send_null_order.lo | grep nullcheck
     nullcheck this, "f"
     nullcheck g, "send"

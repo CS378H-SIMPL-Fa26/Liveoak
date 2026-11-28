@@ -1,5 +1,9 @@
+// runtime abort test case
 // A generator that resumes itself from inside its own body aborts with 104:
 // one object holds one set of saved variables, so re-entry would clobber them.
+// expected exit code: 104
+// expected stderr substring: generator is already running
+// Author: Liveoak team (Fall 2026)
 
 class Main (gen int g;) [
     Main() {

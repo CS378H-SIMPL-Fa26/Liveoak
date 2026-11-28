@@ -1,5 +1,7 @@
+// good test case
 // FSD test 1: range(0, 5) drained by next/done.
 // main method return value: 10
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

@@ -1,4 +1,8 @@
+// runtime abort test case
 // Resuming a generator that has run off the end of its body aborts with 103.
+// expected exit code: 103
+// expected stderr substring: generator is exhausted
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

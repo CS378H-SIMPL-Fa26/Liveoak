@@ -1,6 +1,10 @@
+// runtime abort test case
 // send evaluates its argument before it checks the receiver, as a method call
 // does, so the argument's output appears before the null-receiver abort.
 // expected output: f
+// expected exit code: 102
+// expected stderr substring: cannot dispatch send
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

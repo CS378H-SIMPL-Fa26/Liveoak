@@ -67,7 +67,7 @@ LO-5 adds generators under -lo5: the type `gen T`, the coroutine type
 
   $ liveoakc roundtrip -lo5 gens.lo
 
-  $ for f in examples/lo5/*.lo; do liveoakc roundtrip -lo5 "$f" || echo "FAIL: $f"; done
+  $ for f in programs/LO-5/*/*.lo; do liveoakc roundtrip -lo5 "$f" || echo "FAIL: $f"; done
 
 Without -lo5 the same words are identifiers, so the program does not parse.
 

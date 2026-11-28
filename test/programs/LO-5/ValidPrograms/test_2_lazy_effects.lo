@@ -1,6 +1,8 @@
+// good test case
 // FSD test 2: side effects run only inside next.
 // expected output: ax1b
 // main method return value: 0
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

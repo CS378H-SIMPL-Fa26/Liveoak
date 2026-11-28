@@ -1,6 +1,8 @@
+// good test case
 // next sends the input type's default: for a String, the empty string.
 // expected output: [|]
 // main method return value: 7
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {
