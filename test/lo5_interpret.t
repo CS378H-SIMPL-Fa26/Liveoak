@@ -52,6 +52,13 @@ string.
   [|]
   [7]
 
+send evaluates its argument before it checks the receiver, as a method call
+does.
+
+  $ liveoakc interpret -lo5 examples/lo5/send_null_order.lo
+  flo_abort_null_receiver: cannot dispatch send
+  [102]
+
 Generators can transfer control by yielding another task to a dispatcher.
 
   $ { liveoakc interpret -lo5 examples/lo5/ping_pong.lo; echo; } | sed 's/ $//'

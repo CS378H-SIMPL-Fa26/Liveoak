@@ -168,3 +168,10 @@ empty string, not zero.
   $ liveoakc loir -lo5 examples/lo5/next_default.lo | grep 'call_indirect t., g'
     t5 = call_indirect t4, g, @LO_EMPTY_STRING
     t7 = call_indirect t6, g, @LO_EMPTY_STRING
+
+Like a method call, send checks its receiver only once the argument has been
+evaluated: the dispatch of [f] comes first.
+
+  $ liveoakc loir -lo5 examples/lo5/send_null_order.lo | grep nullcheck
+    nullcheck this, "f"
+    nullcheck g, "send"

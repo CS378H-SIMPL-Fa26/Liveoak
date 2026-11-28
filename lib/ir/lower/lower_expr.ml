@@ -105,14 +105,6 @@ and lower_binary builder expression op lhs rhs =
    started: it is suspended at no yield, so the value has nowhere to go. *)
 and lower_resume builder expression generator sent =
   let%bind builder, object_ = lower builder generator in
-  let%bind builder =
-    emit builder
-      (Nullcheck
-         {
-           ptr = object_;
-           method_name = (match sent with None -> "next" | Some _ -> "send");
-         })
-  in
   (* [next] sends the input type's default, which for a String is the empty
      string rather than zero; a plain generator ignores what it is sent. *)
   let%bind builder, input =
@@ -124,6 +116,16 @@ and lower_resume builder expression generator sent =
             Option.value (Runtime.Initialize.default_value input) ~default:Null
           )
     | None, _ -> Ok (builder, Int 0l)
+  in
+  (* Like a method call, the receiver is checked only once the argument has
+     been evaluated, so the argument's effects happen even on a null one. *)
+  let%bind builder =
+    emit builder
+      (Nullcheck
+         {
+           ptr = object_;
+           method_name = (match sent with None -> "next" | Some _ -> "send");
+         })
   in
   let%bind builder =
     match sent with
