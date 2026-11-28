@@ -16,8 +16,9 @@ open Terminator
 let body_label = ".L.gen.body"
 let generator_var = "$gen"
 let input_var = "$input"
+let stopped_at_var = "$stopped_at"
 let abort_exhausted_label = ".L.gen.abort_exhausted"
-let check_running_label = ".L.gen.check_running"
+let refuse_label = ".L.gen.refuse"
 let abort_reentered_label = ".L.gen.abort_reentered"
 let claim_label = ".L.gen.claim"
 let restore_label = ".L.gen.restore"
@@ -32,7 +33,8 @@ let pc = Offset.Field 1
 let resume_address = Offset.Field 2
 
 (* The value in [state]. [fresh] is zero so that the zero fill [lo_alloc] gives
-   already reads as an unstarted generator. *)
+   already reads as an unstarted generator, and the two states a resume may
+   start from are the two below [running], so one comparison admits both. *)
 module State = struct
   let fresh = 0l
   let suspended = 1l
@@ -279,32 +281,29 @@ let resumption_points (func : Func.t) =
          (suspensions func))
 
 (* Refuse an exhausted or re-entered generator, then claim it. Running is set
-   before any body statement, so a recursive resume reaches the check. *)
+   before any body statement, so a recursive resume reaches the check. A resume
+   that may proceed pays for one load and one comparison; telling the two
+   refusals apart is left to the path that aborts. *)
 let prologue e ~entry =
-  let state_is value =
+  let state_compared op value =
     let current = temp e TInt in
     let answer = temp e TBool in
     ( [
         Load { dest = current; base = generator; offset = state };
-        Binary { dest = answer; op = Ieq; lhs = Temp current; rhs = Int value };
+        Binary { dest = answer; op; lhs = Temp current; rhs = Int value };
       ],
       Temp answer )
   in
-  let instrs, is_done = state_is State.finished in
+  let instrs, resumable = state_compared Ilt State.running in
   place e ~label:entry ~hint:"entry" instrs
+    (Cbr { cond = resumable; if_true = claim_label; if_false = refuse_label });
+  let instrs, is_done = state_compared Ieq State.finished in
+  place e ~label:refuse_label ~hint:"refuse it" instrs
     (Cbr
        {
          cond = is_done;
          if_true = abort_exhausted_label;
-         if_false = check_running_label;
-       });
-  let instrs, is_running = state_is State.running in
-  place e ~label:check_running_label ~hint:"is it running?" instrs
-    (Cbr
-       {
-         cond = is_running;
-         if_true = abort_reentered_label;
-         if_false = claim_label;
+         if_false = abort_reentered_label;
        });
   List.iter
     (fun (label, hint, callee) ->
@@ -339,26 +338,35 @@ let restore e method_ =
   in
   place e ~label:restore_label ~hint:"restore" instrs (Br (dispatch_label 0))
 
-(* One test per point, the last falling through: n + 1 points need n tests. *)
+(* One test per point, the last falling through: n + 1 points need n tests.
+   The pc is loaded once, into a variable every test reads. *)
 let dispatch e points =
   let last = List.length points - 1 in
   List.iteri
     (fun index point ->
+      let load_pc =
+        if index = 0 && last > 0 then
+          let loaded = temp e TInt in
+          [
+            Load { dest = loaded; base = generator; offset = pc };
+            Copy { dest = stopped_at_var; src = Temp loaded };
+          ]
+        else []
+      in
       let instrs, branch =
-        if index = last then ([], Br point.entry)
+        if index = last then (load_pc, Br point.entry)
         else
-          let stopped_at = temp e TInt in
           let resuming_here = temp e TBool in
-          ( [
-              Load { dest = stopped_at; base = generator; offset = pc };
-              Binary
-                {
-                  dest = resuming_here;
-                  op = Ieq;
-                  lhs = Temp stopped_at;
-                  rhs = Int (Int32.of_int point.pc);
-                };
-            ],
+          ( load_pc
+            @ [
+                Binary
+                  {
+                    dest = resuming_here;
+                    op = Ieq;
+                    lhs = Var stopped_at_var;
+                    rhs = Int (Int32.of_int point.pc);
+                  };
+              ],
             Cbr
               {
                 cond = Temp resuming_here;
@@ -450,7 +458,8 @@ let resume method_ =
         (generator_var, TPtr);
         (input_var, Option.value method_.spec.input ~default:TInt);
       ];
-    locals = method_.body.params @ method_.body.locals;
+    locals =
+      method_.body.params @ method_.body.locals @ [ (stopped_at_var, TInt) ];
     temps = List.rev e.temps_rev;
     ret = method_.body.ret;
     blocks = List.rev e.blocks_rev;

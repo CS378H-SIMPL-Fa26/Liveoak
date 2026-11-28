@@ -46,16 +46,16 @@ completion: Done, every pointer field nulled, and the yielded type's default.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.range.resume(ptr $gen, int $input) -> int {
-    locals ptr this, int lo, int hi, int i
+    locals ptr this, int lo, int hi, int i, int $stopped_at
     temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, int t9, bool t10
   lo.gen.Main.range.resume:     ; entry
     t2 = load [$gen + field(0)]
-    t3 = t2 == 3
-    cbr t3, .L.gen.abort_exhausted, .L.gen.check_running
-  .L.gen.check_running:     ; is it running?
+    t3 = t2 < 2
+    cbr t3, .L.gen.claim, .L.gen.refuse
+  .L.gen.refuse:     ; refuse it
     t4 = load [$gen + field(0)]
-    t5 = t4 == 2
-    cbr t5, .L.gen.abort_reentered, .L.gen.claim
+    t5 = t4 == 3
+    cbr t5, .L.gen.abort_exhausted, .L.gen.abort_reentered
   .L.gen.abort_exhausted:     ; refuse: exhausted
     abort lo_abort_generator_exhausted
   .L.gen.abort_reentered:     ; refuse: re-entered
@@ -73,7 +73,8 @@ completion: Done, every pointer field nulled, and the yielded type's default.
     br .L.gen.dispatch.0
   .L.gen.dispatch.0:     ; which point?
     t9 = load [$gen + field(1)]
-    t10 = t9 == 0
+    $stopped_at = t9
+    t10 = $stopped_at == 0
     cbr t10, .L.gen.body, .L.gen.dispatch.1
   .L.gen.dispatch.1:     ; which point?
     br .L3
@@ -105,16 +106,16 @@ restore block copies it into the receive variable.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_5_running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.acc.resume(ptr $gen, int $input) -> int {
-    locals ptr this, int total, int x, int $join0
+    locals ptr this, int total, int x, int $join0, int $stopped_at
     temps int t0, int t1, bool t2, int t3, bool t4, int t5, int t6, bool t7
   lo.gen.Main.acc.resume:     ; entry
     t1 = load [$gen + field(0)]
-    t2 = t1 == 3
-    cbr t2, .L.gen.abort_exhausted, .L.gen.check_running
-  .L.gen.check_running:     ; is it running?
+    t2 = t1 < 2
+    cbr t2, .L.gen.claim, .L.gen.refuse
+  .L.gen.refuse:     ; refuse it
     t3 = load [$gen + field(0)]
-    t4 = t3 == 2
-    cbr t4, .L.gen.abort_reentered, .L.gen.claim
+    t4 = t3 == 3
+    cbr t4, .L.gen.abort_exhausted, .L.gen.abort_reentered
   .L.gen.abort_exhausted:     ; refuse: exhausted
     abort lo_abort_generator_exhausted
   .L.gen.abort_reentered:     ; refuse: re-entered
@@ -128,7 +129,8 @@ restore block copies it into the receive variable.
     br .L.gen.dispatch.0
   .L.gen.dispatch.0:     ; which point?
     t6 = load [$gen + field(1)]
-    t7 = t6 == 0
+    $stopped_at = t6
+    t7 = $stopped_at == 0
     cbr t7, .L.gen.body, .L.gen.dispatch.1
   .L.gen.dispatch.1:     ; which point?
     br .L.gen.deliver.1
