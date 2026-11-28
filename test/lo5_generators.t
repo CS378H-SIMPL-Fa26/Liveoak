@@ -39,15 +39,17 @@ first resume.
 
 The resume function holds the original blocks. Its prologue rejects an
 exhausted generator with 103 and a re-entered one with 104, claims the
-generator, and branches on the saved pc to a block that restores its fields; pc
-zero enters the body instead. Each suspension stores the fields,
-writes its pc, and returns the yielded value, and falling off the end becomes
-completion: Done, every pointer field nulled, and the yielded type's default.
+generator, restores the fields every suspension's continuation needs, and
+branches on the saved pc; a point that needs more loads it on the way, as pc
+zero does with `lo`. Each suspension stores only what its own continuation
+needs, writes its pc, and returns the yielded value, and falling off the end
+becomes completion: Done, every pointer field nulled, and the yielded type's
+default.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.range.resume(ptr $gen, int $input) -> int {
     locals ptr this, int lo, int hi, int i, int $stopped_at
-    temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, int t9, bool t10
+    temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, bool t9, int t10
   lo.gen.Main.range.resume:     ; entry
     t2 = load [$gen + field(0)]
     t3 = t2 < 2
@@ -64,20 +66,22 @@ completion: Done, every pointer field nulled, and the yielded type's default.
     store [$gen + field(0)], 2
     br .L.gen.restore
   .L.gen.restore:     ; restore
-    t6 = load [$gen + field(3)]
-    lo = t6
-    t7 = load [$gen + field(4)]
-    hi = t7
-    t8 = load [$gen + field(5)]
-    i = t8
+    t6 = load [$gen + field(4)]
+    hi = t6
+    t7 = load [$gen + field(5)]
+    i = t7
     br .L.gen.dispatch.0
   .L.gen.dispatch.0:     ; which point?
-    t9 = load [$gen + field(1)]
-    $stopped_at = t9
-    t10 = $stopped_at == 0
-    cbr t10, .L.gen.body, .L.gen.dispatch.1
+    t8 = load [$gen + field(1)]
+    $stopped_at = t8
+    t9 = $stopped_at == 0
+    cbr t9, .L.gen.resume.0, .L.gen.dispatch.1
   .L.gen.dispatch.1:     ; which point?
     br .L3
+  .L.gen.resume.0:     ; resume here
+    t10 = load [$gen + field(3)]
+    lo = t10
+    br .L.gen.body
   .L.gen.body:     ; entry
     i = 0
     i = lo
@@ -101,7 +105,7 @@ completion: Done, every pointer field nulled, and the yielded type's default.
   }
 
 A coroutine's resume takes the sent value in its second parameter, and the
-restore block copies it into the receive variable.
+block that resumes its suspension copies it into the receive variable.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_5_running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.acc.resume(ptr $gen, int $input) -> int {
@@ -132,8 +136,8 @@ restore block copies it into the receive variable.
     t7 = $stopped_at == 0
     cbr t7, .L.gen.body, .L.gen.dispatch.1
   .L.gen.dispatch.1:     ; which point?
-    br .L.gen.deliver.1
-  .L.gen.deliver.1:     ; deliver the sent value
+    br .L.gen.resume.1
+  .L.gen.resume.1:     ; resume here
     $join0 = $input
     br .L3
   .L.gen.body:     ; entry

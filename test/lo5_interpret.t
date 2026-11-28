@@ -21,7 +21,7 @@ the method's own symbol, and the resume function whose address each generator
 carries.
 
   $ liveoakc native-asm -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | grep -c 'lo.gen.Main.range.resume'
-  26
+  27
 
   $ liveoakc asm -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | grep -c 'lo.gen.Main.range.resume'
   7

@@ -23,7 +23,7 @@ let abort_reentered_label = ".L.gen.abort_reentered"
 let claim_label = ".L.gen.claim"
 let restore_label = ".L.gen.restore"
 let dispatch_label index = Printf.sprintf ".L.gen.dispatch.%d" index
-let deliver_label pc = Printf.sprintf ".L.gen.deliver.%d" pc
+let resume_label pc = Printf.sprintf ".L.gen.resume.%d" pc
 
 (* The three fields every generator starts with; a method's own saved variables
    follow them, which is why these offsets are fixed and the rest computed. *)
@@ -268,29 +268,50 @@ let suspensions (func : Func.t) =
   |> List.mapi (fun index (block, resume, receive) ->
       { pc = index + 1; block; resume; receive })
 
-(* Somewhere dispatch may send a resume: one per suspension, plus the entry. *)
+(* Somewhere dispatch may send a resume: one per suspension, plus the entry.
+   [loads] are the saved variables it needs beyond those every point shares. *)
 type point = {
   pc : int;
   entry : label;
   continuation : label;
   receive : var option;
+  loads : (var * ty) list;
 }
 
+(* What every suspension's landing needs is restored once, before dispatch;
+   each point loads only the rest. The method entry may load that shared set
+   too: its fields hold the factory's arguments or zeroed locals, which the
+   body's entry block overwrites, so the entry is left out of the intersection.
+*)
+let shared_restore method_ =
+  match List.tl method_.needs with
+  | [] -> List.assoc body_label method_.needs
+  | (_, first) :: rest ->
+      List.filter
+        (fun (name, _) ->
+          List.for_all (fun (_, needed) -> List.mem_assoc name needed) rest)
+        first
+
 (* The method entry is resumption point zero, so every point has the same
-   shape. A point with nothing to deliver is entered directly, so its entry is
-   the body block itself. *)
-let resumption_points (func : Func.t) =
+   shape. A point with nothing to load or deliver is entered directly, so its
+   entry is the body block itself. *)
+let resumption_points method_ ~shared =
   List.map
     (fun (pc, continuation, receive) ->
-      let entry =
-        match receive with None -> continuation | Some _ -> deliver_label pc
+      let loads =
+        List.filter
+          (fun (name, _) -> not (List.mem_assoc name shared))
+          (List.assoc continuation method_.needs)
       in
-      { pc; entry; continuation; receive })
+      let entry =
+        if loads = [] && receive = None then continuation else resume_label pc
+      in
+      { pc; entry; continuation; receive; loads })
     ((0, body_label, None)
     :: List.map
          (fun (suspension : suspension) ->
            (suspension.pc, suspension.resume, suspension.receive))
-         (suspensions func))
+         (suspensions method_.body))
 
 (* Refuse an exhausted or re-entered generator, then claim it. Running is set
    before any body statement, so a recursive resume reaches the check. A resume
@@ -332,23 +353,25 @@ let prologue e ~entry =
     [ store_state State.running ]
     (Br restore_label)
 
-let restore e method_ =
-  let instrs =
-    List.concat_map
-      (fun (variable, ty) ->
-        let kept = temp e ty in
-        [
-          Load
-            {
-              dest = kept;
-              base = generator;
-              offset = field ~saved:method_.saved variable;
-            };
-          Copy { dest = variable; src = Temp kept };
-        ])
-      method_.saved
-  in
-  place e ~label:restore_label ~hint:"restore" instrs (Br (dispatch_label 0))
+(* Each variable is read back from its field into the variable itself. *)
+let loads e method_ variables =
+  List.concat_map
+    (fun (variable, ty) ->
+      let kept = temp e ty in
+      [
+        Load
+          {
+            dest = kept;
+            base = generator;
+            offset = field ~saved:method_.saved variable;
+          };
+        Copy { dest = variable; src = Temp kept };
+      ])
+    variables
+
+let restore e method_ ~shared =
+  place e ~label:restore_label ~hint:"restore" (loads e method_ shared)
+    (Br (dispatch_label 0))
 
 (* One test per point, the last falling through: n + 1 points need n tests.
    The pc is loaded once, into a variable every test reads. *)
@@ -389,17 +412,19 @@ let dispatch e points =
       place e ~label:(dispatch_label index) ~hint:"which point?" instrs branch)
     points
 
-(* Only a receiving yield needs a block of its own: its entry is that block,
-   where every other point's entry is already the body. *)
-let deliveries e points =
+(* A point with variables of its own to load, or a sent value to deliver, gets a
+   block for them; every other point's entry is already the body. *)
+let point_entries e method_ points =
   List.iter
     (fun point ->
-      Option.iter
-        (fun variable ->
-          place e ~label:point.entry ~hint:"deliver the sent value"
-            [ Copy { dest = variable; src = Operand.Var input_var } ]
-            (Br point.continuation))
-        point.receive)
+      if point.entry <> point.continuation then
+        place e ~label:point.entry ~hint:"resume here"
+          (loads e method_ point.loads
+          @ Option.fold ~none:[]
+              ~some:(fun variable ->
+                [ Copy { dest = variable; src = Operand.Var input_var } ])
+              point.receive)
+          (Br point.continuation))
     points
 
 (* A suspension saves what its own landing needs, records where it stopped and
@@ -458,12 +483,13 @@ let body e method_ =
 
 let resume method_ =
   let e = emitter method_.body in
-  let points = resumption_points method_.body in
+  let shared = shared_restore method_ in
+  let points = resumption_points method_ ~shared in
   let entry = Symbols.generator_resume method_.spec in
   prologue e ~entry;
-  restore e method_;
+  restore e method_ ~shared;
   dispatch e points;
-  deliveries e points;
+  point_entries e method_ points;
   body e method_;
   {
     Func.name = entry;
