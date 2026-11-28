@@ -27,7 +27,7 @@ first resume.
 
   $ liveoakc loir -lo5 examples/lo5/range_sum.lo | sed -n '/^func lo.user.Main.range/,/^}/p'
   func lo.user.Main.range(ptr this, int lo, int hi) -> ptr {
-    source range@17 -> generator (this: Main@17, lo: int@17, hi: int@17, i: int@18)
+    source range@17 -> generator (this: Main@17, lo: int@17, hi: int@17)
     temps ptr t0
   lo.user.Main.range:     ; entry
     t0 = call lo_alloc, @lo.class.lo.gen.Main.range
@@ -155,3 +155,9 @@ restore block copies it into the receive variable.
     store [$gen + field(0)], 3
     ret 0
   }
+
+The factory's debug information names the receiver and formals alone, as the
+dump above shows: the body's locals belong to the resume function, so a debug
+build has no location to give them in the factory.
+
+  $ liveoakc native-asm -lo5 -g examples/lo5/range_sum.lo > /dev/null

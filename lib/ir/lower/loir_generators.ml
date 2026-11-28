@@ -217,7 +217,21 @@ let factory method_ =
           terminator = Ret (Some (Temp object_));
         };
       ];
-    source = method_.body.source;
+    (* The factory declares only the receiver and formals; the body's locals
+       live in the resume function, so its debug information must not name
+       them. *)
+    source =
+      Option.map
+        (fun (source : Source.func) ->
+          {
+            source with
+            vars =
+              List.filter
+                (fun (var : Source.var) ->
+                  List.mem_assoc var.name method_.body.params)
+                source.vars;
+          })
+        method_.body.source;
     generator = None;
   }
 
