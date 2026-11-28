@@ -48,8 +48,8 @@ default.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_1_range_sum.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.range.resume(ptr $gen, int $input) -> int {
-    locals ptr this, int lo, int hi, int i, int $stopped_at
-    temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, bool t9, int t10
+    locals ptr this, int lo, int hi, int i
+    temps bool t0, int t1, int t2, bool t3, int t4, bool t5, int t6, int t7, int t8, int t9
   lo.gen.Main.range.resume:     ; entry
     t2 = load [$gen + field(0)]
     t3 = t2 < 2
@@ -70,17 +70,13 @@ default.
     hi = t6
     t7 = load [$gen + field(5)]
     i = t7
-    br .L.gen.dispatch.0
-  .L.gen.dispatch.0:     ; which point?
+    br .L.gen.dispatch
+  .L.gen.dispatch:     ; which point?
     t8 = load [$gen + field(1)]
-    $stopped_at = t8
-    t9 = $stopped_at == 0
-    cbr t9, .L.gen.resume.0, .L.gen.dispatch.1
-  .L.gen.dispatch.1:     ; which point?
-    br .L3
+    switch t8, [.L.gen.resume.0, .L3], .L3
   .L.gen.resume.0:     ; resume here
-    t10 = load [$gen + field(3)]
-    lo = t10
+    t9 = load [$gen + field(3)]
+    lo = t9
     br .L.gen.body
   .L.gen.body:     ; entry
     i = 0
@@ -108,8 +104,8 @@ block that resumes its suspension copies it into the receive variable.
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_5_running_total.lo | sed -n '/resume(ptr .gen/,/^}/p'
   func lo.gen.Main.acc.resume(ptr $gen, int $input) -> int {
-    locals ptr this, int total, int x, int $join0, int $stopped_at
-    temps int t0, int t1, bool t2, int t3, bool t4, int t5, int t6, bool t7
+    locals ptr this, int total, int x, int $join0
+    temps int t0, int t1, bool t2, int t3, bool t4, int t5, int t6
   lo.gen.Main.acc.resume:     ; entry
     t1 = load [$gen + field(0)]
     t2 = t1 < 2
@@ -128,14 +124,10 @@ block that resumes its suspension copies it into the receive variable.
   .L.gen.restore:     ; restore
     t5 = load [$gen + field(3)]
     total = t5
-    br .L.gen.dispatch.0
-  .L.gen.dispatch.0:     ; which point?
+    br .L.gen.dispatch
+  .L.gen.dispatch:     ; which point?
     t6 = load [$gen + field(1)]
-    $stopped_at = t6
-    t7 = $stopped_at == 0
-    cbr t7, .L.gen.body, .L.gen.dispatch.1
-  .L.gen.dispatch.1:     ; which point?
-    br .L.gen.resume.1
+    switch t6, [.L.gen.body, .L.gen.resume.1], .L.gen.resume.1
   .L.gen.resume.1:     ; resume here
     $join0 = $input
     br .L3
@@ -179,3 +171,9 @@ evaluated: the dispatch of [f] comes first.
   $ liveoakc loir -lo5 programs/LO-5/RuntimeAbortPrograms/test_4_send_null_order.lo | grep nullcheck
     nullcheck this, "f"
     nullcheck g, "send"
+
+The saved pc picks the resume point through one switch, which Wasm emits as a
+single br_table over the generator's thirteen points.
+
+  $ liveoakc asm -lo5 programs/LO-5/ValidPrograms/test_12_many_yields.lo | grep br_table
+    br_table {12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0}

@@ -16,13 +16,12 @@ open Terminator
 let body_label = ".L.gen.body"
 let generator_var = "$gen"
 let input_var = "$input"
-let stopped_at_var = "$stopped_at"
 let abort_exhausted_label = ".L.gen.abort_exhausted"
 let refuse_label = ".L.gen.refuse"
 let abort_reentered_label = ".L.gen.abort_reentered"
 let claim_label = ".L.gen.claim"
 let restore_label = ".L.gen.restore"
-let dispatch_label index = Printf.sprintf ".L.gen.dispatch.%d" index
+let dispatch_label = ".L.gen.dispatch"
 let resume_label pc = Printf.sprintf ".L.gen.resume.%d" pc
 
 (* The three fields every generator starts with; a method's own saved variables
@@ -371,46 +370,21 @@ let loads e method_ variables =
 
 let restore e method_ ~shared =
   place e ~label:restore_label ~hint:"restore" (loads e method_ shared)
-    (Br (dispatch_label 0))
+    (Br dispatch_label)
 
-(* One test per point, the last falling through: n + 1 points need n tests.
-   The pc is loaded once, into a variable every test reads. *)
+(* The saved pc picks the point. Points are numbered densely from zero, so the
+   pc indexes them directly and the last doubles as the default. *)
 let dispatch e points =
-  let last = List.length points - 1 in
-  List.iteri
-    (fun index point ->
-      let load_pc =
-        if index = 0 && last > 0 then
-          let loaded = temp e TInt in
-          [
-            Load { dest = loaded; base = generator; offset = pc };
-            Copy { dest = stopped_at_var; src = Temp loaded };
-          ]
-        else []
-      in
-      let instrs, branch =
-        if index = last then (load_pc, Br point.entry)
-        else
-          let resuming_here = temp e TBool in
-          ( load_pc
-            @ [
-                Binary
-                  {
-                    dest = resuming_here;
-                    op = Ieq;
-                    lhs = Var stopped_at_var;
-                    rhs = Int (Int32.of_int point.pc);
-                  };
-              ],
-            Cbr
-              {
-                cond = Temp resuming_here;
-                if_true = point.entry;
-                if_false = dispatch_label (index + 1);
-              } )
-      in
-      place e ~label:(dispatch_label index) ~hint:"which point?" instrs branch)
-    points
+  let stopped_at = temp e TInt in
+  let entries = List.map (fun point -> point.entry) points in
+  place e ~label:dispatch_label ~hint:"which point?"
+    [ Load { dest = stopped_at; base = generator; offset = pc } ]
+    (Switch
+       {
+         value = Temp stopped_at;
+         cases = entries;
+         default = List.nth entries (List.length entries - 1);
+       })
 
 (* A point with variables of its own to load, or a sent value to deliver, gets a
    block for them; every other point's entry is already the body. *)
@@ -514,8 +488,7 @@ let resume method_ =
         (generator_var, TPtr);
         (input_var, Option.value method_.spec.input ~default:TInt);
       ];
-    locals =
-      method_.body.params @ method_.body.locals @ [ (stopped_at_var, TInt) ];
+    locals = method_.body.params @ method_.body.locals;
     temps = List.rev e.temps_rev;
     ret = method_.body.ret;
     blocks = List.rev e.blocks_rev;

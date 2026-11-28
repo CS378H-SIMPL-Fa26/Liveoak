@@ -118,41 +118,24 @@ let func (original : Loir.Func.t) =
       let repair (func : Loir.Func.t) entries =
         let selector = fresh "$reloop" in
         let header = fresh ".L.reloop" in
-        let tests = ref [] in
-        let rec dispatch label i = function
-          | [] -> assert false
-          | [ target ] ->
-              [
-                {
-                  Loir.Block.label;
-                  hint = Some "irreducible dispatch";
-                  instrs = [];
-                  terminator = Br target;
-                };
-              ]
-          | target :: rest ->
-              let test = fresh "$reloop.test" in
-              tests := (test, Loir.TBool) :: !tests;
-              let next = fresh ".L.reloop" in
-              {
-                Loir.Block.label;
-                hint = Some "irreducible dispatch";
-                instrs =
-                  [
-                    Binary
-                      {
-                        dest = test;
-                        op = Ieq;
-                        lhs = Var selector;
-                        rhs = Int (Int32.of_int i);
-                      };
-                  ];
-                terminator =
-                  Cbr { cond = Temp test; if_true = target; if_false = next };
-              }
-              :: dispatch next (i + 1) rest
+        (* The selector numbers the entries densely from zero, so the last
+           doubles as the default. *)
+        let dispatchers =
+          [
+            {
+              Loir.Block.label = header;
+              hint = Some "irreducible dispatch";
+              instrs = [];
+              terminator =
+                Switch
+                  {
+                    value = Var selector;
+                    cases = entries;
+                    default = List.nth entries (List.length entries - 1);
+                  };
+            };
+          ]
         in
-        let dispatchers = dispatch header 0 entries in
         let stubs = ref [] in
         let slots = List.mapi (fun i label -> (label, i)) entries in
         let blocks =
@@ -209,7 +192,6 @@ let func (original : Loir.Func.t) =
         {
           func with
           locals = func.locals @ [ (selector, TInt) ];
-          temps = func.temps @ List.rev !tests;
           blocks = blocks @ dispatchers @ List.rev !stubs;
         }
       in
