@@ -161,3 +161,10 @@ dump above shows: the body's locals belong to the resume function, so a debug
 build has no location to give them in the factory.
 
   $ liveoakc native-asm -lo5 -g examples/lo5/range_sum.lo > /dev/null
+
+next delivers the input type's default; for a String that is the runtime's
+empty string, not zero.
+
+  $ liveoakc loir -lo5 examples/lo5/next_default.lo | grep 'call_indirect t., g'
+    t5 = call_indirect t4, g, @LO_EMPTY_STRING
+    t7 = call_indirect t6, g, @LO_EMPTY_STRING

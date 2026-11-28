@@ -1,0 +1,24 @@
+// next sends the input type's default: for a String, the empty string.
+// expected output: [|]
+// main method return value: 7
+
+class Main () {
+    int main() {
+        gen (String) int g;
+        int x;
+        g = this.echo();
+        x = g.next();
+        x = g.next();
+        return x;
+    }
+
+    gen (String) int echo() {
+        String s;
+        s = "start";
+        s = yield 0;
+        out.print_string("[");
+        out.print_string((s + "|"));
+        out.print_string("]");
+        yield 7;
+    }
+}

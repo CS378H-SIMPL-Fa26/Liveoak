@@ -113,10 +113,17 @@ and lower_resume builder expression generator sent =
            method_name = (match sent with None -> "next" | Some _ -> "send");
          })
   in
+  (* [next] sends the input type's default, which for a String is the empty
+     string rather than zero; a plain generator ignores what it is sent. *)
   let%bind builder, input =
-    match sent with
-    | None -> Ok (builder, Int 0l)
-    | Some value -> lower builder value
+    match (sent, generator.ty) with
+    | Some value, _ -> lower builder value
+    | None, Ty.Gen { input = Some input; _ } ->
+        Ok
+          ( builder,
+            Option.value (Runtime.Initialize.default_value input) ~default:Null
+          )
+    | None, _ -> Ok (builder, Int 0l)
   in
   let%bind builder =
     match sent with

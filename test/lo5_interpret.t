@@ -45,6 +45,13 @@ The three illegal resumptions abort with their documented status.
   cannot send to an unstarted generator
   [105]
 
+next sends the input type's default, so a String receive target gets the empty
+string.
+
+  $ liveoakc interpret -lo5 examples/lo5/next_default.lo
+  [|]
+  [7]
+
 Generators can transfer control by yielding another task to a dispatcher.
 
   $ { liveoakc interpret -lo5 examples/lo5/ping_pong.lo; echo; } | sed 's/ $//'
