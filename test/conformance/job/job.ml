@@ -52,18 +52,23 @@ let steps t (cfg : Config.t) : step list =
   let program name argv =
     { (tool name argv) with input = test.input; program = true }
   in
+  (* The subcommand, then the level's flags, then the rest. *)
+  let liveoakc subcommand rest =
+    (compiler :: subcommand :: Lo_testcase.Level.compiler_flags test.level)
+    @ rest
+  in
   let obj = object_file t cfg
   and wasm = dir t cfg ^/ test.name ^ wasm_extension
   and native = native_file t cfg in
   match (t.mode, test.category) with
-  | Check, _ -> [ tool "check" [ compiler; "check"; test.source ] ]
+  | Check, _ -> [ tool "check" (liveoakc "check" [ test.source ]) ]
   | Interpret, _ ->
-      [ program "interpret" [ compiler; "interpret"; test.source ] ]
+      [ program "interpret" (liveoakc "interpret" [ test.source ]) ]
   | Compile, Invalid _ ->
-      [ tool "compile" [ compiler; "compile"; test.source; "-o"; obj ] ]
+      [ tool "compile" (liveoakc "compile" [ test.source; "-o"; obj ]) ]
   | Compile, (Valid _ | Runtime_abort _) ->
       [
-        tool "compile" [ compiler; "compile"; test.source; "-o"; obj ];
+        tool "compile" (liveoakc "compile" [ test.source; "-o"; obj ]);
         tool "link"
           ((wasm_ld :: wasm_ld_flags) @ [ obj; cfg.runtime_lib; "-o"; wasm ]);
         program "run" [ wasmrun; wasm ];
@@ -71,28 +76,18 @@ let steps t (cfg : Config.t) : step list =
   | Native, Invalid _ ->
       [
         tool "native"
-          [
-            compiler;
-            "native-compile";
-            test.source;
-            "-o";
-            native;
-            "-runtime-lib";
-            cfg.native_runtime_lib;
-          ];
+          (liveoakc "native-compile"
+             [
+               test.source; "-o"; native; "-runtime-lib"; cfg.native_runtime_lib;
+             ]);
       ]
   | Native, (Valid _ | Runtime_abort _) ->
       [
         tool "native"
-          [
-            compiler;
-            "native-compile";
-            test.source;
-            "-o";
-            native;
-            "-runtime-lib";
-            cfg.native_runtime_lib;
-          ];
+          (liveoakc "native-compile"
+             [
+               test.source; "-o"; native; "-runtime-lib"; cfg.native_runtime_lib;
+             ]);
         program "run" [ native ];
       ]
 

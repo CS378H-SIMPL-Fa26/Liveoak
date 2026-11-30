@@ -41,12 +41,17 @@ test runner.
 semantics.
 
 ```sh
-dune exec -- liveoakc interpret -lo5 test/examples/lo5/range_sum.lo  # exit 10
+dune exec -- liveoakc interpret -lo5 test/programs/LO-5/ValidPrograms/test_1_range_sum.lo  # exit 10
 ```
 
 `compile`, `asm` and the native commands take `-lo5` too: a LOIR-to-LOIR
 pass turns each generator into ordinary classes and functions before either
-backend runs.
+backend runs. The LO-5 programs under `test/programs/LO-5` check every target
+against what the interpreter prints:
+
+```sh
+dune exec -- lo_test_runner --tests test/programs --level LO-5 --no-docker --no-tui
+```
 
 ## Course Docker environment
 

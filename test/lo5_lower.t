@@ -2,9 +2,9 @@ A generator method lowers to an ordinary function whose body suspends. The
 entry block is labelled for the generator pass to branch to, and the function
 returns the yielded type rather than the generator.
 
-  $ liveoakc loir -lo5 -dump-after lower examples/lo5/running_total.lo 2>&1 >/dev/null | sed -n '/^func lo.user.Main.acc/,/^}/p'
+  $ liveoakc loir -lo5 -dump-after lower programs/LO-5/ValidPrograms/test_5_running_total.lo 2>&1 >/dev/null | sed -n '/^func lo.user.Main.acc/,/^}/p'
   func lo.user.Main.acc(ptr this) -> int {
-    source acc@15 -> generator (this: Main@15, total: int@16, x: int@16)
+    source acc@17 -> generator (this: Main@17, total: int@18, x: int@18)
     locals int total, int x, int $join0
     temps int t0
   .L.gen.body:     ; entry
@@ -32,7 +32,7 @@ Resuming loads the address the generator carries and calls through it, so no
 vtable is involved. A send first refuses a generator that has not started,
 since it is suspended at no yield and the value has nowhere to go.
 
-  $ liveoakc loir -lo5 -dump-after lower examples/lo5/running_total.lo 2>&1 >/dev/null | sed -n '/nullcheck g, "send"/,/^  .L1:/p' | head -8
+  $ liveoakc loir -lo5 -dump-after lower programs/LO-5/ValidPrograms/test_5_running_total.lo 2>&1 >/dev/null | sed -n '/nullcheck g, "send"/,/^  .L1:/p' | head -8
     nullcheck g, "send"
     t6 = load [g + field(0)]
     t7 = t6 == 0
@@ -42,5 +42,5 @@ since it is suspended at no yield and the value has nowhere to go.
   .L1:     ; started
     t8 = load [g + field(2)]
 
-  $ liveoakc loir -lo5 -dump-after lower examples/lo5/range_sum.lo 2>&1 >/dev/null | grep -c 'suspend'
+  $ liveoakc loir -lo5 -dump-after lower programs/LO-5/ValidPrograms/test_1_range_sum.lo 2>&1 >/dev/null | grep -c 'suspend'
   1

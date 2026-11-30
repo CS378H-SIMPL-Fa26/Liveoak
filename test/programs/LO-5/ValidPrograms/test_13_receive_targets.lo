@@ -1,0 +1,54 @@
+// good test case
+// A sent value may land in a field, a String local or a class-typed local, and
+// each keeps it across the next suspension.
+// expected output: [x] [y] 7
+// main method return value: 7
+// Author: Liveoak team (Fall 2026)
+
+class Box (int v;) [
+    Box(int start) {
+        v = start;
+    }
+] {
+    int get() {
+        return v;
+    }
+}
+
+class Main (String last;) [
+    Main() {
+        last = "";
+    }
+] {
+    int main() {
+        gen (String) int strings;
+        gen (Box) int boxes;
+        int x;
+        strings = this.collect();
+        x = strings.next();
+        x = strings.send("x");
+        x = strings.send("y");
+        boxes = this.unbox();
+        x = boxes.next();
+        x = boxes.send(new Box(7));
+        x = boxes.next();
+        return x;
+    }
+
+    gen (String) int collect() {
+        String s;
+        last = yield 0;
+        out.print_string((("[" + last) + "] "));
+        s = yield 1;
+        out.print_string((("[" + s) + "] "));
+        yield 2;
+    }
+
+    gen (Box) int unbox() {
+        Box b;
+        b = yield 0;
+        yield 1;
+        out.print_int(b.get());
+        yield b.get();
+    }
+}

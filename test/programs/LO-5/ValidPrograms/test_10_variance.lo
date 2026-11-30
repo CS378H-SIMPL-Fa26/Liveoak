@@ -1,0 +1,85 @@
+// good test case
+// FSD test 7: generators are covariant in what they yield and contravariant in
+// what they receive; a conditional joins two generator types.
+// expected output: woof woof meow meow
+// main method return value: 8
+// Author: Liveoak team (Fall 2026)
+
+class Animal () [
+    Animal() {
+        ;
+    }
+] {
+    String speak() {
+        return "?";
+    }
+
+    int legs() {
+        return 4;
+    }
+}
+
+class Dog extends Animal () [
+    Dog() {
+        super();
+    }
+] {
+    String speak() {
+        return "woof";
+    }
+}
+
+class Cat extends Animal () [
+    Cat() {
+        super();
+    }
+] {
+    String speak() {
+        return "meow";
+    }
+}
+
+class Main () {
+    int main() {
+        gen Animal animals;
+        gen (Dog) int counter;
+        int legs;
+        animals = this.dogs();
+        this.drain(animals);
+        animals = (false ? this.dogs() : this.cats());
+        this.drain(animals);
+        counter = this.count();
+        legs = counter.next();
+        legs = counter.send(new Dog());
+        legs = counter.send(new Dog());
+        return legs;
+    }
+
+    void drain(gen Animal g) {
+        Animal a;
+        a = g.next();
+        while ((! g.done())) {
+            out.print_string((a.speak() + " "));
+            a = g.next();
+        }
+    }
+
+    gen Dog dogs() {
+        yield new Dog();
+        yield new Dog();
+    }
+
+    gen Cat cats() {
+        yield new Cat();
+        yield new Cat();
+    }
+
+    gen (Animal) int count() {
+        Animal a;
+        int total;
+        while (true) {
+            a = yield total;
+            total = (total + a.legs());
+        }
+    }
+}

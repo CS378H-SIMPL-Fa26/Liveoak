@@ -180,7 +180,7 @@ test-outputs/
 | `--native-runtime-lib FILE` | native runtime archive (default `<runtime>/rust/target/release/liblo_runtime.a`) |
 | `--out DIR` | output directory, wiped each run (default `test-outputs`) |
 | `--mode LIST` | `check`, `interpret`, `compile`, `native`, comma separated (default all) |
-| `--level LIST` | `LO-2`, `LO-3`, `LO-4`, comma separated (default all) |
+| `--level LIST` | `LO-2`, `LO-3`, `LO-4`, `LO-5`, comma separated (default all); LO-5 passes `-lo5` to every `liveoakc` step |
 | `--jobs N` | concurrent jobs (default 4) |
 | `--timeout SECONDS` | per process (default 10) |
 | `--verbose` | list each failure's reason after the summary |

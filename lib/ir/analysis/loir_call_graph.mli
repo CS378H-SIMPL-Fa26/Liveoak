@@ -13,6 +13,9 @@ module Target_set : Set.S with type elt = target
 type call_kind =
   | Direct
   | Virtual
+  | Indirect
+      (** Through an address no vtable gave, such as a generator's resume
+          function: any function whose address the program takes. *)
   | Runtime_call
   | Write_barrier
   | Abort_call

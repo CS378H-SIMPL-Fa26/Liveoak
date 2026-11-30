@@ -1,6 +1,8 @@
+// good test case
 // FSD test 3: an infinite generator runs nothing until its first next.
 // expected output: made start 0 1 1 2 3 5 8 13 21 34
 // main method return value: 0
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

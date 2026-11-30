@@ -1,5 +1,7 @@
+// good test case
 // FSD test 6: a coroutine receives sent values.
 // main method return value: 8
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

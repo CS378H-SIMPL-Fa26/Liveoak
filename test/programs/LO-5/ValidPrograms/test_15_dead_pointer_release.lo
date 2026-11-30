@@ -1,0 +1,64 @@
+// good test case
+// A pointer local saved at one yield and dropped before the next must not keep
+// its list alive while the generator waits there: the caller then builds a
+// second list, which fits a small heap (LO_HEAP_SIZE=48000) only if the first
+// one was collected.
+// main method return value: 1
+// Author: Liveoak team (Fall 2026)
+
+class Node (Node next;) [
+    Node(Node rest) {
+        next = rest;
+    }
+] {
+    Node rest() {
+        return next;
+    }
+}
+
+class Main () {
+    int main() {
+        gen int g;
+        Node other;
+        int first, second;
+        g = this.hold();
+        first = g.next();
+        second = g.next();
+        other = this.build(1000);
+        first = g.next();
+        if ((g.done())) {
+            return (second * (this.length(other) / 1000));
+        } else {
+            return 0;
+        }
+    }
+
+    Node build(int n) {
+        Node head;
+        int i;
+        while ((i < n)) {
+            head = new Node(head);
+            i = (i + 1);
+        }
+        return head;
+    }
+
+    int length(Node list) {
+        int n;
+        while ((! (list = null))) {
+            list = list.rest();
+            n = (n + 1);
+        }
+        return n;
+    }
+
+    gen int hold() {
+        Node list;
+        int n;
+        list = this.build(1000);
+        yield 0;
+        n = this.length(list);
+        list = null;
+        yield (n / 1000);
+    }
+}

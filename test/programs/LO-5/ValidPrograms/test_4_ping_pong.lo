@@ -1,6 +1,8 @@
+// good test case
 // FSD test 4: transfer between two tasks through yielded references.
 // expected output: ping pong ping pong
 // main method return value: 0
+// Author: Liveoak team (Fall 2026)
 class Task (gen Task g; Task partner; String name;) [
     Task(String n) { name = n; }
 ] {

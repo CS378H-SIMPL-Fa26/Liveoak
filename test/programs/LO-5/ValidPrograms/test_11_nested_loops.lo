@@ -1,0 +1,55 @@
+// good test case
+// Yields in nested loops, one of them left by break, give a resume function
+// several entries into the middle of loops.
+// expected output: 0:0 0:1 0:9 1:0 1:1 1:9 2:0 2:1 2:9 done
+// main method return value: 9
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        gen String g;
+        String s;
+        int n;
+        g = this.pairs(3);
+        s = g.next();
+        while ((! g.done())) {
+            out.print_string((s + " "));
+            n = (n + 1);
+            s = g.next();
+        }
+        out.print_string("done");
+        return n;
+    }
+
+    gen String pairs(int rows) {
+        int i, j;
+        String row;
+        while ((i < rows)) {
+            row = this.digit(i);
+            j = 0;
+            while (true) {
+                if ((1 < j)) {
+                    break;
+                } else {
+                    ;
+                }
+                yield ((row + ":") + this.digit(j));
+                j = (j + 1);
+            }
+            yield (row + ":9");
+            i = (i + 1);
+        }
+    }
+
+    String digit(int d) {
+        if ((d = 0)) {
+            return "0";
+        } else {
+            if ((d = 1)) {
+                return "1";
+            } else {
+                return "2";
+            }
+        }
+    }
+}

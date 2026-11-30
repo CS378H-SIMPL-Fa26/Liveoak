@@ -8,6 +8,8 @@ type t =
   | Loop of Loir.label * t list
   | If of Loir.Operand.t * t list * t list
   | Br of Loir.label
+  | Switch of Loir.Operand.t * Loir.label list * Loir.label
+      (** A [br_table]: every target is an enclosing label. *)
   | Ret of Loir.label * Loir.Operand.t option
   | Abort of Loir.label * Loir.symbol * Loir.Operand.t list
 

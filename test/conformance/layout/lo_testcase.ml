@@ -2,9 +2,14 @@ open Core
 open Or_error.Let_syntax
 
 module Level = struct
-  type t = LO_2 | LO_3 | LO_4 [@@deriving equal, compare, sexp, enumerate]
+  type t = LO_2 | LO_3 | LO_4 | LO_5
+  [@@deriving equal, compare, sexp, enumerate]
 
-  let to_string = function LO_2 -> "LO-2" | LO_3 -> "LO-3" | LO_4 -> "LO-4"
+  let to_string = function
+    | LO_2 -> "LO-2"
+    | LO_3 -> "LO-3"
+    | LO_4 -> "LO-4"
+    | LO_5 -> "LO-5"
 
   let of_string s =
     match
@@ -12,7 +17,9 @@ module Level = struct
           String.equal (to_string level) (String.uppercase s))
     with
     | Some level -> level
-    | None -> failwithf "unknown level %S (LO-2|LO-3|LO-4)" s ()
+    | None -> failwithf "unknown level %S (LO-2|LO-3|LO-4|LO-5)" s ()
+
+  let compiler_flags = function LO_5 -> [ "-lo5" ] | LO_2 | LO_3 | LO_4 -> []
 end
 
 module Category = struct

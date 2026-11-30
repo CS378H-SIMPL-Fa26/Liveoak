@@ -1,0 +1,41 @@
+// good test case
+// A generator with a dozen resume points, each with different variables live.
+// expected output: 1 2 3 4 5 6 7 8 9 10 11 12
+// main method return value: 78
+// Author: Liveoak team (Fall 2026)
+
+class Main () {
+    int main() {
+        gen int g;
+        int x, sum;
+        g = this.count(1);
+        x = g.next();
+        while ((! g.done())) {
+            out.print_int(x);
+            out.print_string(" ");
+            sum = (sum + x);
+            x = g.next();
+        }
+        return sum;
+    }
+
+    gen int count(int a) {
+        int b, c, d;
+        yield a;
+        b = (a + 1);
+        yield b;
+        c = (b + 1);
+        yield c;
+        d = (c + 1);
+        yield d;
+        yield (a + d);
+        yield (b + d);
+        yield (c + d);
+        yield (d + d);
+        a = (d + d);
+        yield (a + 1);
+        yield (a + b);
+        yield (a + c);
+        yield (a + d);
+    }
+}

@@ -246,10 +246,11 @@ let test_call_graph () =
   assert (abort.point.instruction_index = 5);
   assert (String.length (Format.asprintf "%a" Loir_call_graph.pp graph) > 0)
 
-let lower_source source =
+let lower_source ?level source =
   let ctx = Pass.default_ctx in
   let program, layout =
-    Lexer.of_string source |> Pass.apply ctx Parser.pass
+    Lexer.of_string ?level source
+    |> Pass.apply ctx Parser.pass
     |> Pass.apply ctx Wellformed.pass
     |> Pass.apply ctx Inherit.pass
     |> Pass.apply ctx Resolve.pass
@@ -317,6 +318,35 @@ class Cat extends Animal () [ Cat() { super(); } ] {
     Loir_call_graph.Target_set.mem
       (Loir_call_graph.Internal "lo.user.Cat.speak") targets)
 
+(* A resume goes through the address the generator carries, not a vtable, so
+   its targets are the functions whose address the program takes: the resume
+   function the factory stores. *)
+let test_indirect_resume_targets () =
+  let program =
+    lower_source ~level:Level.Lo5
+      {|
+class Main () {
+  int main() {
+    gen int g;
+    g = this.one();
+    return g.next();
+  }
+  gen int one() { yield 1; }
+}
+|}
+    |> Pass.apply Pass.default_ctx Loir_generators.pass
+  in
+  let call_graph = Loir_program_graph.call_graph (program_graph_exn program) in
+  let resume = Loir_call_graph.Internal "lo.gen.Main.one.resume" in
+  let targets =
+    targets_of_kind Loir_call_graph.Indirect
+      (Loir_call_graph.callsites_from call_graph "lo.user.Main.main")
+  in
+  assert (Loir_call_graph.Target_set.elements targets = [ resume ]);
+  assert (
+    Loir_call_graph.Function_set.mem "lo.gen.Main.one.resume"
+      (Loir_call_graph.reachable_functions call_graph))
+
 let test_program_validation () =
   let no_entry : Loir.t =
     {
@@ -352,5 +382,6 @@ let () =
   test_cfg_validation ();
   test_call_graph ();
   test_lowered_virtual_metadata ();
+  test_indirect_resume_targets ();
   test_program_validation ();
   print_endline "test_cfg: all assertions passed"

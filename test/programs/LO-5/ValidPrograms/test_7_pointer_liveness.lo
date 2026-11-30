@@ -1,6 +1,8 @@
+// good test case
 // A pointer local and the receiver both live across a suspension, so both keep
 // a field and a write barrier; a pointer that is dead there keeps neither.
 // main method return value: 0
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {

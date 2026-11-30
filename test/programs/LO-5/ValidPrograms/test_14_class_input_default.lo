@@ -1,0 +1,33 @@
+// good test case
+// next sends a class-typed input's default, null.
+// main method return value: 1
+// Author: Liveoak team (Fall 2026)
+
+class Box () [
+    Box() {
+        ;
+    }
+] {
+}
+
+class Main () {
+    int main() {
+        gen (Box) int g;
+        int x;
+        g = this.check();
+        x = g.next();
+        x = g.next();
+        return x;
+    }
+
+    gen (Box) int check() {
+        Box b;
+        b = new Box();
+        b = yield 0;
+        if ((b = null)) {
+            yield 1;
+        } else {
+            yield 2;
+        }
+    }
+}

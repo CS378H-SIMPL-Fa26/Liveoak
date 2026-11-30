@@ -1,5 +1,9 @@
+// runtime abort test case
 // Sending to a generator before the first next() aborts with 105: it is
 // suspended at no yield, so the value has nowhere to be delivered.
+// expected exit code: 105
+// expected stderr substring: cannot send to an unstarted generator
+// Author: Liveoak team (Fall 2026)
 
 class Main () {
     int main() {
