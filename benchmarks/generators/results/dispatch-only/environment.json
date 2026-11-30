@@ -1,8 +1,0 @@
-{
-  "node": "v26.10.0",
-  "clang": "Homebrew clang version 23.1.4",
-  "wasm_ld": "Homebrew LLD 23.1.4",
-  "rounds": 4,
-  "warmups_per_process": 12,
-  "samples_per_process": 5
-}

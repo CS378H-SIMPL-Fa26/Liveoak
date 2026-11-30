@@ -1,9 +1,0 @@
-workload,backend,variant,min_ms,median_ms,max_ms
-single,native,simple,4.548625,4.849166,5.416541
-single,Wasm,simple,12.315375,12.9185415,13.129708
-single,native,oleg,4.552542,4.643687,5.464291
-single,Wasm,oleg,12.710375,13.4347505,13.928625
-dead_pointer_loop,native,simple,8.357208,9.1274375,10.61375
-dead_pointer_loop,Wasm,simple,15.025334,15.6106665,16.922
-dead_pointer_loop,native,oleg,7.38025,8.136645999999999,16.315291
-dead_pointer_loop,Wasm,oleg,13.426834,13.686062499999998,14.085334
