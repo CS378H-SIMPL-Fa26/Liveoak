@@ -1,0 +1,321 @@
+workload,engine,round,sample,ns,checksum
+single,LiveOak base,1,1,3880792,69092136
+single,LiveOak base,1,2,3824750,69092136
+single,LiveOak base,1,3,3869083,69092136
+single,LiveOak base,1,4,3909042,69092136
+single,LiveOak base,1,5,3872333,69092136
+single,LiveOak PR #58,1,1,3542334,69092136
+single,LiveOak PR #58,1,2,3725916,69092136
+single,LiveOak PR #58,1,3,3567167,69092136
+single,LiveOak PR #58,1,4,3824750,69092136
+single,LiveOak PR #58,1,5,3571000,69092136
+single,C# / .NET,1,1,2674000,69092136
+single,C# / .NET,1,2,2775600,69092136
+single,C# / .NET,1,3,2714500,69092136
+single,C# / .NET,1,4,2768600,69092136
+single,C# / .NET,1,5,2738800,69092136
+single,CPython,1,1,36557083,69092136
+single,CPython,1,2,36161250,69092136
+single,CPython,1,3,36596417,69092136
+single,CPython,1,4,36734166,69092136
+single,CPython,1,5,36336792,69092136
+dispatch,LiveOak base,1,1,5831667,69092136
+dispatch,LiveOak base,1,2,5894625,69092136
+dispatch,LiveOak base,1,3,5798959,69092136
+dispatch,LiveOak base,1,4,5916334,69092136
+dispatch,LiveOak base,1,5,5806959,69092136
+dispatch,LiveOak PR #58,1,1,5210375,69092136
+dispatch,LiveOak PR #58,1,2,5194792,69092136
+dispatch,LiveOak PR #58,1,3,5234125,69092136
+dispatch,LiveOak PR #58,1,4,5329583,69092136
+dispatch,LiveOak PR #58,1,5,5022917,69092136
+dispatch,C# / .NET,1,1,5434300,69092136
+dispatch,C# / .NET,1,2,5427800,69092136
+dispatch,C# / .NET,1,3,5442700,69092136
+dispatch,C# / .NET,1,4,5063200,69092136
+dispatch,C# / .NET,1,5,5125200,69092136
+dispatch,CPython,1,1,38548875,69092136
+dispatch,CPython,1,2,38419708,69092136
+dispatch,CPython,1,3,37606500,69092136
+dispatch,CPython,1,4,37581500,69092136
+dispatch,CPython,1,5,37932167,69092136
+live_state,LiveOak base,1,1,7788250,69119919
+live_state,LiveOak base,1,2,7731792,69119919
+live_state,LiveOak base,1,3,7711709,69119919
+live_state,LiveOak base,1,4,7734875,69119919
+live_state,LiveOak base,1,5,7698750,69119919
+live_state,LiveOak PR #58,1,1,7396500,69119919
+live_state,LiveOak PR #58,1,2,7461625,69119919
+live_state,LiveOak PR #58,1,3,7414792,69119919
+live_state,LiveOak PR #58,1,4,7499875,69119919
+live_state,LiveOak PR #58,1,5,7443208,69119919
+live_state,C# / .NET,1,1,4189900,69119919
+live_state,C# / .NET,1,2,4247200,69119919
+live_state,C# / .NET,1,3,4232100,69119919
+live_state,C# / .NET,1,4,4237100,69119919
+live_state,C# / .NET,1,5,4228200,69119919
+live_state,CPython,1,1,128044542,69119919
+live_state,CPython,1,2,128610125,69119919
+live_state,CPython,1,3,130605166,69119919
+live_state,CPython,1,4,128022959,69119919
+live_state,CPython,1,5,128318875,69119919
+nested,LiveOak base,1,1,8438541,69122184
+nested,LiveOak base,1,2,8423334,69122184
+nested,LiveOak base,1,3,8419875,69122184
+nested,LiveOak base,1,4,8235583,69122184
+nested,LiveOak base,1,5,8396250,69122184
+nested,LiveOak PR #58,1,1,8362625,69122184
+nested,LiveOak PR #58,1,2,8359375,69122184
+nested,LiveOak PR #58,1,3,8399834,69122184
+nested,LiveOak PR #58,1,4,8389375,69122184
+nested,LiveOak PR #58,1,5,8395375,69122184
+nested,C# / .NET,1,1,5680800,69122184
+nested,C# / .NET,1,2,5670200,69122184
+nested,C# / .NET,1,3,5670700,69122184
+nested,C# / .NET,1,4,5637500,69122184
+nested,C# / .NET,1,5,5670200,69122184
+nested,CPython,1,1,221055334,69122184
+nested,CPython,1,2,221753583,69122184
+nested,CPython,1,3,220196833,69122184
+nested,CPython,1,4,219533583,69122184
+nested,CPython,1,5,220377292,69122184
+single,LiveOak PR #58,2,1,3670500,69092136
+single,LiveOak PR #58,2,2,3623667,69092136
+single,LiveOak PR #58,2,3,3615375,69092136
+single,LiveOak PR #58,2,4,3775417,69092136
+single,LiveOak PR #58,2,5,3629250,69092136
+single,C# / .NET,2,1,1890000,69092136
+single,C# / .NET,2,2,1884300,69092136
+single,C# / .NET,2,3,2750100,69092136
+single,C# / .NET,2,4,2730300,69092136
+single,C# / .NET,2,5,2809400,69092136
+single,CPython,2,1,37146417,69092136
+single,CPython,2,2,37867541,69092136
+single,CPython,2,3,37174250,69092136
+single,CPython,2,4,37037416,69092136
+single,CPython,2,5,37198834,69092136
+single,LiveOak base,2,1,3892125,69092136
+single,LiveOak base,2,2,4062000,69092136
+single,LiveOak base,2,3,3887250,69092136
+single,LiveOak base,2,4,4034166,69092136
+single,LiveOak base,2,5,3854334,69092136
+dispatch,LiveOak PR #58,2,1,5326791,69092136
+dispatch,LiveOak PR #58,2,2,5393084,69092136
+dispatch,LiveOak PR #58,2,3,5197584,69092136
+dispatch,LiveOak PR #58,2,4,5308042,69092136
+dispatch,LiveOak PR #58,2,5,5330792,69092136
+dispatch,C# / .NET,2,1,5440200,69092136
+dispatch,C# / .NET,2,2,5442000,69092136
+dispatch,C# / .NET,2,3,5422000,69092136
+dispatch,C# / .NET,2,4,5463000,69092136
+dispatch,C# / .NET,2,5,5494500,69092136
+dispatch,CPython,2,1,37706000,69092136
+dispatch,CPython,2,2,38870208,69092136
+dispatch,CPython,2,3,39146916,69092136
+dispatch,CPython,2,4,37340000,69092136
+dispatch,CPython,2,5,37219541,69092136
+dispatch,LiveOak base,2,1,5854417,69092136
+dispatch,LiveOak base,2,2,5930792,69092136
+dispatch,LiveOak base,2,3,5871375,69092136
+dispatch,LiveOak base,2,4,6931458,69092136
+dispatch,LiveOak base,2,5,5865667,69092136
+live_state,LiveOak PR #58,2,1,7517625,69119919
+live_state,LiveOak PR #58,2,2,7434291,69119919
+live_state,LiveOak PR #58,2,3,7254458,69119919
+live_state,LiveOak PR #58,2,4,7434750,69119919
+live_state,LiveOak PR #58,2,5,7474875,69119919
+live_state,C# / .NET,2,1,4213600,69119919
+live_state,C# / .NET,2,2,4220500,69119919
+live_state,C# / .NET,2,3,4244200,69119919
+live_state,C# / .NET,2,4,4231900,69119919
+live_state,C# / .NET,2,5,4247000,69119919
+live_state,CPython,2,1,126972000,69119919
+live_state,CPython,2,2,127643708,69119919
+live_state,CPython,2,3,128815125,69119919
+live_state,CPython,2,4,131265125,69119919
+live_state,CPython,2,5,128039792,69119919
+live_state,LiveOak base,2,1,7817500,69119919
+live_state,LiveOak base,2,2,7819791,69119919
+live_state,LiveOak base,2,3,7806250,69119919
+live_state,LiveOak base,2,4,7844500,69119919
+live_state,LiveOak base,2,5,7843875,69119919
+nested,LiveOak PR #58,2,1,8433583,69122184
+nested,LiveOak PR #58,2,2,8503875,69122184
+nested,LiveOak PR #58,2,3,8402750,69122184
+nested,LiveOak PR #58,2,4,8453875,69122184
+nested,LiveOak PR #58,2,5,8536000,69122184
+nested,C# / .NET,2,1,5805400,69122184
+nested,C# / .NET,2,2,5738500,69122184
+nested,C# / .NET,2,3,5714300,69122184
+nested,C# / .NET,2,4,5736200,69122184
+nested,C# / .NET,2,5,5603000,69122184
+nested,CPython,2,1,215323666,69122184
+nested,CPython,2,2,215055417,69122184
+nested,CPython,2,3,215918125,69122184
+nested,CPython,2,4,215706834,69122184
+nested,CPython,2,5,216409458,69122184
+nested,LiveOak base,2,1,8431583,69122184
+nested,LiveOak base,2,2,8409500,69122184
+nested,LiveOak base,2,3,8764792,69122184
+nested,LiveOak base,2,4,8518334,69122184
+nested,LiveOak base,2,5,8444208,69122184
+single,C# / .NET,3,1,1879500,69092136
+single,C# / .NET,3,2,1776700,69092136
+single,C# / .NET,3,3,2629000,69092136
+single,C# / .NET,3,4,2668000,69092136
+single,C# / .NET,3,5,2726500,69092136
+single,CPython,3,1,36916709,69092136
+single,CPython,3,2,37171542,69092136
+single,CPython,3,3,37560750,69092136
+single,CPython,3,4,36910750,69092136
+single,CPython,3,5,38144667,69092136
+single,LiveOak base,3,1,3897167,69092136
+single,LiveOak base,3,2,3956958,69092136
+single,LiveOak base,3,3,3953041,69092136
+single,LiveOak base,3,4,3979250,69092136
+single,LiveOak base,3,5,3771417,69092136
+single,LiveOak PR #58,3,1,3654292,69092136
+single,LiveOak PR #58,3,2,3604542,69092136
+single,LiveOak PR #58,3,3,3653291,69092136
+single,LiveOak PR #58,3,4,3660583,69092136
+single,LiveOak PR #58,3,5,3766666,69092136
+dispatch,C# / .NET,3,1,5432900,69092136
+dispatch,C# / .NET,3,2,5356200,69092136
+dispatch,C# / .NET,3,3,5365600,69092136
+dispatch,C# / .NET,3,4,5437400,69092136
+dispatch,C# / .NET,3,5,5350600,69092136
+dispatch,CPython,3,1,38367416,69092136
+dispatch,CPython,3,2,37902375,69092136
+dispatch,CPython,3,3,37908792,69092136
+dispatch,CPython,3,4,37110958,69092136
+dispatch,CPython,3,5,36960625,69092136
+dispatch,LiveOak base,3,1,5837625,69092136
+dispatch,LiveOak base,3,2,5828458,69092136
+dispatch,LiveOak base,3,3,5805625,69092136
+dispatch,LiveOak base,3,4,5850125,69092136
+dispatch,LiveOak base,3,5,5707625,69092136
+dispatch,LiveOak PR #58,3,1,5240125,69092136
+dispatch,LiveOak PR #58,3,2,5141500,69092136
+dispatch,LiveOak PR #58,3,3,5135459,69092136
+dispatch,LiveOak PR #58,3,4,5099459,69092136
+dispatch,LiveOak PR #58,3,5,5126667,69092136
+live_state,C# / .NET,3,1,4222400,69119919
+live_state,C# / .NET,3,2,4252500,69119919
+live_state,C# / .NET,3,3,4256800,69119919
+live_state,C# / .NET,3,4,4226200,69119919
+live_state,C# / .NET,3,5,4233200,69119919
+live_state,CPython,3,1,129240291,69119919
+live_state,CPython,3,2,130327166,69119919
+live_state,CPython,3,3,130464750,69119919
+live_state,CPython,3,4,130837333,69119919
+live_state,CPython,3,5,128550625,69119919
+live_state,LiveOak base,3,1,7869584,69119919
+live_state,LiveOak base,3,2,7878084,69119919
+live_state,LiveOak base,3,3,7853708,69119919
+live_state,LiveOak base,3,4,8864916,69119919
+live_state,LiveOak base,3,5,8872500,69119919
+live_state,LiveOak PR #58,3,1,7504167,69119919
+live_state,LiveOak PR #58,3,2,8362833,69119919
+live_state,LiveOak PR #58,3,3,8336250,69119919
+live_state,LiveOak PR #58,3,4,8433917,69119919
+live_state,LiveOak PR #58,3,5,7386416,69119919
+nested,C# / .NET,3,1,5687000,69122184
+nested,C# / .NET,3,2,5664200,69122184
+nested,C# / .NET,3,3,5650000,69122184
+nested,C# / .NET,3,4,5676300,69122184
+nested,C# / .NET,3,5,5673500,69122184
+nested,CPython,3,1,214813125,69122184
+nested,CPython,3,2,217986000,69122184
+nested,CPython,3,3,214733417,69122184
+nested,CPython,3,4,215092333,69122184
+nested,CPython,3,5,215464791,69122184
+nested,LiveOak base,3,1,8437792,69122184
+nested,LiveOak base,3,2,8456417,69122184
+nested,LiveOak base,3,3,8928084,69122184
+nested,LiveOak base,3,4,8715084,69122184
+nested,LiveOak base,3,5,8502125,69122184
+nested,LiveOak PR #58,3,1,8356292,69122184
+nested,LiveOak PR #58,3,2,8376000,69122184
+nested,LiveOak PR #58,3,3,8436542,69122184
+nested,LiveOak PR #58,3,4,8513792,69122184
+nested,LiveOak PR #58,3,5,8429542,69122184
+single,CPython,4,1,39149875,69092136
+single,CPython,4,2,38059375,69092136
+single,CPython,4,3,38174166,69092136
+single,CPython,4,4,36790875,69092136
+single,CPython,4,5,36918125,69092136
+single,LiveOak base,4,1,3946583,69092136
+single,LiveOak base,4,2,3913167,69092136
+single,LiveOak base,4,3,3837084,69092136
+single,LiveOak base,4,4,3992083,69092136
+single,LiveOak base,4,5,3891125,69092136
+single,LiveOak PR #58,4,1,3620750,69092136
+single,LiveOak PR #58,4,2,3658083,69092136
+single,LiveOak PR #58,4,3,3628958,69092136
+single,LiveOak PR #58,4,4,3577625,69092136
+single,LiveOak PR #58,4,5,3632167,69092136
+single,C# / .NET,4,1,2738800,69092136
+single,C# / .NET,4,2,1884000,69092136
+single,C# / .NET,4,3,1770600,69092136
+single,C# / .NET,4,4,1736100,69092136
+single,C# / .NET,4,5,2752700,69092136
+dispatch,CPython,4,1,37401417,69092136
+dispatch,CPython,4,2,37657917,69092136
+dispatch,CPython,4,3,37569417,69092136
+dispatch,CPython,4,4,37670167,69092136
+dispatch,CPython,4,5,37496000,69092136
+dispatch,LiveOak base,4,1,5770083,69092136
+dispatch,LiveOak base,4,2,6696334,69092136
+dispatch,LiveOak base,4,3,5655458,69092136
+dispatch,LiveOak base,4,4,5771958,69092136
+dispatch,LiveOak base,4,5,5745958,69092136
+dispatch,LiveOak PR #58,4,1,5207750,69092136
+dispatch,LiveOak PR #58,4,2,5274917,69092136
+dispatch,LiveOak PR #58,4,3,5282291,69092136
+dispatch,LiveOak PR #58,4,4,5497125,69092136
+dispatch,LiveOak PR #58,4,5,5227208,69092136
+dispatch,C# / .NET,4,1,5326700,69092136
+dispatch,C# / .NET,4,2,5333100,69092136
+dispatch,C# / .NET,4,3,5393200,69092136
+dispatch,C# / .NET,4,4,5401500,69092136
+dispatch,C# / .NET,4,5,5376300,69092136
+live_state,CPython,4,1,127864542,69119919
+live_state,CPython,4,2,128673125,69119919
+live_state,CPython,4,3,129969875,69119919
+live_state,CPython,4,4,129841042,69119919
+live_state,CPython,4,5,129109125,69119919
+live_state,LiveOak base,4,1,7835959,69119919
+live_state,LiveOak base,4,2,7887125,69119919
+live_state,LiveOak base,4,3,7579041,69119919
+live_state,LiveOak base,4,4,7780875,69119919
+live_state,LiveOak base,4,5,7788875,69119919
+live_state,LiveOak PR #58,4,1,7510958,69119919
+live_state,LiveOak PR #58,4,2,7442500,69119919
+live_state,LiveOak PR #58,4,3,7403834,69119919
+live_state,LiveOak PR #58,4,4,7568542,69119919
+live_state,LiveOak PR #58,4,5,7619167,69119919
+live_state,C# / .NET,4,1,4260800,69119919
+live_state,C# / .NET,4,2,4057500,69119919
+live_state,C# / .NET,4,3,4229500,69119919
+live_state,C# / .NET,4,4,4257700,69119919
+live_state,C# / .NET,4,5,4265500,69119919
+nested,CPython,4,1,217437625,69122184
+nested,CPython,4,2,215374833,69122184
+nested,CPython,4,3,216062250,69122184
+nested,CPython,4,4,216100875,69122184
+nested,CPython,4,5,217428958,69122184
+nested,LiveOak base,4,1,8573667,69122184
+nested,LiveOak base,4,2,8423292,69122184
+nested,LiveOak base,4,3,8459750,69122184
+nested,LiveOak base,4,4,8457708,69122184
+nested,LiveOak base,4,5,8448333,69122184
+nested,LiveOak PR #58,4,1,8977917,69122184
+nested,LiveOak PR #58,4,2,8509041,69122184
+nested,LiveOak PR #58,4,3,8509584,69122184
+nested,LiveOak PR #58,4,4,8520834,69122184
+nested,LiveOak PR #58,4,5,8504542,69122184
+nested,C# / .NET,4,1,5756000,69122184
+nested,C# / .NET,4,2,5793600,69122184
+nested,C# / .NET,4,3,5765700,69122184
+nested,C# / .NET,4,4,5780300,69122184
+nested,C# / .NET,4,5,5580300,69122184

@@ -1,0 +1,4 @@
+.build/
+csharp/bin/
+csharp/obj/
+__pycache__/

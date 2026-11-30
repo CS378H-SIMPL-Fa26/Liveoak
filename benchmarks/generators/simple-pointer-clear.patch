@@ -1,0 +1,59 @@
+diff --git a/lib/ir/lower/loir_generators.ml b/lib/ir/lower/loir_generators.ml
+index 1aab0ae..0e11432 100644
+--- a/lib/ir/lower/loir_generators.ml
++++ b/lib/ir/lower/loir_generators.ml
+@@ -414,10 +414,9 @@ let assigned (func : Func.t) =
+     func.blocks
+
+ (* A suspension saves what its own landing needs and the body may have changed,
+-   records where it stopped and returns the yielded value. A field it leaves
+-   alone may hold a stale value, which is safe: a resume from here reassigns
+-   that variable before reading it. Running off the end is completion, which
+-   releases every pointer the generator still holds. *)
++   clears pointer fields its landing does not need, records where it stopped
++   and returns the yielded value. The collector traces every pointer field
++   regardless of the resume point. Completion releases all pointer fields. *)
+ let body e method_ =
+   let assigned = assigned method_.body in
+   let pc_of_block =
+@@ -428,16 +427,26 @@ let body e method_ =
+   let save (variable, ty) =
+     store ~offset:(field ~saved:method_.saved variable) ~ty (Var variable)
+   in
++  let release (variable, ty) =
++    if ty = TPtr then
++      Some (store ~offset:(field ~saved:method_.saved variable) ~ty Null)
++    else None
++  in
+   List.iter
+     (fun (source : Block.t) ->
+       let rewritten =
+         match source.terminator with
+         | Suspend { value; resume; _ } ->
++            let needed = List.assoc resume method_.needs in
+             let suspending =
+               List.filter_map
+                 (fun ((variable, _) as saved) ->
+                   if List.mem variable assigned then Some (save saved) else None)
+-                (List.assoc resume method_.needs)
++                needed
++              @ List.filter_map
++                  (fun ((variable, _) as saved) ->
++                    if List.mem_assoc variable needed then None else release saved)
++                  method_.saved
+               @ [
+                   store ~offset:pc ~ty:TInt
+                     (Int (Int32.of_int (List.assoc source.label pc_of_block)));
+@@ -450,12 +459,6 @@ let body e method_ =
+               terminator = Ret (Some value);
+             }
+         | Ret None ->
+-            let release (variable, ty) =
+-              if ty = TPtr then
+-                Some
+-                  (store ~offset:(field ~saved:method_.saved variable) ~ty Null)
+-              else None
+-            in
+             let completing =
+               store_state State.finished
+               :: List.filter_map release method_.saved

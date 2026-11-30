@@ -1,0 +1,43 @@
+class Main () {
+    int check(int n) {
+        int count, expected, value;
+        gen int stream;
+        stream = this.values(n);
+        value = stream.next();
+        while ((! stream.done())) {
+            if ((! (count < n))) { return 1; } else { count = count; }
+            expected = (((((count / 24) * 13) + ((count % 24) * 4))
+                         + ((count / 24) % 2)) % 97);
+            if ((! (value = expected))) { return 2; } else { count = count; }
+            count = (count + 1);
+            value = stream.next();
+        }
+        if ((! (count = n))) { return 3; } else { count = count; }
+        return 0;
+    }
+
+    int main() {
+        int status;
+        if ((! (this.check(0) = 0))) { return 10; } else { status = status; }
+        if ((! (this.check(24) = 0))) { return 20; } else { status = status; }
+        if ((! (this.check(48) = 0))) { return 30; } else { status = status; }
+        if ((! (this.check(60000) = 0))) { return 40; } else { status = status; }
+        return 0;
+    }
+
+    gen int values(int n) {
+        int outer, inner;
+        while ((outer < (n / 24))) {
+            inner = 0;
+            while ((inner < 96)) {
+                if ((((outer + inner) % 2) = 0)) {
+                    if (((inner % 4) < 2)) {
+                        yield (((outer * 13) + inner) % 97);
+                    } else { inner = inner; }
+                } else { inner = inner; }
+                inner = (inner + 1);
+            }
+            outer = (outer + 1);
+        }
+    }
+}

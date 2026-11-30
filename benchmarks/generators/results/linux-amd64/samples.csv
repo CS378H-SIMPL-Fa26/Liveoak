@@ -1,0 +1,1441 @@
+workload,engine,round,sample,ns,checksum
+single,LiveOak base native,1,1,5607125,69092136
+single,LiveOak base native,1,2,5243041,69092136
+single,LiveOak base native,1,3,5233917,69092136
+single,LiveOak base native,1,4,5241083,69092136
+single,LiveOak base native,1,5,5242500,69092136
+single,LiveOak pr native,1,1,5259792,69092136
+single,LiveOak pr native,1,2,4871834,69092136
+single,LiveOak pr native,1,3,4877125,69092136
+single,LiveOak pr native,1,4,4871167,69092136
+single,LiveOak pr native,1,5,4893000,69092136
+single,LiveOak base Wasm,1,1,14270459,69092136
+single,LiveOak base Wasm,1,2,14263916,69092136
+single,LiveOak base Wasm,1,3,14227750,69092136
+single,LiveOak base Wasm,1,4,14305292,69092136
+single,LiveOak base Wasm,1,5,14281584,69092136
+single,LiveOak pr Wasm,1,1,13012042,69092136
+single,LiveOak pr Wasm,1,2,12986250,69092136
+single,LiveOak pr Wasm,1,3,12960041,69092136
+single,LiveOak pr Wasm,1,4,13275166,69092136
+single,LiveOak pr Wasm,1,5,13017292,69092136
+dispatch,LiveOak base native,1,1,5979750,69092136
+dispatch,LiveOak base native,1,2,5995334,69092136
+dispatch,LiveOak base native,1,3,5979958,69092136
+dispatch,LiveOak base native,1,4,6013834,69092136
+dispatch,LiveOak base native,1,5,5967125,69092136
+dispatch,LiveOak pr native,1,1,5407000,69092136
+dispatch,LiveOak pr native,1,2,5414500,69092136
+dispatch,LiveOak pr native,1,3,5399583,69092136
+dispatch,LiveOak pr native,1,4,5431375,69092136
+dispatch,LiveOak pr native,1,5,5419875,69092136
+dispatch,LiveOak base Wasm,1,1,15727167,69092136
+dispatch,LiveOak base Wasm,1,2,15707375,69092136
+dispatch,LiveOak base Wasm,1,3,15723541,69092136
+dispatch,LiveOak base Wasm,1,4,15703958,69092136
+dispatch,LiveOak base Wasm,1,5,15684458,69092136
+dispatch,LiveOak pr Wasm,1,1,13866167,69092136
+dispatch,LiveOak pr Wasm,1,2,13920542,69092136
+dispatch,LiveOak pr Wasm,1,3,13925792,69092136
+dispatch,LiveOak pr Wasm,1,4,13923459,69092136
+dispatch,LiveOak pr Wasm,1,5,13941875,69092136
+live_state,LiveOak base native,1,1,8567500,69119919
+live_state,LiveOak base native,1,2,8349958,69119919
+live_state,LiveOak base native,1,3,8570833,69119919
+live_state,LiveOak base native,1,4,8320208,69119919
+live_state,LiveOak base native,1,5,8299250,69119919
+live_state,LiveOak pr native,1,1,7330000,69119919
+live_state,LiveOak pr native,1,2,7479875,69119919
+live_state,LiveOak pr native,1,3,7391667,69119919
+live_state,LiveOak pr native,1,4,7389250,69119919
+live_state,LiveOak pr native,1,5,7342459,69119919
+live_state,LiveOak base Wasm,1,1,19179542,69119919
+live_state,LiveOak base Wasm,1,2,19072500,69119919
+live_state,LiveOak base Wasm,1,3,18782666,69119919
+live_state,LiveOak base Wasm,1,4,19093709,69119919
+live_state,LiveOak base Wasm,1,5,18772125,69119919
+live_state,LiveOak pr Wasm,1,1,18410542,69119919
+live_state,LiveOak pr Wasm,1,2,18267167,69119919
+live_state,LiveOak pr Wasm,1,3,18048834,69119919
+live_state,LiveOak pr Wasm,1,4,18229584,69119919
+live_state,LiveOak pr Wasm,1,5,18090000,69119919
+nested,LiveOak base native,1,1,13735375,69122184
+nested,LiveOak base native,1,2,13986917,69122184
+nested,LiveOak base native,1,3,14045625,69122184
+nested,LiveOak base native,1,4,14234166,69122184
+nested,LiveOak base native,1,5,14106750,69122184
+nested,LiveOak pr native,1,1,13381583,69122184
+nested,LiveOak pr native,1,2,12408583,69122184
+nested,LiveOak pr native,1,3,11348000,69122184
+nested,LiveOak pr native,1,4,12086167,69122184
+nested,LiveOak pr native,1,5,12506375,69122184
+nested,LiveOak base Wasm,1,1,34621167,69122184
+nested,LiveOak base Wasm,1,2,34505459,69122184
+nested,LiveOak base Wasm,1,3,34403209,69122184
+nested,LiveOak base Wasm,1,4,34438459,69122184
+nested,LiveOak base Wasm,1,5,34469083,69122184
+nested,LiveOak pr Wasm,1,1,36852667,69122184
+nested,LiveOak pr Wasm,1,2,35201625,69122184
+nested,LiveOak pr Wasm,1,3,35223833,69122184
+nested,LiveOak pr Wasm,1,4,35385042,69122184
+nested,LiveOak pr Wasm,1,5,34744334,69122184
+sites_1,LiveOak base native,1,1,7054291,69114072
+sites_1,LiveOak base native,1,2,7014750,69114072
+sites_1,LiveOak base native,1,3,7017500,69114072
+sites_1,LiveOak base native,1,4,7033625,69114072
+sites_1,LiveOak base native,1,5,7022125,69114072
+sites_1,LiveOak pr native,1,1,6676292,69114072
+sites_1,LiveOak pr native,1,2,6636875,69114072
+sites_1,LiveOak pr native,1,3,6650250,69114072
+sites_1,LiveOak pr native,1,4,6693500,69114072
+sites_1,LiveOak pr native,1,5,6747084,69114072
+sites_1,LiveOak base Wasm,1,1,18795917,69114072
+sites_1,LiveOak base Wasm,1,2,18675625,69114072
+sites_1,LiveOak base Wasm,1,3,17967375,69114072
+sites_1,LiveOak base Wasm,1,4,18008833,69114072
+sites_1,LiveOak base Wasm,1,5,18017958,69114072
+sites_1,LiveOak pr Wasm,1,1,17432500,69114072
+sites_1,LiveOak pr Wasm,1,2,17313666,69114072
+sites_1,LiveOak pr Wasm,1,3,17366375,69114072
+sites_1,LiveOak pr Wasm,1,4,17424291,69114072
+sites_1,LiveOak pr Wasm,1,5,17342708,69114072
+sites_2,LiveOak base native,1,1,7316500,69114072
+sites_2,LiveOak base native,1,2,6894542,69114072
+sites_2,LiveOak base native,1,3,6934125,69114072
+sites_2,LiveOak base native,1,4,6986459,69114072
+sites_2,LiveOak base native,1,5,6933208,69114072
+sites_2,LiveOak pr native,1,1,6494875,69114072
+sites_2,LiveOak pr native,1,2,6483167,69114072
+sites_2,LiveOak pr native,1,3,6481666,69114072
+sites_2,LiveOak pr native,1,4,6480500,69114072
+sites_2,LiveOak pr native,1,5,6533542,69114072
+sites_2,LiveOak base Wasm,1,1,17984833,69114072
+sites_2,LiveOak base Wasm,1,2,18155542,69114072
+sites_2,LiveOak base Wasm,1,3,18037500,69114072
+sites_2,LiveOak base Wasm,1,4,17902583,69114072
+sites_2,LiveOak base Wasm,1,5,17983125,69114072
+sites_2,LiveOak pr Wasm,1,1,17335125,69114072
+sites_2,LiveOak pr Wasm,1,2,17293125,69114072
+sites_2,LiveOak pr Wasm,1,3,17233125,69114072
+sites_2,LiveOak pr Wasm,1,4,17213541,69114072
+sites_2,LiveOak pr Wasm,1,5,17277542,69114072
+sites_4,LiveOak base native,1,1,7917166,69114072
+sites_4,LiveOak base native,1,2,7831583,69114072
+sites_4,LiveOak base native,1,3,7769958,69114072
+sites_4,LiveOak base native,1,4,7707250,69114072
+sites_4,LiveOak base native,1,5,7670833,69114072
+sites_4,LiveOak pr native,1,1,7940500,69114072
+sites_4,LiveOak pr native,1,2,7583292,69114072
+sites_4,LiveOak pr native,1,3,7531834,69114072
+sites_4,LiveOak pr native,1,4,7776250,69114072
+sites_4,LiveOak pr native,1,5,7970250,69114072
+sites_4,LiveOak base Wasm,1,1,19743916,69114072
+sites_4,LiveOak base Wasm,1,2,20146625,69114072
+sites_4,LiveOak base Wasm,1,3,19601084,69114072
+sites_4,LiveOak base Wasm,1,4,19173000,69114072
+sites_4,LiveOak base Wasm,1,5,19267667,69114072
+sites_4,LiveOak pr Wasm,1,1,18408125,69114072
+sites_4,LiveOak pr Wasm,1,2,18264875,69114072
+sites_4,LiveOak pr Wasm,1,3,18346334,69114072
+sites_4,LiveOak pr Wasm,1,4,18426208,69114072
+sites_4,LiveOak pr Wasm,1,5,18230042,69114072
+sites_8,LiveOak base native,1,1,9940750,69114072
+sites_8,LiveOak base native,1,2,9323333,69114072
+sites_8,LiveOak base native,1,3,8918500,69114072
+sites_8,LiveOak base native,1,4,9332500,69114072
+sites_8,LiveOak base native,1,5,9730125,69114072
+sites_8,LiveOak pr native,1,1,8529166,69114072
+sites_8,LiveOak pr native,1,2,9045167,69114072
+sites_8,LiveOak pr native,1,3,9089667,69114072
+sites_8,LiveOak pr native,1,4,8740125,69114072
+sites_8,LiveOak pr native,1,5,8766875,69114072
+sites_8,LiveOak base Wasm,1,1,20812458,69114072
+sites_8,LiveOak base Wasm,1,2,20779833,69114072
+sites_8,LiveOak base Wasm,1,3,20604458,69114072
+sites_8,LiveOak base Wasm,1,4,20625250,69114072
+sites_8,LiveOak base Wasm,1,5,20629875,69114072
+sites_8,LiveOak pr Wasm,1,1,20092750,69114072
+sites_8,LiveOak pr Wasm,1,2,20706250,69114072
+sites_8,LiveOak pr Wasm,1,3,19459500,69114072
+sites_8,LiveOak pr Wasm,1,4,19800126,69114072
+sites_8,LiveOak pr Wasm,1,5,20029958,69114072
+sequential_1,LiveOak base native,1,1,6021958,69114072
+sequential_1,LiveOak base native,1,2,5969833,69114072
+sequential_1,LiveOak base native,1,3,6045958,69114072
+sequential_1,LiveOak base native,1,4,6339625,69114072
+sequential_1,LiveOak base native,1,5,5856916,69114072
+sequential_1,LiveOak pr native,1,1,5578250,69114072
+sequential_1,LiveOak pr native,1,2,5585042,69114072
+sequential_1,LiveOak pr native,1,3,5556792,69114072
+sequential_1,LiveOak pr native,1,4,5579125,69114072
+sequential_1,LiveOak pr native,1,5,5564375,69114072
+sequential_1,LiveOak base Wasm,1,1,15399875,69114072
+sequential_1,LiveOak base Wasm,1,2,15484875,69114072
+sequential_1,LiveOak base Wasm,1,3,15524500,69114072
+sequential_1,LiveOak base Wasm,1,4,15615458,69114072
+sequential_1,LiveOak base Wasm,1,5,15429041,69114072
+sequential_1,LiveOak pr Wasm,1,1,15005000,69114072
+sequential_1,LiveOak pr Wasm,1,2,14932834,69114072
+sequential_1,LiveOak pr Wasm,1,3,14957250,69114072
+sequential_1,LiveOak pr Wasm,1,4,14968042,69114072
+sequential_1,LiveOak pr Wasm,1,5,14858625,69114072
+sequential_2,LiveOak base native,1,1,5831375,69114072
+sequential_2,LiveOak base native,1,2,5942542,69114072
+sequential_2,LiveOak base native,1,3,5817709,69114072
+sequential_2,LiveOak base native,1,4,5737291,69114072
+sequential_2,LiveOak base native,1,5,6288166,69114072
+sequential_2,LiveOak pr native,1,1,5630334,69114072
+sequential_2,LiveOak pr native,1,2,5327125,69114072
+sequential_2,LiveOak pr native,1,3,5518917,69114072
+sequential_2,LiveOak pr native,1,4,5609959,69114072
+sequential_2,LiveOak pr native,1,5,5567166,69114072
+sequential_2,LiveOak base Wasm,1,1,16345834,69114072
+sequential_2,LiveOak base Wasm,1,2,16452459,69114072
+sequential_2,LiveOak base Wasm,1,3,16343084,69114072
+sequential_2,LiveOak base Wasm,1,4,16425416,69114072
+sequential_2,LiveOak base Wasm,1,5,16387250,69114072
+sequential_2,LiveOak pr Wasm,1,1,15287333,69114072
+sequential_2,LiveOak pr Wasm,1,2,15504875,69114072
+sequential_2,LiveOak pr Wasm,1,3,15871667,69114072
+sequential_2,LiveOak pr Wasm,1,4,16218375,69114072
+sequential_2,LiveOak pr Wasm,1,5,15489792,69114072
+sequential_4,LiveOak base native,1,1,5979333,69114072
+sequential_4,LiveOak base native,1,2,6080625,69114072
+sequential_4,LiveOak base native,1,3,6077459,69114072
+sequential_4,LiveOak base native,1,4,6121459,69114072
+sequential_4,LiveOak base native,1,5,6137334,69114072
+sequential_4,LiveOak pr native,1,1,6526375,69114072
+sequential_4,LiveOak pr native,1,2,7321916,69114072
+sequential_4,LiveOak pr native,1,3,6818250,69114072
+sequential_4,LiveOak pr native,1,4,6682542,69114072
+sequential_4,LiveOak pr native,1,5,6539792,69114072
+sequential_4,LiveOak base Wasm,1,1,17146833,69114072
+sequential_4,LiveOak base Wasm,1,2,17012833,69114072
+sequential_4,LiveOak base Wasm,1,3,17016333,69114072
+sequential_4,LiveOak base Wasm,1,4,17116541,69114072
+sequential_4,LiveOak base Wasm,1,5,17015375,69114072
+sequential_4,LiveOak pr Wasm,1,1,16090333,69114072
+sequential_4,LiveOak pr Wasm,1,2,16393875,69114072
+sequential_4,LiveOak pr Wasm,1,3,16292042,69114072
+sequential_4,LiveOak pr Wasm,1,4,16467958,69114072
+sequential_4,LiveOak pr Wasm,1,5,16137583,69114072
+sequential_8,LiveOak base native,1,1,6562833,69114072
+sequential_8,LiveOak base native,1,2,6652125,69114072
+sequential_8,LiveOak base native,1,3,6616000,69114072
+sequential_8,LiveOak base native,1,4,6544417,69114072
+sequential_8,LiveOak base native,1,5,6564959,69114072
+sequential_8,LiveOak pr native,1,1,6267125,69114072
+sequential_8,LiveOak pr native,1,2,6307708,69114072
+sequential_8,LiveOak pr native,1,3,6235333,69114072
+sequential_8,LiveOak pr native,1,4,6382583,69114072
+sequential_8,LiveOak pr native,1,5,6310916,69114072
+sequential_8,LiveOak base Wasm,1,1,25033958,69114072
+sequential_8,LiveOak base Wasm,1,2,25120792,69114072
+sequential_8,LiveOak base Wasm,1,3,25082917,69114072
+sequential_8,LiveOak base Wasm,1,4,25064750,69114072
+sequential_8,LiveOak base Wasm,1,5,25457542,69114072
+sequential_8,LiveOak pr Wasm,1,1,17342250,69114072
+sequential_8,LiveOak pr Wasm,1,2,17077958,69114072
+sequential_8,LiveOak pr Wasm,1,3,17212458,69114072
+sequential_8,LiveOak pr Wasm,1,4,17342084,69114072
+sequential_8,LiveOak pr Wasm,1,5,17251083,69114072
+single,CPython,1,1,79523666,69092136
+single,CPython,1,2,78042250,69092136
+single,CPython,1,3,79094959,69092136
+single,CPython,1,4,79411375,69092136
+single,CPython,1,5,84613833,69092136
+single,C#,1,1,2692300,69092136
+single,C#,1,2,2850500,69092136
+single,C#,1,3,2713900,69092136
+single,C#,1,4,2676500,69092136
+single,C#,1,5,2682200,69092136
+single,JavaScript,1,1,50684000,69092136
+single,JavaScript,1,2,47310792,69092136
+single,JavaScript,1,3,46909500,69092136
+single,JavaScript,1,4,46842583,69092136
+single,JavaScript,1,5,47169292,69092136
+single,PHP,1,1,54315334,69092136
+single,PHP,1,2,54116833,69092136
+single,PHP,1,3,54090250,69092136
+single,PHP,1,4,54088917,69092136
+single,PHP,1,5,54433667,69092136
+single,Ruby,1,1,329425917,69092136
+single,Ruby,1,2,327376291,69092136
+single,Ruby,1,3,327662542,69092136
+single,Ruby,1,4,329021500,69092136
+single,Ruby,1,5,333687001,69092136
+single,Lua,1,1,92930375,69092136
+single,Lua,1,2,95027583,69092136
+single,Lua,1,3,95435292,69092136
+single,Lua,1,4,94570750,69092136
+single,Lua,1,5,94376541,69092136
+dispatch,CPython,1,1,81311751,69092136
+dispatch,CPython,1,2,81110125,69092136
+dispatch,CPython,1,3,84132542,69092136
+dispatch,CPython,1,4,81288166,69092136
+dispatch,CPython,1,5,83928500,69092136
+dispatch,C#,1,1,11797100,69092136
+dispatch,C#,1,2,12060700,69092136
+dispatch,C#,1,3,11703000,69092136
+dispatch,C#,1,4,11673100,69092136
+dispatch,C#,1,5,11736800,69092136
+dispatch,JavaScript,1,1,44658041,69092136
+dispatch,JavaScript,1,2,44953458,69092136
+dispatch,JavaScript,1,3,44526876,69092136
+dispatch,JavaScript,1,4,44934958,69092136
+dispatch,JavaScript,1,5,44834834,69092136
+dispatch,PHP,1,1,54682333,69092136
+dispatch,PHP,1,2,54804292,69092136
+dispatch,PHP,1,3,54799208,69092136
+dispatch,PHP,1,4,54647208,69092136
+dispatch,PHP,1,5,55099417,69092136
+dispatch,Ruby,1,1,316027126,69092136
+dispatch,Ruby,1,2,311794583,69092136
+dispatch,Ruby,1,3,312494459,69092136
+dispatch,Ruby,1,4,310596625,69092136
+dispatch,Ruby,1,5,308677458,69092136
+dispatch,Lua,1,1,95469291,69092136
+dispatch,Lua,1,2,95813126,69092136
+dispatch,Lua,1,3,95716666,69092136
+dispatch,Lua,1,4,95811875,69092136
+dispatch,Lua,1,5,94884584,69092136
+live_state,CPython,1,1,278719542,69119919
+live_state,CPython,1,2,277631459,69119919
+live_state,CPython,1,3,274777876,69119919
+live_state,CPython,1,4,273619083,69119919
+live_state,CPython,1,5,278537375,69119919
+live_state,C#,1,1,4440500,69119919
+live_state,C#,1,2,4585100,69119919
+live_state,C#,1,3,4434900,69119919
+live_state,C#,1,4,4398400,69119919
+live_state,C#,1,5,4462800,69119919
+live_state,JavaScript,1,1,71464625,69119919
+live_state,JavaScript,1,2,71728709,69119919
+live_state,JavaScript,1,3,71636292,69119919
+live_state,JavaScript,1,4,72513167,69119919
+live_state,JavaScript,1,5,72331001,69119919
+live_state,PHP,1,1,86320042,69119919
+live_state,PHP,1,2,88014958,69119919
+live_state,PHP,1,3,85934458,69119919
+live_state,PHP,1,4,86612292,69119919
+live_state,PHP,1,5,88923625,69119919
+live_state,Ruby,1,1,404773084,69119919
+live_state,Ruby,1,2,403843500,69119919
+live_state,Ruby,1,3,408001958,69119919
+live_state,Ruby,1,4,405839083,69119919
+live_state,Ruby,1,5,408385750,69119919
+live_state,Lua,1,1,127309375,69119919
+live_state,Lua,1,2,128174375,69119919
+live_state,Lua,1,3,128276250,69119919
+live_state,Lua,1,4,127420250,69119919
+live_state,Lua,1,5,128460875,69119919
+nested,CPython,1,1,393706209,69122184
+nested,CPython,1,2,398644208,69122184
+nested,CPython,1,3,395532625,69122184
+nested,CPython,1,4,406756417,69122184
+nested,CPython,1,5,396503000,69122184
+nested,C#,1,1,5978500,69122184
+nested,C#,1,2,6113600,69122184
+nested,C#,1,3,6008400,69122184
+nested,C#,1,4,6072300,69122184
+nested,C#,1,5,6363700,69122184
+nested,JavaScript,1,1,101506291,69122184
+nested,JavaScript,1,2,103655125,69122184
+nested,JavaScript,1,3,100918834,69122184
+nested,JavaScript,1,4,101627666,69122184
+nested,JavaScript,1,5,98824916,69122184
+nested,PHP,1,1,171030667,69122184
+nested,PHP,1,2,173129250,69122184
+nested,PHP,1,3,168912833,69122184
+nested,PHP,1,4,181497584,69122184
+nested,PHP,1,5,172916625,69122184
+nested,Ruby,1,1,616403625,69122184
+nested,Ruby,1,2,635209917,69122184
+nested,Ruby,1,3,642872125,69122184
+nested,Ruby,1,4,624610542,69122184
+nested,Ruby,1,5,629281209,69122184
+nested,Lua,1,1,220718209,69122184
+nested,Lua,1,2,170475667,69122184
+nested,Lua,1,3,169784917,69122184
+nested,Lua,1,4,169501709,69122184
+nested,Lua,1,5,169131375,69122184
+nested,Lua,2,1,222495958,69122184
+nested,Lua,2,2,171522709,69122184
+nested,Lua,2,3,169684291,69122184
+nested,Lua,2,4,170466334,69122184
+nested,Lua,2,5,169118750,69122184
+nested,Ruby,2,1,641627917,69122184
+nested,Ruby,2,2,630438333,69122184
+nested,Ruby,2,3,631014875,69122184
+nested,Ruby,2,4,617800250,69122184
+nested,Ruby,2,5,618214666,69122184
+nested,PHP,2,1,174947541,69122184
+nested,PHP,2,2,177140875,69122184
+nested,PHP,2,3,184536250,69122184
+nested,PHP,2,4,177776749,69122184
+nested,PHP,2,5,173942625,69122184
+nested,JavaScript,2,1,99480542,69122184
+nested,JavaScript,2,2,107245875,69122184
+nested,JavaScript,2,3,105310291,69122184
+nested,JavaScript,2,4,101878167,69122184
+nested,JavaScript,2,5,105676501,69122184
+nested,C#,2,1,6035200,69122184
+nested,C#,2,2,6230100,69122184
+nested,C#,2,3,5922700,69122184
+nested,C#,2,4,5980700,69122184
+nested,C#,2,5,6073500,69122184
+nested,CPython,2,1,402888458,69122184
+nested,CPython,2,2,394675500,69122184
+nested,CPython,2,3,397170125,69122184
+nested,CPython,2,4,396797917,69122184
+nested,CPython,2,5,395766167,69122184
+live_state,Lua,2,1,126527500,69119919
+live_state,Lua,2,2,128926584,69119919
+live_state,Lua,2,3,128777833,69119919
+live_state,Lua,2,4,129896833,69119919
+live_state,Lua,2,5,129784458,69119919
+live_state,Ruby,2,1,412227333,69119919
+live_state,Ruby,2,2,409829917,69119919
+live_state,Ruby,2,3,411776041,69119919
+live_state,Ruby,2,4,409073625,69119919
+live_state,Ruby,2,5,410808959,69119919
+live_state,PHP,2,1,86458833,69119919
+live_state,PHP,2,2,88940083,69119919
+live_state,PHP,2,3,86902084,69119919
+live_state,PHP,2,4,87736375,69119919
+live_state,PHP,2,5,87006500,69119919
+live_state,JavaScript,2,1,70084792,69119919
+live_state,JavaScript,2,2,71206250,69119919
+live_state,JavaScript,2,3,70754083,69119919
+live_state,JavaScript,2,4,71486334,69119919
+live_state,JavaScript,2,5,71717917,69119919
+live_state,C#,2,1,4452600,69119919
+live_state,C#,2,2,4897300,69119919
+live_state,C#,2,3,4648700,69119919
+live_state,C#,2,4,4750300,69119919
+live_state,C#,2,5,4613500,69119919
+live_state,CPython,2,1,281086625,69119919
+live_state,CPython,2,2,282285625,69119919
+live_state,CPython,2,3,279126417,69119919
+live_state,CPython,2,4,279815875,69119919
+live_state,CPython,2,5,280639875,69119919
+dispatch,Lua,2,1,95972833,69092136
+dispatch,Lua,2,2,95276708,69092136
+dispatch,Lua,2,3,95120709,69092136
+dispatch,Lua,2,4,97896875,69092136
+dispatch,Lua,2,5,96123083,69092136
+dispatch,Ruby,2,1,308804750,69092136
+dispatch,Ruby,2,2,306377417,69092136
+dispatch,Ruby,2,3,306692958,69092136
+dispatch,Ruby,2,4,305756458,69092136
+dispatch,Ruby,2,5,308617459,69092136
+dispatch,PHP,2,1,55799041,69092136
+dispatch,PHP,2,2,54817791,69092136
+dispatch,PHP,2,3,55047251,69092136
+dispatch,PHP,2,4,54985000,69092136
+dispatch,PHP,2,5,55335333,69092136
+dispatch,JavaScript,2,1,44892584,69092136
+dispatch,JavaScript,2,2,45813125,69092136
+dispatch,JavaScript,2,3,45097709,69092136
+dispatch,JavaScript,2,4,44660708,69092136
+dispatch,JavaScript,2,5,44765209,69092136
+dispatch,C#,2,1,11386300,69092136
+dispatch,C#,2,2,11630700,69092136
+dispatch,C#,2,3,11366700,69092136
+dispatch,C#,2,4,11391900,69092136
+dispatch,C#,2,5,11319800,69092136
+dispatch,CPython,2,1,81583667,69092136
+dispatch,CPython,2,2,80703375,69092136
+dispatch,CPython,2,3,84268000,69092136
+dispatch,CPython,2,4,80982667,69092136
+dispatch,CPython,2,5,84330959,69092136
+single,Lua,2,1,96968250,69092136
+single,Lua,2,2,94293750,69092136
+single,Lua,2,3,92001208,69092136
+single,Lua,2,4,93594500,69092136
+single,Lua,2,5,94337625,69092136
+single,Ruby,2,1,327994750,69092136
+single,Ruby,2,2,330366000,69092136
+single,Ruby,2,3,331122333,69092136
+single,Ruby,2,4,335508833,69092136
+single,Ruby,2,5,331186667,69092136
+single,PHP,2,1,53990416,69092136
+single,PHP,2,2,53972083,69092136
+single,PHP,2,3,54269041,69092136
+single,PHP,2,4,53847500,69092136
+single,PHP,2,5,54268791,69092136
+single,JavaScript,2,1,47125834,69092136
+single,JavaScript,2,2,46893209,69092136
+single,JavaScript,2,3,46698542,69092136
+single,JavaScript,2,4,46762375,69092136
+single,JavaScript,2,5,47250625,69092136
+single,C#,2,1,2666700,69092136
+single,C#,2,2,2880900,69092136
+single,C#,2,3,2705600,69092136
+single,C#,2,4,2721700,69092136
+single,C#,2,5,2703300,69092136
+single,CPython,2,1,81258083,69092136
+single,CPython,2,2,79090459,69092136
+single,CPython,2,3,79653875,69092136
+single,CPython,2,4,79596334,69092136
+single,CPython,2,5,79619875,69092136
+sequential_8,LiveOak pr Wasm,2,1,17389459,69114072
+sequential_8,LiveOak pr Wasm,2,2,17343250,69114072
+sequential_8,LiveOak pr Wasm,2,3,17151625,69114072
+sequential_8,LiveOak pr Wasm,2,4,17454542,69114072
+sequential_8,LiveOak pr Wasm,2,5,17422292,69114072
+sequential_8,LiveOak base Wasm,2,1,17714458,69114072
+sequential_8,LiveOak base Wasm,2,2,17572625,69114072
+sequential_8,LiveOak base Wasm,2,3,17594834,69114072
+sequential_8,LiveOak base Wasm,2,4,17715417,69114072
+sequential_8,LiveOak base Wasm,2,5,17707625,69114072
+sequential_8,LiveOak pr native,2,1,6523250,69114072
+sequential_8,LiveOak pr native,2,2,6549458,69114072
+sequential_8,LiveOak pr native,2,3,6386583,69114072
+sequential_8,LiveOak pr native,2,4,6442667,69114072
+sequential_8,LiveOak pr native,2,5,6425334,69114072
+sequential_8,LiveOak base native,2,1,6640167,69114072
+sequential_8,LiveOak base native,2,2,6652167,69114072
+sequential_8,LiveOak base native,2,3,6583791,69114072
+sequential_8,LiveOak base native,2,4,6599875,69114072
+sequential_8,LiveOak base native,2,5,6572917,69114072
+sequential_4,LiveOak pr Wasm,2,1,16697541,69114072
+sequential_4,LiveOak pr Wasm,2,2,16928291,69114072
+sequential_4,LiveOak pr Wasm,2,3,16631125,69114072
+sequential_4,LiveOak pr Wasm,2,4,16687333,69114072
+sequential_4,LiveOak pr Wasm,2,5,16891541,69114072
+sequential_4,LiveOak base Wasm,2,1,16922000,69114072
+sequential_4,LiveOak base Wasm,2,2,17275125,69114072
+sequential_4,LiveOak base Wasm,2,3,17215209,69114072
+sequential_4,LiveOak base Wasm,2,4,17425375,69114072
+sequential_4,LiveOak base Wasm,2,5,17104875,69114072
+sequential_4,LiveOak pr native,2,1,5922167,69114072
+sequential_4,LiveOak pr native,2,2,6398916,69114072
+sequential_4,LiveOak pr native,2,3,6016917,69114072
+sequential_4,LiveOak pr native,2,4,5920458,69114072
+sequential_4,LiveOak pr native,2,5,5987708,69114072
+sequential_4,LiveOak base native,2,1,9435000,69114072
+sequential_4,LiveOak base native,2,2,6055667,69114072
+sequential_4,LiveOak base native,2,3,6008959,69114072
+sequential_4,LiveOak base native,2,4,5879542,69114072
+sequential_4,LiveOak base native,2,5,5818875,69114072
+sequential_2,LiveOak pr Wasm,2,1,14662125,69114072
+sequential_2,LiveOak pr Wasm,2,2,14645000,69114072
+sequential_2,LiveOak pr Wasm,2,3,14640292,69114072
+sequential_2,LiveOak pr Wasm,2,4,14675834,69114072
+sequential_2,LiveOak pr Wasm,2,5,14659750,69114072
+sequential_2,LiveOak base Wasm,2,1,16992667,69114072
+sequential_2,LiveOak base Wasm,2,2,17007375,69114072
+sequential_2,LiveOak base Wasm,2,3,17100333,69114072
+sequential_2,LiveOak base Wasm,2,4,17092167,69114072
+sequential_2,LiveOak base Wasm,2,5,17038708,69114072
+sequential_2,LiveOak pr native,2,1,5499000,69114072
+sequential_2,LiveOak pr native,2,2,5435750,69114072
+sequential_2,LiveOak pr native,2,3,5429333,69114072
+sequential_2,LiveOak pr native,2,4,5469417,69114072
+sequential_2,LiveOak pr native,2,5,5431333,69114072
+sequential_2,LiveOak base native,2,1,5783167,69114072
+sequential_2,LiveOak base native,2,2,5507417,69114072
+sequential_2,LiveOak base native,2,3,5473458,69114072
+sequential_2,LiveOak base native,2,4,5707083,69114072
+sequential_2,LiveOak base native,2,5,5586791,69114072
+sequential_1,LiveOak pr Wasm,2,1,14985875,69114072
+sequential_1,LiveOak pr Wasm,2,2,15008666,69114072
+sequential_1,LiveOak pr Wasm,2,3,14983667,69114072
+sequential_1,LiveOak pr Wasm,2,4,15019500,69114072
+sequential_1,LiveOak pr Wasm,2,5,14988500,69114072
+sequential_1,LiveOak base Wasm,2,1,15552875,69114072
+sequential_1,LiveOak base Wasm,2,2,15562292,69114072
+sequential_1,LiveOak base Wasm,2,3,15505125,69114072
+sequential_1,LiveOak base Wasm,2,4,15623459,69114072
+sequential_1,LiveOak base Wasm,2,5,15555750,69114072
+sequential_1,LiveOak pr native,2,1,5207750,69114072
+sequential_1,LiveOak pr native,2,2,5199625,69114072
+sequential_1,LiveOak pr native,2,3,5176000,69114072
+sequential_1,LiveOak pr native,2,4,5188500,69114072
+sequential_1,LiveOak pr native,2,5,5236791,69114072
+sequential_1,LiveOak base native,2,1,5936084,69114072
+sequential_1,LiveOak base native,2,2,5932708,69114072
+sequential_1,LiveOak base native,2,3,5922167,69114072
+sequential_1,LiveOak base native,2,4,5944208,69114072
+sequential_1,LiveOak base native,2,5,5939041,69114072
+sites_8,LiveOak pr Wasm,2,1,19665667,69114072
+sites_8,LiveOak pr Wasm,2,2,19193417,69114072
+sites_8,LiveOak pr Wasm,2,3,19154166,69114072
+sites_8,LiveOak pr Wasm,2,4,18817750,69114072
+sites_8,LiveOak pr Wasm,2,5,18774000,69114072
+sites_8,LiveOak base Wasm,2,1,19523250,69114072
+sites_8,LiveOak base Wasm,2,2,20004916,69114072
+sites_8,LiveOak base Wasm,2,3,20166625,69114072
+sites_8,LiveOak base Wasm,2,4,20051125,69114072
+sites_8,LiveOak base Wasm,2,5,20199583,69114072
+sites_8,LiveOak pr native,2,1,7938167,69114072
+sites_8,LiveOak pr native,2,2,7802625,69114072
+sites_8,LiveOak pr native,2,3,7784000,69114072
+sites_8,LiveOak pr native,2,4,7834750,69114072
+sites_8,LiveOak pr native,2,5,7808041,69114072
+sites_8,LiveOak base native,2,1,9531542,69114072
+sites_8,LiveOak base native,2,2,9318833,69114072
+sites_8,LiveOak base native,2,3,9270625,69114072
+sites_8,LiveOak base native,2,4,9283208,69114072
+sites_8,LiveOak base native,2,5,9268792,69114072
+sites_4,LiveOak pr Wasm,2,1,17737250,69114072
+sites_4,LiveOak pr Wasm,2,2,17724833,69114072
+sites_4,LiveOak pr Wasm,2,3,18794416,69114072
+sites_4,LiveOak pr Wasm,2,4,18570959,69114072
+sites_4,LiveOak pr Wasm,2,5,18614917,69114072
+sites_4,LiveOak base Wasm,2,1,19645708,69114072
+sites_4,LiveOak base Wasm,2,2,19592834,69114072
+sites_4,LiveOak base Wasm,2,3,19508459,69114072
+sites_4,LiveOak base Wasm,2,4,19780958,69114072
+sites_4,LiveOak base Wasm,2,5,19669083,69114072
+sites_4,LiveOak pr native,2,1,7705584,69114072
+sites_4,LiveOak pr native,2,2,7705916,69114072
+sites_4,LiveOak pr native,2,3,7665833,69114072
+sites_4,LiveOak pr native,2,4,7711750,69114072
+sites_4,LiveOak pr native,2,5,7665250,69114072
+sites_4,LiveOak base native,2,1,8774083,69114072
+sites_4,LiveOak base native,2,2,8182417,69114072
+sites_4,LiveOak base native,2,3,8245709,69114072
+sites_4,LiveOak base native,2,4,8118875,69114072
+sites_4,LiveOak base native,2,5,8187625,69114072
+sites_2,LiveOak pr Wasm,2,1,17236042,69114072
+sites_2,LiveOak pr Wasm,2,2,17267250,69114072
+sites_2,LiveOak pr Wasm,2,3,17255875,69114072
+sites_2,LiveOak pr Wasm,2,4,17222625,69114072
+sites_2,LiveOak pr Wasm,2,5,17212416,69114072
+sites_2,LiveOak base Wasm,2,1,18026875,69114072
+sites_2,LiveOak base Wasm,2,2,18068541,69114072
+sites_2,LiveOak base Wasm,2,3,18084625,69114072
+sites_2,LiveOak base Wasm,2,4,18096292,69114072
+sites_2,LiveOak base Wasm,2,5,18125750,69114072
+sites_2,LiveOak pr native,2,1,6343041,69114072
+sites_2,LiveOak pr native,2,2,6452583,69114072
+sites_2,LiveOak pr native,2,3,6349042,69114072
+sites_2,LiveOak pr native,2,4,6382500,69114072
+sites_2,LiveOak pr native,2,5,6415250,69114072
+sites_2,LiveOak base native,2,1,7196208,69114072
+sites_2,LiveOak base native,2,2,6813583,69114072
+sites_2,LiveOak base native,2,3,6515666,69114072
+sites_2,LiveOak base native,2,4,6576000,69114072
+sites_2,LiveOak base native,2,5,6498834,69114072
+sites_1,LiveOak pr Wasm,2,1,17034125,69114072
+sites_1,LiveOak pr Wasm,2,2,17024875,69114072
+sites_1,LiveOak pr Wasm,2,3,17058375,69114072
+sites_1,LiveOak pr Wasm,2,4,17320916,69114072
+sites_1,LiveOak pr Wasm,2,5,17079208,69114072
+sites_1,LiveOak base Wasm,2,1,18686209,69114072
+sites_1,LiveOak base Wasm,2,2,18730000,69114072
+sites_1,LiveOak base Wasm,2,3,18734666,69114072
+sites_1,LiveOak base Wasm,2,4,18754625,69114072
+sites_1,LiveOak base Wasm,2,5,18796291,69114072
+sites_1,LiveOak pr native,2,1,6544166,69114072
+sites_1,LiveOak pr native,2,2,6540042,69114072
+sites_1,LiveOak pr native,2,3,6469750,69114072
+sites_1,LiveOak pr native,2,4,6307833,69114072
+sites_1,LiveOak pr native,2,5,6331459,69114072
+sites_1,LiveOak base native,2,1,6404875,69114072
+sites_1,LiveOak base native,2,2,6405750,69114072
+sites_1,LiveOak base native,2,3,6464500,69114072
+sites_1,LiveOak base native,2,4,6857834,69114072
+sites_1,LiveOak base native,2,5,6723166,69114072
+nested,LiveOak pr Wasm,2,1,36084875,69122184
+nested,LiveOak pr Wasm,2,2,35984500,69122184
+nested,LiveOak pr Wasm,2,3,36291416,69122184
+nested,LiveOak pr Wasm,2,4,34605917,69122184
+nested,LiveOak pr Wasm,2,5,34610541,69122184
+nested,LiveOak base Wasm,2,1,34546875,69122184
+nested,LiveOak base Wasm,2,2,34576750,69122184
+nested,LiveOak base Wasm,2,3,34761625,69122184
+nested,LiveOak base Wasm,2,4,34543000,69122184
+nested,LiveOak base Wasm,2,5,34717750,69122184
+nested,LiveOak pr native,2,1,15132708,69122184
+nested,LiveOak pr native,2,2,15110458,69122184
+nested,LiveOak pr native,2,3,15110750,69122184
+nested,LiveOak pr native,2,4,15112333,69122184
+nested,LiveOak pr native,2,5,14607708,69122184
+nested,LiveOak base native,2,1,15347166,69122184
+nested,LiveOak base native,2,2,15802750,69122184
+nested,LiveOak base native,2,3,15343042,69122184
+nested,LiveOak base native,2,4,15317667,69122184
+nested,LiveOak base native,2,5,15275334,69122184
+live_state,LiveOak pr Wasm,2,1,17254292,69119919
+live_state,LiveOak pr Wasm,2,2,17128917,69119919
+live_state,LiveOak pr Wasm,2,3,17391875,69119919
+live_state,LiveOak pr Wasm,2,4,17227083,69119919
+live_state,LiveOak pr Wasm,2,5,17282584,69119919
+live_state,LiveOak base Wasm,2,1,19560209,69119919
+live_state,LiveOak base Wasm,2,2,19522834,69119919
+live_state,LiveOak base Wasm,2,3,19677292,69119919
+live_state,LiveOak base Wasm,2,4,19523959,69119919
+live_state,LiveOak base Wasm,2,5,19592209,69119919
+live_state,LiveOak pr native,2,1,7175958,69119919
+live_state,LiveOak pr native,2,2,7199250,69119919
+live_state,LiveOak pr native,2,3,7142000,69119919
+live_state,LiveOak pr native,2,4,7156541,69119919
+live_state,LiveOak pr native,2,5,7133417,69119919
+live_state,LiveOak base native,2,1,8177833,69119919
+live_state,LiveOak base native,2,2,8161292,69119919
+live_state,LiveOak base native,2,3,8219833,69119919
+live_state,LiveOak base native,2,4,8334667,69119919
+live_state,LiveOak base native,2,5,8195167,69119919
+dispatch,LiveOak pr Wasm,2,1,14527417,69092136
+dispatch,LiveOak pr Wasm,2,2,14609041,69092136
+dispatch,LiveOak pr Wasm,2,3,14562958,69092136
+dispatch,LiveOak pr Wasm,2,4,14636709,69092136
+dispatch,LiveOak pr Wasm,2,5,14714375,69092136
+dispatch,LiveOak base Wasm,2,1,15989000,69092136
+dispatch,LiveOak base Wasm,2,2,15865583,69092136
+dispatch,LiveOak base Wasm,2,3,15883625,69092136
+dispatch,LiveOak base Wasm,2,4,15961000,69092136
+dispatch,LiveOak base Wasm,2,5,15917375,69092136
+dispatch,LiveOak pr native,2,1,5973708,69092136
+dispatch,LiveOak pr native,2,2,5612459,69092136
+dispatch,LiveOak pr native,2,3,5573459,69092136
+dispatch,LiveOak pr native,2,4,5604833,69092136
+dispatch,LiveOak pr native,2,5,5553958,69092136
+dispatch,LiveOak base native,2,1,6037375,69092136
+dispatch,LiveOak base native,2,2,6043292,69092136
+dispatch,LiveOak base native,2,3,6049333,69092136
+dispatch,LiveOak base native,2,4,6023792,69092136
+dispatch,LiveOak base native,2,5,6067958,69092136
+single,LiveOak pr Wasm,2,1,13104583,69092136
+single,LiveOak pr Wasm,2,2,13061626,69092136
+single,LiveOak pr Wasm,2,3,12937583,69092136
+single,LiveOak pr Wasm,2,4,12969917,69092136
+single,LiveOak pr Wasm,2,5,13006666,69092136
+single,LiveOak base Wasm,2,1,13535625,69092136
+single,LiveOak base Wasm,2,2,13551084,69092136
+single,LiveOak base Wasm,2,3,13564542,69092136
+single,LiveOak base Wasm,2,4,13633291,69092136
+single,LiveOak base Wasm,2,5,13549458,69092136
+single,LiveOak pr native,2,1,4908125,69092136
+single,LiveOak pr native,2,2,4887041,69092136
+single,LiveOak pr native,2,3,5204125,69092136
+single,LiveOak pr native,2,4,4968958,69092136
+single,LiveOak pr native,2,5,4982417,69092136
+single,LiveOak base native,2,1,5252083,69092136
+single,LiveOak base native,2,2,5290166,69092136
+single,LiveOak base native,2,3,5228500,69092136
+single,LiveOak base native,2,4,5240333,69092136
+single,LiveOak base native,2,5,5277208,69092136
+single,LiveOak base native,3,1,5316625,69092136
+single,LiveOak base native,3,2,5264042,69092136
+single,LiveOak base native,3,3,5242167,69092136
+single,LiveOak base native,3,4,5272750,69092136
+single,LiveOak base native,3,5,5225375,69092136
+single,LiveOak pr native,3,1,4907250,69092136
+single,LiveOak pr native,3,2,4903458,69092136
+single,LiveOak pr native,3,3,4881125,69092136
+single,LiveOak pr native,3,4,4874667,69092136
+single,LiveOak pr native,3,5,4892042,69092136
+single,LiveOak base Wasm,3,1,14225375,69092136
+single,LiveOak base Wasm,3,2,14225125,69092136
+single,LiveOak base Wasm,3,3,14226500,69092136
+single,LiveOak base Wasm,3,4,14231542,69092136
+single,LiveOak base Wasm,3,5,14262083,69092136
+single,LiveOak pr Wasm,3,1,13941333,69092136
+single,LiveOak pr Wasm,3,2,13958625,69092136
+single,LiveOak pr Wasm,3,3,13982666,69092136
+single,LiveOak pr Wasm,3,4,13880417,69092136
+single,LiveOak pr Wasm,3,5,13932750,69092136
+dispatch,LiveOak base native,3,1,5858750,69092136
+dispatch,LiveOak base native,3,2,5804458,69092136
+dispatch,LiveOak base native,3,3,5798125,69092136
+dispatch,LiveOak base native,3,4,5785209,69092136
+dispatch,LiveOak base native,3,5,5844458,69092136
+dispatch,LiveOak pr native,3,1,5521750,69092136
+dispatch,LiveOak pr native,3,2,5506167,69092136
+dispatch,LiveOak pr native,3,3,5510167,69092136
+dispatch,LiveOak pr native,3,4,5512417,69092136
+dispatch,LiveOak pr native,3,5,5511542,69092136
+dispatch,LiveOak base Wasm,3,1,15600083,69092136
+dispatch,LiveOak base Wasm,3,2,15662834,69092136
+dispatch,LiveOak base Wasm,3,3,15635583,69092136
+dispatch,LiveOak base Wasm,3,4,15555250,69092136
+dispatch,LiveOak base Wasm,3,5,15537500,69092136
+dispatch,LiveOak pr Wasm,3,1,14645333,69092136
+dispatch,LiveOak pr Wasm,3,2,14682667,69092136
+dispatch,LiveOak pr Wasm,3,3,14720833,69092136
+dispatch,LiveOak pr Wasm,3,4,14786792,69092136
+dispatch,LiveOak pr Wasm,3,5,14887792,69092136
+live_state,LiveOak base native,3,1,8160000,69119919
+live_state,LiveOak base native,3,2,8170375,69119919
+live_state,LiveOak base native,3,3,9381792,69119919
+live_state,LiveOak base native,3,4,8724750,69119919
+live_state,LiveOak base native,3,5,8588833,69119919
+live_state,LiveOak pr native,3,1,7232833,69119919
+live_state,LiveOak pr native,3,2,7233208,69119919
+live_state,LiveOak pr native,3,3,7224625,69119919
+live_state,LiveOak pr native,3,4,7269875,69119919
+live_state,LiveOak pr native,3,5,7421125,69119919
+live_state,LiveOak base Wasm,3,1,19197166,69119919
+live_state,LiveOak base Wasm,3,2,18793167,69119919
+live_state,LiveOak base Wasm,3,3,19306916,69119919
+live_state,LiveOak base Wasm,3,4,18730000,69119919
+live_state,LiveOak base Wasm,3,5,19034542,69119919
+live_state,LiveOak pr Wasm,3,1,18971917,69119919
+live_state,LiveOak pr Wasm,3,2,18613583,69119919
+live_state,LiveOak pr Wasm,3,3,18794958,69119919
+live_state,LiveOak pr Wasm,3,4,18295541,69119919
+live_state,LiveOak pr Wasm,3,5,19042084,69119919
+nested,LiveOak base native,3,1,14586083,69122184
+nested,LiveOak base native,3,2,14097416,69122184
+nested,LiveOak base native,3,3,14061375,69122184
+nested,LiveOak base native,3,4,14180667,69122184
+nested,LiveOak base native,3,5,14193834,69122184
+nested,LiveOak pr native,3,1,15123042,69122184
+nested,LiveOak pr native,3,2,14298500,69122184
+nested,LiveOak pr native,3,3,13431791,69122184
+nested,LiveOak pr native,3,4,13174250,69122184
+nested,LiveOak pr native,3,5,13341167,69122184
+nested,LiveOak base Wasm,3,1,36809000,69122184
+nested,LiveOak base Wasm,3,2,34830208,69122184
+nested,LiveOak base Wasm,3,3,35664708,69122184
+nested,LiveOak base Wasm,3,4,34896708,69122184
+nested,LiveOak base Wasm,3,5,34733791,69122184
+nested,LiveOak pr Wasm,3,1,34283541,69122184
+nested,LiveOak pr Wasm,3,2,34072125,69122184
+nested,LiveOak pr Wasm,3,3,34072041,69122184
+nested,LiveOak pr Wasm,3,4,36253666,69122184
+nested,LiveOak pr Wasm,3,5,34338667,69122184
+sites_1,LiveOak base native,3,1,7095375,69114072
+sites_1,LiveOak base native,3,2,7148500,69114072
+sites_1,LiveOak base native,3,3,7025708,69114072
+sites_1,LiveOak base native,3,4,7002625,69114072
+sites_1,LiveOak base native,3,5,7018042,69114072
+sites_1,LiveOak pr native,3,1,5965958,69114072
+sites_1,LiveOak pr native,3,2,5961708,69114072
+sites_1,LiveOak pr native,3,3,5950375,69114072
+sites_1,LiveOak pr native,3,4,5935834,69114072
+sites_1,LiveOak pr native,3,5,5923000,69114072
+sites_1,LiveOak base Wasm,3,1,18075333,69114072
+sites_1,LiveOak base Wasm,3,2,18125792,69114072
+sites_1,LiveOak base Wasm,3,3,17654084,69114072
+sites_1,LiveOak base Wasm,3,4,17639375,69114072
+sites_1,LiveOak base Wasm,3,5,17640083,69114072
+sites_1,LiveOak pr Wasm,3,1,18165959,69114072
+sites_1,LiveOak pr Wasm,3,2,18142709,69114072
+sites_1,LiveOak pr Wasm,3,3,18135917,69114072
+sites_1,LiveOak pr Wasm,3,4,18167917,69114072
+sites_1,LiveOak pr Wasm,3,5,18515333,69114072
+sites_2,LiveOak base native,3,1,7580375,69114072
+sites_2,LiveOak base native,3,2,7388209,69114072
+sites_2,LiveOak base native,3,3,7240750,69114072
+sites_2,LiveOak base native,3,4,7298708,69114072
+sites_2,LiveOak base native,3,5,7592125,69114072
+sites_2,LiveOak pr native,3,1,6357917,69114072
+sites_2,LiveOak pr native,3,2,6204583,69114072
+sites_2,LiveOak pr native,3,3,6515000,69114072
+sites_2,LiveOak pr native,3,4,6494334,69114072
+sites_2,LiveOak pr native,3,5,6525083,69114072
+sites_2,LiveOak base Wasm,3,1,18693791,69114072
+sites_2,LiveOak base Wasm,3,2,18432958,69114072
+sites_2,LiveOak base Wasm,3,3,18454542,69114072
+sites_2,LiveOak base Wasm,3,4,18430167,69114072
+sites_2,LiveOak base Wasm,3,5,18461916,69114072
+sites_2,LiveOak pr Wasm,3,1,18871958,69114072
+sites_2,LiveOak pr Wasm,3,2,19386333,69114072
+sites_2,LiveOak pr Wasm,3,3,18656958,69114072
+sites_2,LiveOak pr Wasm,3,4,18590917,69114072
+sites_2,LiveOak pr Wasm,3,5,18616334,69114072
+sites_4,LiveOak base native,3,1,7608708,69114072
+sites_4,LiveOak base native,3,2,7516500,69114072
+sites_4,LiveOak base native,3,3,7598459,69114072
+sites_4,LiveOak base native,3,4,7639250,69114072
+sites_4,LiveOak base native,3,5,7525000,69114072
+sites_4,LiveOak pr native,3,1,7586958,69114072
+sites_4,LiveOak pr native,3,2,7732208,69114072
+sites_4,LiveOak pr native,3,3,7682708,69114072
+sites_4,LiveOak pr native,3,4,7610625,69114072
+sites_4,LiveOak pr native,3,5,7538209,69114072
+sites_4,LiveOak base Wasm,3,1,21859125,69114072
+sites_4,LiveOak base Wasm,3,2,21772834,69114072
+sites_4,LiveOak base Wasm,3,3,21591958,69114072
+sites_4,LiveOak base Wasm,3,4,21487083,69114072
+sites_4,LiveOak base Wasm,3,5,21527375,69114072
+sites_4,LiveOak pr Wasm,3,1,18519125,69114072
+sites_4,LiveOak pr Wasm,3,2,18316542,69114072
+sites_4,LiveOak pr Wasm,3,3,19041458,69114072
+sites_4,LiveOak pr Wasm,3,4,18187834,69114072
+sites_4,LiveOak pr Wasm,3,5,18158250,69114072
+sites_8,LiveOak base native,3,1,9318042,69114072
+sites_8,LiveOak base native,3,2,9415458,69114072
+sites_8,LiveOak base native,3,3,9212625,69114072
+sites_8,LiveOak base native,3,4,9400292,69114072
+sites_8,LiveOak base native,3,5,9943625,69114072
+sites_8,LiveOak pr native,3,1,7896250,69114072
+sites_8,LiveOak pr native,3,2,8505250,69114072
+sites_8,LiveOak pr native,3,3,8487834,69114072
+sites_8,LiveOak pr native,3,4,8605917,69114072
+sites_8,LiveOak pr native,3,5,8574167,69114072
+sites_8,LiveOak base Wasm,3,1,19188375,69114072
+sites_8,LiveOak base Wasm,3,2,19211292,69114072
+sites_8,LiveOak base Wasm,3,3,19210959,69114072
+sites_8,LiveOak base Wasm,3,4,19270958,69114072
+sites_8,LiveOak base Wasm,3,5,19309458,69114072
+sites_8,LiveOak pr Wasm,3,1,19169125,69114072
+sites_8,LiveOak pr Wasm,3,2,18433084,69114072
+sites_8,LiveOak pr Wasm,3,3,18448000,69114072
+sites_8,LiveOak pr Wasm,3,4,18569500,69114072
+sites_8,LiveOak pr Wasm,3,5,18777500,69114072
+sequential_1,LiveOak base native,3,1,5969083,69114072
+sequential_1,LiveOak base native,3,2,5952458,69114072
+sequential_1,LiveOak base native,3,3,5960959,69114072
+sequential_1,LiveOak base native,3,4,5945750,69114072
+sequential_1,LiveOak base native,3,5,6005041,69114072
+sequential_1,LiveOak pr native,3,1,5184417,69114072
+sequential_1,LiveOak pr native,3,2,5235000,69114072
+sequential_1,LiveOak pr native,3,3,5179042,69114072
+sequential_1,LiveOak pr native,3,4,5196250,69114072
+sequential_1,LiveOak pr native,3,5,5188750,69114072
+sequential_1,LiveOak base Wasm,3,1,16298791,69114072
+sequential_1,LiveOak base Wasm,3,2,16328042,69114072
+sequential_1,LiveOak base Wasm,3,3,16284541,69114072
+sequential_1,LiveOak base Wasm,3,4,16339083,69114072
+sequential_1,LiveOak base Wasm,3,5,16285291,69114072
+sequential_1,LiveOak pr Wasm,3,1,15414417,69114072
+sequential_1,LiveOak pr Wasm,3,2,15508250,69114072
+sequential_1,LiveOak pr Wasm,3,3,15439709,69114072
+sequential_1,LiveOak pr Wasm,3,4,15438625,69114072
+sequential_1,LiveOak pr Wasm,3,5,15485292,69114072
+sequential_2,LiveOak base native,3,1,5783125,69114072
+sequential_2,LiveOak base native,3,2,5775334,69114072
+sequential_2,LiveOak base native,3,3,5801292,69114072
+sequential_2,LiveOak base native,3,4,5822042,69114072
+sequential_2,LiveOak base native,3,5,5753292,69114072
+sequential_2,LiveOak pr native,3,1,5403916,69114072
+sequential_2,LiveOak pr native,3,2,5432292,69114072
+sequential_2,LiveOak pr native,3,3,5384542,69114072
+sequential_2,LiveOak pr native,3,4,5390250,69114072
+sequential_2,LiveOak pr native,3,5,5398917,69114072
+sequential_2,LiveOak base Wasm,3,1,16586542,69114072
+sequential_2,LiveOak base Wasm,3,2,16704916,69114072
+sequential_2,LiveOak base Wasm,3,3,16924833,69114072
+sequential_2,LiveOak base Wasm,3,4,16703291,69114072
+sequential_2,LiveOak base Wasm,3,5,16772042,69114072
+sequential_2,LiveOak pr Wasm,3,1,14726125,69114072
+sequential_2,LiveOak pr Wasm,3,2,14800167,69114072
+sequential_2,LiveOak pr Wasm,3,3,14708500,69114072
+sequential_2,LiveOak pr Wasm,3,4,14675667,69114072
+sequential_2,LiveOak pr Wasm,3,5,14771250,69114072
+sequential_4,LiveOak base native,3,1,5906000,69114072
+sequential_4,LiveOak base native,3,2,5896958,69114072
+sequential_4,LiveOak base native,3,3,5874583,69114072
+sequential_4,LiveOak base native,3,4,5857667,69114072
+sequential_4,LiveOak base native,3,5,5918375,69114072
+sequential_4,LiveOak pr native,3,1,5966209,69114072
+sequential_4,LiveOak pr native,3,2,5936167,69114072
+sequential_4,LiveOak pr native,3,3,5934541,69114072
+sequential_4,LiveOak pr native,3,4,5910875,69114072
+sequential_4,LiveOak pr native,3,5,5921084,69114072
+sequential_4,LiveOak base Wasm,3,1,17041459,69114072
+sequential_4,LiveOak base Wasm,3,2,17075083,69114072
+sequential_4,LiveOak base Wasm,3,3,17037958,69114072
+sequential_4,LiveOak base Wasm,3,4,17157375,69114072
+sequential_4,LiveOak base Wasm,3,5,17009125,69114072
+sequential_4,LiveOak pr Wasm,3,1,17145667,69114072
+sequential_4,LiveOak pr Wasm,3,2,17081667,69114072
+sequential_4,LiveOak pr Wasm,3,3,17214500,69114072
+sequential_4,LiveOak pr Wasm,3,4,17285750,69114072
+sequential_4,LiveOak pr Wasm,3,5,17069375,69114072
+sequential_8,LiveOak base native,3,1,6788625,69114072
+sequential_8,LiveOak base native,3,2,6655166,69114072
+sequential_8,LiveOak base native,3,3,6553708,69114072
+sequential_8,LiveOak base native,3,4,6587334,69114072
+sequential_8,LiveOak base native,3,5,6601333,69114072
+sequential_8,LiveOak pr native,3,1,6588042,69114072
+sequential_8,LiveOak pr native,3,2,6545875,69114072
+sequential_8,LiveOak pr native,3,3,6465458,69114072
+sequential_8,LiveOak pr native,3,4,6545250,69114072
+sequential_8,LiveOak pr native,3,5,6677750,69114072
+sequential_8,LiveOak base Wasm,3,1,17342334,69114072
+sequential_8,LiveOak base Wasm,3,2,17333958,69114072
+sequential_8,LiveOak base Wasm,3,3,17209750,69114072
+sequential_8,LiveOak base Wasm,3,4,17367000,69114072
+sequential_8,LiveOak base Wasm,3,5,17314542,69114072
+sequential_8,LiveOak pr Wasm,3,1,17923375,69114072
+sequential_8,LiveOak pr Wasm,3,2,17875875,69114072
+sequential_8,LiveOak pr Wasm,3,3,17726875,69114072
+sequential_8,LiveOak pr Wasm,3,4,17645375,69114072
+sequential_8,LiveOak pr Wasm,3,5,17732583,69114072
+single,CPython,3,1,80002791,69092136
+single,CPython,3,2,79410166,69092136
+single,CPython,3,3,81478333,69092136
+single,CPython,3,4,80348041,69092136
+single,CPython,3,5,80214792,69092136
+single,C#,3,1,2651900,69092136
+single,C#,3,2,2793400,69092136
+single,C#,3,3,2458200,69092136
+single,C#,3,4,2730200,69092136
+single,C#,3,5,2692200,69092136
+single,JavaScript,3,1,48433959,69092136
+single,JavaScript,3,2,48043834,69092136
+single,JavaScript,3,3,47871959,69092136
+single,JavaScript,3,4,47818125,69092136
+single,JavaScript,3,5,47887958,69092136
+single,PHP,3,1,54029166,69092136
+single,PHP,3,2,53788208,69092136
+single,PHP,3,3,52844750,69092136
+single,PHP,3,4,53664000,69092136
+single,PHP,3,5,53835792,69092136
+single,Ruby,3,1,329450708,69092136
+single,Ruby,3,2,332901209,69092136
+single,Ruby,3,3,327586875,69092136
+single,Ruby,3,4,328151708,69092136
+single,Ruby,3,5,330770167,69092136
+single,Lua,3,1,92134208,69092136
+single,Lua,3,2,92183000,69092136
+single,Lua,3,3,93325708,69092136
+single,Lua,3,4,98703125,69092136
+single,Lua,3,5,93391875,69092136
+dispatch,CPython,3,1,81611459,69092136
+dispatch,CPython,3,2,81038625,69092136
+dispatch,CPython,3,3,84397000,69092136
+dispatch,CPython,3,4,81878250,69092136
+dispatch,CPython,3,5,87285000,69092136
+dispatch,C#,3,1,11807500,69092136
+dispatch,C#,3,2,12055300,69092136
+dispatch,C#,3,3,11769700,69092136
+dispatch,C#,3,4,11702200,69092136
+dispatch,C#,3,5,11704800,69092136
+dispatch,JavaScript,3,1,45592958,69092136
+dispatch,JavaScript,3,2,44829708,69092136
+dispatch,JavaScript,3,3,45133500,69092136
+dispatch,JavaScript,3,4,45085084,69092136
+dispatch,JavaScript,3,5,45400208,69092136
+dispatch,PHP,3,1,54843792,69092136
+dispatch,PHP,3,2,54905166,69092136
+dispatch,PHP,3,3,54861708,69092136
+dispatch,PHP,3,4,55193458,69092136
+dispatch,PHP,3,5,54944166,69092136
+dispatch,Ruby,3,1,310579917,69092136
+dispatch,Ruby,3,2,306073042,69092136
+dispatch,Ruby,3,3,307286750,69092136
+dispatch,Ruby,3,4,307429833,69092136
+dispatch,Ruby,3,5,309273625,69092136
+dispatch,Lua,3,1,94245750,69092136
+dispatch,Lua,3,2,98182333,69092136
+dispatch,Lua,3,3,96620292,69092136
+dispatch,Lua,3,4,95425333,69092136
+dispatch,Lua,3,5,95006625,69092136
+live_state,CPython,3,1,280408000,69119919
+live_state,CPython,3,2,281388167,69119919
+live_state,CPython,3,3,277618208,69119919
+live_state,CPython,3,4,278576750,69119919
+live_state,CPython,3,5,278320250,69119919
+live_state,C#,3,1,4440600,69119919
+live_state,C#,3,2,4649500,69119919
+live_state,C#,3,3,4501700,69119919
+live_state,C#,3,4,4517000,69119919
+live_state,C#,3,5,4473900,69119919
+live_state,JavaScript,3,1,72185709,69119919
+live_state,JavaScript,3,2,73878709,69119919
+live_state,JavaScript,3,3,73630292,69119919
+live_state,JavaScript,3,4,72057625,69119919
+live_state,JavaScript,3,5,72615666,69119919
+live_state,PHP,3,1,85714875,69119919
+live_state,PHP,3,2,86995625,69119919
+live_state,PHP,3,3,86273834,69119919
+live_state,PHP,3,4,88440042,69119919
+live_state,PHP,3,5,87897625,69119919
+live_state,Ruby,3,1,418138333,69119919
+live_state,Ruby,3,2,414811417,69119919
+live_state,Ruby,3,3,420963584,69119919
+live_state,Ruby,3,4,422828083,69119919
+live_state,Ruby,3,5,409730250,69119919
+live_state,Lua,3,1,126573750,69119919
+live_state,Lua,3,2,127801584,69119919
+live_state,Lua,3,3,129537083,69119919
+live_state,Lua,3,4,126288083,69119919
+live_state,Lua,3,5,127101125,69119919
+nested,CPython,3,1,396876250,69122184
+nested,CPython,3,2,400761542,69122184
+nested,CPython,3,3,402600042,69122184
+nested,CPython,3,4,402877125,69122184
+nested,CPython,3,5,401153459,69122184
+nested,C#,3,1,6036600,69122184
+nested,C#,3,2,6175900,69122184
+nested,C#,3,3,6068200,69122184
+nested,C#,3,4,6108800,69122184
+nested,C#,3,5,6047000,69122184
+nested,JavaScript,3,1,100430375,69122184
+nested,JavaScript,3,2,99930667,69122184
+nested,JavaScript,3,3,98267458,69122184
+nested,JavaScript,3,4,100301833,69122184
+nested,JavaScript,3,5,103181708,69122184
+nested,PHP,3,1,171557042,69122184
+nested,PHP,3,2,170637542,69122184
+nested,PHP,3,3,171082000,69122184
+nested,PHP,3,4,171595667,69122184
+nested,PHP,3,5,177813125,69122184
+nested,Ruby,3,1,630187667,69122184
+nested,Ruby,3,2,626587042,69122184
+nested,Ruby,3,3,627981667,69122184
+nested,Ruby,3,4,631585500,69122184
+nested,Ruby,3,5,628000459,69122184
+nested,Lua,3,1,221665334,69122184
+nested,Lua,3,2,169133126,69122184
+nested,Lua,3,3,167661458,69122184
+nested,Lua,3,4,169464125,69122184
+nested,Lua,3,5,173645125,69122184
+nested,Lua,4,1,221525917,69122184
+nested,Lua,4,2,169732750,69122184
+nested,Lua,4,3,167022625,69122184
+nested,Lua,4,4,169961500,69122184
+nested,Lua,4,5,169446167,69122184
+nested,Ruby,4,1,634758209,69122184
+nested,Ruby,4,2,648644584,69122184
+nested,Ruby,4,3,634943834,69122184
+nested,Ruby,4,4,633506208,69122184
+nested,Ruby,4,5,636695626,69122184
+nested,PHP,4,1,174084834,69122184
+nested,PHP,4,2,174473708,69122184
+nested,PHP,4,3,174459000,69122184
+nested,PHP,4,4,170953708,69122184
+nested,PHP,4,5,171376292,69122184
+nested,JavaScript,4,1,98360750,69122184
+nested,JavaScript,4,2,100774958,69122184
+nested,JavaScript,4,3,98679542,69122184
+nested,JavaScript,4,4,100639250,69122184
+nested,JavaScript,4,5,101096500,69122184
+nested,C#,4,1,6140500,69122184
+nested,C#,4,2,6395300,69122184
+nested,C#,4,3,6088200,69122184
+nested,C#,4,4,6429500,69122184
+nested,C#,4,5,6018800,69122184
+nested,CPython,4,1,399943458,69122184
+nested,CPython,4,2,398636750,69122184
+nested,CPython,4,3,407016250,69122184
+nested,CPython,4,4,398943876,69122184
+nested,CPython,4,5,402208625,69122184
+live_state,Lua,4,1,129685000,69119919
+live_state,Lua,4,2,127315625,69119919
+live_state,Lua,4,3,128026750,69119919
+live_state,Lua,4,4,128122666,69119919
+live_state,Lua,4,5,128649625,69119919
+live_state,Ruby,4,1,413763291,69119919
+live_state,Ruby,4,2,406564500,69119919
+live_state,Ruby,4,3,411066791,69119919
+live_state,Ruby,4,4,408083208,69119919
+live_state,Ruby,4,5,406875333,69119919
+live_state,PHP,4,1,91826541,69119919
+live_state,PHP,4,2,88737166,69119919
+live_state,PHP,4,3,90279708,69119919
+live_state,PHP,4,4,94371792,69119919
+live_state,PHP,4,5,89871709,69119919
+live_state,JavaScript,4,1,72796583,69119919
+live_state,JavaScript,4,2,73184084,69119919
+live_state,JavaScript,4,3,73222000,69119919
+live_state,JavaScript,4,4,73011125,69119919
+live_state,JavaScript,4,5,72832291,69119919
+live_state,C#,4,1,4529200,69119919
+live_state,C#,4,2,4538300,69119919
+live_state,C#,4,3,4504200,69119919
+live_state,C#,4,4,4446700,69119919
+live_state,C#,4,5,4420200,69119919
+live_state,CPython,4,1,279996626,69119919
+live_state,CPython,4,2,277973375,69119919
+live_state,CPython,4,3,278163500,69119919
+live_state,CPython,4,4,274573750,69119919
+live_state,CPython,4,5,277797583,69119919
+dispatch,Lua,4,1,96732000,69092136
+dispatch,Lua,4,2,95814584,69092136
+dispatch,Lua,4,3,95009416,69092136
+dispatch,Lua,4,4,95908167,69092136
+dispatch,Lua,4,5,96091375,69092136
+dispatch,Ruby,4,1,308590500,69092136
+dispatch,Ruby,4,2,309187416,69092136
+dispatch,Ruby,4,3,310520209,69092136
+dispatch,Ruby,4,4,307547542,69092136
+dispatch,Ruby,4,5,308606709,69092136
+dispatch,PHP,4,1,54964958,69092136
+dispatch,PHP,4,2,53984917,69092136
+dispatch,PHP,4,3,55318709,69092136
+dispatch,PHP,4,4,55055209,69092136
+dispatch,PHP,4,5,55074416,69092136
+dispatch,JavaScript,4,1,44354167,69092136
+dispatch,JavaScript,4,2,44417125,69092136
+dispatch,JavaScript,4,3,44654875,69092136
+dispatch,JavaScript,4,4,44472126,69092136
+dispatch,JavaScript,4,5,44319750,69092136
+dispatch,C#,4,1,11669500,69092136
+dispatch,C#,4,2,12351900,69092136
+dispatch,C#,4,3,11985500,69092136
+dispatch,C#,4,4,11927300,69092136
+dispatch,C#,4,5,12060600,69092136
+dispatch,CPython,4,1,81918875,69092136
+dispatch,CPython,4,2,80774709,69092136
+dispatch,CPython,4,3,84783541,69092136
+dispatch,CPython,4,4,82521750,69092136
+dispatch,CPython,4,5,84330625,69092136
+single,Lua,4,1,96650792,69092136
+single,Lua,4,2,93194666,69092136
+single,Lua,4,3,93534000,69092136
+single,Lua,4,4,94309501,69092136
+single,Lua,4,5,94028750,69092136
+single,Ruby,4,1,329836333,69092136
+single,Ruby,4,2,327969833,69092136
+single,Ruby,4,3,330552125,69092136
+single,Ruby,4,4,333471750,69092136
+single,Ruby,4,5,332402792,69092136
+single,PHP,4,1,54222042,69092136
+single,PHP,4,2,54311500,69092136
+single,PHP,4,3,54714250,69092136
+single,PHP,4,4,54501750,69092136
+single,PHP,4,5,54625708,69092136
+single,JavaScript,4,1,52733542,69092136
+single,JavaScript,4,2,47500750,69092136
+single,JavaScript,4,3,47270125,69092136
+single,JavaScript,4,4,46699667,69092136
+single,JavaScript,4,5,46937500,69092136
+single,C#,4,1,2674400,69092136
+single,C#,4,2,2856200,69092136
+single,C#,4,3,2675800,69092136
+single,C#,4,4,2815300,69092136
+single,C#,4,5,2731800,69092136
+single,CPython,4,1,79706959,69092136
+single,CPython,4,2,79255125,69092136
+single,CPython,4,3,78880167,69092136
+single,CPython,4,4,80640208,69092136
+single,CPython,4,5,79414125,69092136
+sequential_8,LiveOak pr Wasm,4,1,17275333,69114072
+sequential_8,LiveOak pr Wasm,4,2,17278417,69114072
+sequential_8,LiveOak pr Wasm,4,3,17218459,69114072
+sequential_8,LiveOak pr Wasm,4,4,17267792,69114072
+sequential_8,LiveOak pr Wasm,4,5,17208458,69114072
+sequential_8,LiveOak base Wasm,4,1,17639084,69114072
+sequential_8,LiveOak base Wasm,4,2,17701250,69114072
+sequential_8,LiveOak base Wasm,4,3,17745208,69114072
+sequential_8,LiveOak base Wasm,4,4,17766750,69114072
+sequential_8,LiveOak base Wasm,4,5,17671542,69114072
+sequential_8,LiveOak pr native,4,1,6171084,69114072
+sequential_8,LiveOak pr native,4,2,6162000,69114072
+sequential_8,LiveOak pr native,4,3,6196916,69114072
+sequential_8,LiveOak pr native,4,4,6293125,69114072
+sequential_8,LiveOak pr native,4,5,6238542,69114072
+sequential_8,LiveOak base native,4,1,6565583,69114072
+sequential_8,LiveOak base native,4,2,6554708,69114072
+sequential_8,LiveOak base native,4,3,6552667,69114072
+sequential_8,LiveOak base native,4,4,6569459,69114072
+sequential_8,LiveOak base native,4,5,6945459,69114072
+sequential_4,LiveOak pr Wasm,4,1,16631625,69114072
+sequential_4,LiveOak pr Wasm,4,2,16594500,69114072
+sequential_4,LiveOak pr Wasm,4,3,16557792,69114072
+sequential_4,LiveOak pr Wasm,4,4,16597667,69114072
+sequential_4,LiveOak pr Wasm,4,5,17434875,69114072
+sequential_4,LiveOak base Wasm,4,1,17432208,69114072
+sequential_4,LiveOak base Wasm,4,2,17213000,69114072
+sequential_4,LiveOak base Wasm,4,3,17252958,69114072
+sequential_4,LiveOak base Wasm,4,4,17508041,69114072
+sequential_4,LiveOak base Wasm,4,5,17126166,69114072
+sequential_4,LiveOak pr native,4,1,6260375,69114072
+sequential_4,LiveOak pr native,4,2,6184208,69114072
+sequential_4,LiveOak pr native,4,3,5976875,69114072
+sequential_4,LiveOak pr native,4,4,5966250,69114072
+sequential_4,LiveOak pr native,4,5,5967833,69114072
+sequential_4,LiveOak base native,4,1,5858875,69114072
+sequential_4,LiveOak base native,4,2,5883041,69114072
+sequential_4,LiveOak base native,4,3,6071250,69114072
+sequential_4,LiveOak base native,4,4,5917292,69114072
+sequential_4,LiveOak base native,4,5,5872667,69114072
+sequential_2,LiveOak pr Wasm,4,1,14696666,69114072
+sequential_2,LiveOak pr Wasm,4,2,14736417,69114072
+sequential_2,LiveOak pr Wasm,4,3,14868208,69114072
+sequential_2,LiveOak pr Wasm,4,4,14854000,69114072
+sequential_2,LiveOak pr Wasm,4,5,14733167,69114072
+sequential_2,LiveOak base Wasm,4,1,16250917,69114072
+sequential_2,LiveOak base Wasm,4,2,16035208,69114072
+sequential_2,LiveOak base Wasm,4,3,16044458,69114072
+sequential_2,LiveOak base Wasm,4,4,15940667,69114072
+sequential_2,LiveOak base Wasm,4,5,16223667,69114072
+sequential_2,LiveOak pr native,4,1,5471708,69114072
+sequential_2,LiveOak pr native,4,2,5941125,69114072
+sequential_2,LiveOak pr native,4,3,5987750,69114072
+sequential_2,LiveOak pr native,4,4,6088375,69114072
+sequential_2,LiveOak pr native,4,5,5919541,69114072
+sequential_2,LiveOak base native,4,1,5817666,69114072
+sequential_2,LiveOak base native,4,2,5948125,69114072
+sequential_2,LiveOak base native,4,3,5982667,69114072
+sequential_2,LiveOak base native,4,4,5762959,69114072
+sequential_2,LiveOak base native,4,5,5792042,69114072
+sequential_1,LiveOak pr Wasm,4,1,14891292,69114072
+sequential_1,LiveOak pr Wasm,4,2,14892125,69114072
+sequential_1,LiveOak pr Wasm,4,3,14885000,69114072
+sequential_1,LiveOak pr Wasm,4,4,15006208,69114072
+sequential_1,LiveOak pr Wasm,4,5,14983541,69114072
+sequential_1,LiveOak base Wasm,4,1,15578583,69114072
+sequential_1,LiveOak base Wasm,4,2,15670083,69114072
+sequential_1,LiveOak base Wasm,4,3,15884916,69114072
+sequential_1,LiveOak base Wasm,4,4,15562916,69114072
+sequential_1,LiveOak base Wasm,4,5,15614792,69114072
+sequential_1,LiveOak pr native,4,1,5202958,69114072
+sequential_1,LiveOak pr native,4,2,5192583,69114072
+sequential_1,LiveOak pr native,4,3,5230500,69114072
+sequential_1,LiveOak pr native,4,4,5202167,69114072
+sequential_1,LiveOak pr native,4,5,5187792,69114072
+sequential_1,LiveOak base native,4,1,5939958,69114072
+sequential_1,LiveOak base native,4,2,5971542,69114072
+sequential_1,LiveOak base native,4,3,5991125,69114072
+sequential_1,LiveOak base native,4,4,5941083,69114072
+sequential_1,LiveOak base native,4,5,5925125,69114072
+sites_8,LiveOak pr Wasm,4,1,19626791,69114072
+sites_8,LiveOak pr Wasm,4,2,20625042,69114072
+sites_8,LiveOak pr Wasm,4,3,20618083,69114072
+sites_8,LiveOak pr Wasm,4,4,20733750,69114072
+sites_8,LiveOak pr Wasm,4,5,20774083,69114072
+sites_8,LiveOak base Wasm,4,1,22890167,69114072
+sites_8,LiveOak base Wasm,4,2,22957250,69114072
+sites_8,LiveOak base Wasm,4,3,23012458,69114072
+sites_8,LiveOak base Wasm,4,4,22934958,69114072
+sites_8,LiveOak base Wasm,4,5,22992916,69114072
+sites_8,LiveOak pr native,4,1,8783666,69114072
+sites_8,LiveOak pr native,4,2,10525750,69114072
+sites_8,LiveOak pr native,4,3,9294875,69114072
+sites_8,LiveOak pr native,4,4,9071958,69114072
+sites_8,LiveOak pr native,4,5,9249667,69114072
+sites_8,LiveOak base native,4,1,9675792,69114072
+sites_8,LiveOak base native,4,2,8622500,69114072
+sites_8,LiveOak base native,4,3,9460833,69114072
+sites_8,LiveOak base native,4,4,9229166,69114072
+sites_8,LiveOak base native,4,5,9299542,69114072
+sites_4,LiveOak pr Wasm,4,1,19766417,69114072
+sites_4,LiveOak pr Wasm,4,2,19832084,69114072
+sites_4,LiveOak pr Wasm,4,3,19962708,69114072
+sites_4,LiveOak pr Wasm,4,4,19938208,69114072
+sites_4,LiveOak pr Wasm,4,5,19897125,69114072
+sites_4,LiveOak base Wasm,4,1,19811125,69114072
+sites_4,LiveOak base Wasm,4,2,19629750,69114072
+sites_4,LiveOak base Wasm,4,3,19734708,69114072
+sites_4,LiveOak base Wasm,4,4,19817625,69114072
+sites_4,LiveOak base Wasm,4,5,19728084,69114072
+sites_4,LiveOak pr native,4,1,7588125,69114072
+sites_4,LiveOak pr native,4,2,7411750,69114072
+sites_4,LiveOak pr native,4,3,7455167,69114072
+sites_4,LiveOak pr native,4,4,7370958,69114072
+sites_4,LiveOak pr native,4,5,7277375,69114072
+sites_4,LiveOak base native,4,1,8106750,69114072
+sites_4,LiveOak base native,4,2,8087625,69114072
+sites_4,LiveOak base native,4,3,8133750,69114072
+sites_4,LiveOak base native,4,4,8088542,69114072
+sites_4,LiveOak base native,4,5,8103833,69114072
+sites_2,LiveOak pr Wasm,4,1,17679042,69114072
+sites_2,LiveOak pr Wasm,4,2,17725750,69114072
+sites_2,LiveOak pr Wasm,4,3,17706333,69114072
+sites_2,LiveOak pr Wasm,4,4,17755333,69114072
+sites_2,LiveOak pr Wasm,4,5,17748834,69114072
+sites_2,LiveOak base Wasm,4,1,18072084,69114072
+sites_2,LiveOak base Wasm,4,2,18084917,69114072
+sites_2,LiveOak base Wasm,4,3,18078125,69114072
+sites_2,LiveOak base Wasm,4,4,18409542,69114072
+sites_2,LiveOak base Wasm,4,5,18222000,69114072
+sites_2,LiveOak pr native,4,1,6853500,69114072
+sites_2,LiveOak pr native,4,2,6413792,69114072
+sites_2,LiveOak pr native,4,3,6318792,69114072
+sites_2,LiveOak pr native,4,4,6508458,69114072
+sites_2,LiveOak pr native,4,5,6397458,69114072
+sites_2,LiveOak base native,4,1,6768541,69114072
+sites_2,LiveOak base native,4,2,6729667,69114072
+sites_2,LiveOak base native,4,3,6797459,69114072
+sites_2,LiveOak base native,4,4,6674458,69114072
+sites_2,LiveOak base native,4,5,6914500,69114072
+sites_1,LiveOak pr Wasm,4,1,16833334,69114072
+sites_1,LiveOak pr Wasm,4,2,16874417,69114072
+sites_1,LiveOak pr Wasm,4,3,16835834,69114072
+sites_1,LiveOak pr Wasm,4,4,17087583,69114072
+sites_1,LiveOak pr Wasm,4,5,16935667,69114072
+sites_1,LiveOak base Wasm,4,1,18157583,69114072
+sites_1,LiveOak base Wasm,4,2,18137208,69114072
+sites_1,LiveOak base Wasm,4,3,18236292,69114072
+sites_1,LiveOak base Wasm,4,4,18254500,69114072
+sites_1,LiveOak base Wasm,4,5,18785625,69114072
+sites_1,LiveOak pr native,4,1,6982834,69114072
+sites_1,LiveOak pr native,4,2,6772959,69114072
+sites_1,LiveOak pr native,4,3,6773958,69114072
+sites_1,LiveOak pr native,4,4,6752875,69114072
+sites_1,LiveOak pr native,4,5,6824166,69114072
+sites_1,LiveOak base native,4,1,6350916,69114072
+sites_1,LiveOak base native,4,2,6348208,69114072
+sites_1,LiveOak base native,4,3,6479667,69114072
+sites_1,LiveOak base native,4,4,6820167,69114072
+sites_1,LiveOak base native,4,5,7354000,69114072
+nested,LiveOak pr Wasm,4,1,35573708,69122184
+nested,LiveOak pr Wasm,4,2,35687208,69122184
+nested,LiveOak pr Wasm,4,3,35639583,69122184
+nested,LiveOak pr Wasm,4,4,35523666,69122184
+nested,LiveOak pr Wasm,4,5,35570750,69122184
+nested,LiveOak base Wasm,4,1,39238333,69122184
+nested,LiveOak base Wasm,4,2,39131000,69122184
+nested,LiveOak base Wasm,4,3,39304041,69122184
+nested,LiveOak base Wasm,4,4,37513042,69122184
+nested,LiveOak base Wasm,4,5,37299167,69122184
+nested,LiveOak pr native,4,1,15661333,69122184
+nested,LiveOak pr native,4,2,12751875,69122184
+nested,LiveOak pr native,4,3,12813500,69122184
+nested,LiveOak pr native,4,4,12776667,69122184
+nested,LiveOak pr native,4,5,12728875,69122184
+nested,LiveOak base native,4,1,12514833,69122184
+nested,LiveOak base native,4,2,12396292,69122184
+nested,LiveOak base native,4,3,13138625,69122184
+nested,LiveOak base native,4,4,12648125,69122184
+nested,LiveOak base native,4,5,12397958,69122184
+live_state,LiveOak pr Wasm,4,1,17592292,69119919
+live_state,LiveOak pr Wasm,4,2,17920625,69119919
+live_state,LiveOak pr Wasm,4,3,17547667,69119919
+live_state,LiveOak pr Wasm,4,4,18017083,69119919
+live_state,LiveOak pr Wasm,4,5,17634625,69119919
+live_state,LiveOak base Wasm,4,1,19787416,69119919
+live_state,LiveOak base Wasm,4,2,19626250,69119919
+live_state,LiveOak base Wasm,4,3,19699250,69119919
+live_state,LiveOak base Wasm,4,4,19883750,69119919
+live_state,LiveOak base Wasm,4,5,19831166,69119919
+live_state,LiveOak pr native,4,1,7390000,69119919
+live_state,LiveOak pr native,4,2,7420208,69119919
+live_state,LiveOak pr native,4,3,7388041,69119919
+live_state,LiveOak pr native,4,4,7484459,69119919
+live_state,LiveOak pr native,4,5,7424125,69119919
+live_state,LiveOak base native,4,1,8519875,69119919
+live_state,LiveOak base native,4,2,8300125,69119919
+live_state,LiveOak base native,4,3,9385958,69119919
+live_state,LiveOak base native,4,4,8564250,69119919
+live_state,LiveOak base native,4,5,8700208,69119919
+dispatch,LiveOak pr Wasm,4,1,16593500,69092136
+dispatch,LiveOak pr Wasm,4,2,16655083,69092136
+dispatch,LiveOak pr Wasm,4,3,16729042,69092136
+dispatch,LiveOak pr Wasm,4,4,17391291,69092136
+dispatch,LiveOak pr Wasm,4,5,16666291,69092136
+dispatch,LiveOak base Wasm,4,1,15548666,69092136
+dispatch,LiveOak base Wasm,4,2,15531000,69092136
+dispatch,LiveOak base Wasm,4,3,15633791,69092136
+dispatch,LiveOak base Wasm,4,4,15552291,69092136
+dispatch,LiveOak base Wasm,4,5,15494166,69092136
+dispatch,LiveOak pr native,4,1,5696333,69092136
+dispatch,LiveOak pr native,4,2,5511250,69092136
+dispatch,LiveOak pr native,4,3,5542791,69092136
+dispatch,LiveOak pr native,4,4,5481375,69092136
+dispatch,LiveOak pr native,4,5,5494625,69092136
+dispatch,LiveOak base native,4,1,5948083,69092136
+dispatch,LiveOak base native,4,2,5929833,69092136
+dispatch,LiveOak base native,4,3,5995542,69092136
+dispatch,LiveOak base native,4,4,5957625,69092136
+dispatch,LiveOak base native,4,5,5920667,69092136
+single,LiveOak pr Wasm,4,1,13547750,69092136
+single,LiveOak pr Wasm,4,2,13586125,69092136
+single,LiveOak pr Wasm,4,3,13645500,69092136
+single,LiveOak pr Wasm,4,4,13599208,69092136
+single,LiveOak pr Wasm,4,5,13596708,69092136
+single,LiveOak base Wasm,4,1,14989542,69092136
+single,LiveOak base Wasm,4,2,15046916,69092136
+single,LiveOak base Wasm,4,3,14986084,69092136
+single,LiveOak base Wasm,4,4,15014083,69092136
+single,LiveOak base Wasm,4,5,15018125,69092136
+single,LiveOak pr native,4,1,5253375,69092136
+single,LiveOak pr native,4,2,5443166,69092136
+single,LiveOak pr native,4,3,5250458,69092136
+single,LiveOak pr native,4,4,5244334,69092136
+single,LiveOak pr native,4,5,5236625,69092136
+single,LiveOak base native,4,1,5240500,69092136
+single,LiveOak base native,4,2,5256375,69092136
+single,LiveOak base native,4,3,5310542,69092136
+single,LiveOak base native,4,4,5302834,69092136
+single,LiveOak base native,4,5,5226750,69092136
