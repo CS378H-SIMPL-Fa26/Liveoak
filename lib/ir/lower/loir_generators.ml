@@ -69,15 +69,78 @@ let field ~saved variable =
   | Some (index, _) -> Offset.Field index
   | None -> invariantf "no generator field for %s" variable
 
+(* The suspensions a resume landing at [label] reaches before it suspends
+   again. *)
+let next_suspensions cfg label =
+  let rec walk ((seen, found) as visited) label =
+    if Loir_cfg.Label_set.mem label seen then visited
+    else
+      let seen = Loir_cfg.Label_set.add label seen in
+      match Loir_cfg.find_node cfg label with
+      | None -> (seen, found)
+      | Some { block = { terminator = Suspend _; _ }; _ } ->
+          (seen, label :: found)
+      | Some node ->
+          List.fold_left
+            (fun visited (edge : Loir_cfg.edge) -> walk visited edge.target)
+            (seen, found) node.successors
+  in
+  snd (walk (Loir_cfg.Label_set.empty, []) label)
+
+(* The pointer fields a suspension must null because its landing does not need
+   them, keyed by the suspension's block. The collector traces every pointer
+   field, so a dead one left holding an object would keep it alive while the
+   generator waits, though the body has dropped or replaced it. Only a field
+   that may hold a pointer there is nulled. Leaving the entry, that is the
+   pointer formals the factory stored; leaving a suspension, it is the pointers
+   that suspension's landing needs, since it nulls the rest. *)
+let releases cfg (func : Func.t) needs ~saved =
+  let pointers = List.filter (fun (_, ty) -> ty = TPtr) in
+  let holding =
+    ( Loir_cfg.entry cfg,
+      pointers
+        (List.filter (fun (name, _) -> List.mem_assoc name func.params) saved)
+    )
+    :: List.filter_map
+         (fun (block : Block.t) ->
+           match block.terminator with
+           | Suspend { resume; _ } ->
+               Some (resume, pointers (List.assoc resume needs))
+           | _ -> None)
+         func.blocks
+    |> List.map (fun (landing, held) -> (next_suspensions cfg landing, held))
+  in
+  List.filter_map
+    (fun (block : Block.t) ->
+      match block.terminator with
+      | Suspend { resume; _ } ->
+          let held =
+            List.concat_map
+              (fun (reached, held) ->
+                if List.mem block.label reached then held else [])
+              holding
+          in
+          let needed = List.assoc resume needs in
+          Some
+            ( block.label,
+              List.filter
+                (fun (name, _) ->
+                  List.mem_assoc name held && not (List.mem_assoc name needed))
+                (pointers saved) )
+      | _ -> None)
+    func.blocks
+
 (* One generator method and what rewriting it takes: the body the lowering
    produced, the spec naming it, what each place a resume lands needs, keyed by
-   its label (the body's entry, and each suspension's continuation), and the
-   variables some landing needs, which therefore get fields. *)
+   its label (the body's entry, and each suspension's continuation), the
+   variables some landing needs, which therefore get fields, and the pointer
+   fields each suspension nulls. *)
 type method_ = {
   body : Func.t;
   spec : Generator.t;
   needs : (label * (var * ty) list) list;
   saved : (var * ty) list;
+  releases : (label * (var * ty) list) list;
 }
 
 let of_function (body : Func.t) (spec : Generator.t) =
@@ -106,7 +169,7 @@ let of_function (body : Func.t) (spec : Generator.t) =
             List.exists (fun (_, needed) -> List.mem_assoc name needed) needs)
           (body.params @ body.locals)
       in
-      { body; spec; needs; saved }
+      { body; spec; needs; saved; releases = releases cfg body needs ~saved }
 
 (* Blocks accumulate here rather than through [Loir_builder]: this pass places
    whole blocks it already knows the shape of, and continues the body's own temp
@@ -414,10 +477,11 @@ let assigned (func : Func.t) =
     func.blocks
 
 (* A suspension saves what its own landing needs and the body may have changed,
-   records where it stopped and returns the yielded value. A field it leaves
-   alone may hold a stale value, which is safe: a resume from here reassigns
-   that variable before reading it. Running off the end is completion, which
-   releases every pointer the generator still holds. *)
+   nulls the pointer fields its landing does not need, records where it stopped
+   and returns the yielded value. A scalar field it leaves alone may hold a
+   stale value, which is safe: a resume from here reassigns that variable
+   before reading it. Running off the end is completion, which releases every
+   pointer the generator still holds. *)
 let body e method_ =
   let assigned = assigned method_.body in
   let pc_of_block =
@@ -427,6 +491,9 @@ let body e method_ =
   in
   let save (variable, ty) =
     store ~offset:(field ~saved:method_.saved variable) ~ty (Var variable)
+  in
+  let release (variable, ty) =
+    store ~offset:(field ~saved:method_.saved variable) ~ty Null
   in
   List.iter
     (fun (source : Block.t) ->
@@ -438,6 +505,7 @@ let body e method_ =
                 (fun ((variable, _) as saved) ->
                   if List.mem variable assigned then Some (save saved) else None)
                 (List.assoc resume method_.needs)
+              @ List.map release (List.assoc source.label method_.releases)
               @ [
                   store ~offset:pc ~ty:TInt
                     (Int (Int32.of_int (List.assoc source.label pc_of_block)));
@@ -450,15 +518,12 @@ let body e method_ =
               terminator = Ret (Some value);
             }
         | Ret None ->
-            let release (variable, ty) =
-              if ty = TPtr then
-                Some
-                  (store ~offset:(field ~saved:method_.saved variable) ~ty Null)
-              else None
-            in
             let completing =
               store_state State.finished
-              :: List.filter_map release method_.saved
+              :: List.filter_map
+                   (fun ((_, ty) as saved) ->
+                     if ty = TPtr then Some (release saved) else None)
+                   method_.saved
             in
             {
               source with

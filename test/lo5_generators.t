@@ -17,7 +17,26 @@ write barrier on each save and the null-release at completion.
   }
 
   $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_7_pointer_liveness.lo | grep -c 'lo_gc_write_barrier'
-  4
+  6
+
+A suspension nulls the pointer fields its landing does not need, so a list the
+body dropped is not kept alive by a field written at an earlier yield.
+
+  $ liveoakc loir -lo5 programs/LO-5/ValidPrograms/test_15_dead_pointer_release.lo | sed -n '/resume(ptr .gen/,/^}/p' | sed -n '/^\.L0:/,/^  ret/p'
+  .L0:     ; yield resume
+    nullcheck this, "length"
+    t5 = load [this + descriptor]
+    t6 = load [t5 + vtable]
+    t7 = load [t6 + vtable_slot(2)]
+    t4 = call_indirect t7, this, list
+    n = t4
+    list = null
+    t8 = n / 1000
+    call lo_gc_write_barrier, $gen, field(3), null
+    call lo_gc_write_barrier, $gen, field(4), null
+    store [$gen + field(1)], 2
+    store [$gen + field(0)], 1
+    ret t8
 
 The original method keeps its symbol and vtable slot, so dispatch and
 overriding are unchanged; it now allocates the generator and stores the
