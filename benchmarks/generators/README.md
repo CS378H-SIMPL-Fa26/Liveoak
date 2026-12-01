@@ -65,7 +65,6 @@ scripts use Matplotlib. `python3 workloads.py` regenerates the benchmark fixture
 - **Linux language comparison**: Run the commands below to compare both LiveOak backends with C#, JavaScript, PHP, Python, Lua and Ruby.
 - **Generator lifetimes**: Add `--lifetimes` to `prepare_linux.py` and `run_linux.py` below. The .NET mount is unnecessary in this mode. Run `python3 plot_lifetimes.py` to plot the results.
 - **Warmup**: After the Linux language comparison, rerun the Docker command with `python3 run_warmup.py` in place of `python3 run_linux.py`.
-- **Pointer clears**: Apply the [blanket-clear patch](simple-pointer-clear.patch) to PR #58 at `30f0322` and build that compiler. Repeat the final comparison commands without `--original`, supply the blanket-clear compiler as `--simple`, and put the native runtime archive under `.build/pointer-clears/`.
 
 For the Linux language comparison, first build the Docker image above. Build the
 C# program with a .NET 10 SDK and mount a Linux x64 .NET 10 runtime at `/dotnet`.
