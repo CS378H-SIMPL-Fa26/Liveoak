@@ -20,7 +20,8 @@ def main():
         "Ruby": ["ruby", "--disable-yjit", "bench_ruby.rb"],
         "Lua": ["lua", "bench_lua.lua"],
     }
-    if run("python3", "-c", "import sys; print(sys._jit.is_enabled())", capture=True).strip() != "False":
+    jit_check = "import sys; jit = getattr(sys, '_jit', None); print(jit is not None and jit.is_enabled())"
+    if run("python3", "-c", jit_check, capture=True).strip() != "False":
         raise RuntimeError("Run with PYTHON_JIT=0 to disable CPython's JIT")
     results = RESULTS / "macos-interpreted"
     results.mkdir(parents=True, exist_ok=True)

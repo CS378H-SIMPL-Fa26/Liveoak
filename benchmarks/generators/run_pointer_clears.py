@@ -50,7 +50,7 @@ def measure(native_runtime, work, expected, variants, results):
             for sample, result in enumerate(samples, 1):
                 rows.append(dict(workload=case, backend=backend, variant=variant,
                                  round=round_index + 1, sample=sample, **result))
-        write_csv(results, "samples.csv", rows)
+        write_csv(results, "samples-in-progress.csv", rows)
         print(f"Round {round_index + 1}/{ROUNDS} passed", flush=True)
     summary = []
     for case, backend, variant in commands:
@@ -58,7 +58,9 @@ def measure(native_runtime, work, expected, variants, results):
                  if (r["workload"], r["backend"], r["variant"]) == (case, backend, variant)]
         summary.append(dict(workload=case, backend=backend, variant=variant,
                             min_ms=min(times), median_ms=median(times), max_ms=max(times)))
-    write_csv(results, "summary.csv", summary)
+    write_csv(results, "summary-in-progress.csv", summary)
+    (results / "samples-in-progress.csv").replace(results / "samples.csv")
+    (results / "summary-in-progress.csv").replace(results / "summary.csv")
 
 
 def main():

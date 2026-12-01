@@ -28,7 +28,7 @@ def main():
             for sample, result in enumerate(measured, 1):
                 rows.append(dict(workload=case, engine=engine, round=round_index + 1,
                                  sample=sample, **result))
-        write_csv(results, "samples.csv", rows)
+        write_csv(results, "samples-in-progress.csv", rows)
         print(f"Round {round_index + 1}/{ROUNDS} passed", flush=True)
     summary = []
     for case, engine in keys:
@@ -36,7 +36,9 @@ def main():
               if (row["workload"], row["engine"]) == (case, engine)]
         summary.append(dict(engine=engine, workload=case, samples=len(ms),
                             min_ms=min(ms), median_ms=median(ms), max_ms=max(ms)))
-    write_csv(results, "summary.csv", summary)
+    write_csv(results, "summary-in-progress.csv", summary)
+    (results / "samples-in-progress.csv").replace(results / "samples.csv")
+    (results / "summary-in-progress.csv").replace(results / "summary.csv")
 
     versions = [
         run("g++", "--version", capture=True).splitlines()[0],
