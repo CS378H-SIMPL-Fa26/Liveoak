@@ -1,0 +1,4 @@
+g++ (Debian 12.2.0-14+deb12u1) 12.2.0
+v18.20.4
+Microsoft.AspNetCore.App 10.0.15 [/dotnet/shared/Microsoft.AspNetCore.App]
+Microsoft.NETCore.App 10.0.15 [/dotnet/shared/Microsoft.NETCore.App]

@@ -1,0 +1,17 @@
+workload,backend,variant,min_ms,median_ms,max_ms
+single,native,baseline,4.79175,5.0359375,5.177792
+single,Wasm,baseline,13.171917,13.546229499999999,14.046126
+single,native,oleg,4.505833,4.6825415,4.986292
+single,Wasm,oleg,12.484417,12.887167,13.549417
+dispatch,native,baseline,5.45125,5.592916499999999,6.154375
+dispatch,Wasm,baseline,15.001875,15.6731665,16.483
+dispatch,native,oleg,5.090625,5.2375205000000005,5.413625
+dispatch,Wasm,oleg,13.951666,14.3205,14.749708
+live_state,native,baseline,8.068125,8.162125,9.283833
+live_state,Wasm,baseline,18.543916,19.154708499999998,19.412542
+live_state,native,oleg,6.768958,7.312021,7.571375
+live_state,Wasm,oleg,16.834375,17.8469165,18.21325
+nested,native,baseline,11.465834,12.4012295,13.998333
+nested,Wasm,baseline,33.88425,34.6902295,36.690333
+nested,native,oleg,11.200417,11.661854,13.138542
+nested,Wasm,oleg,33.517667,34.313437500000006,36.148792

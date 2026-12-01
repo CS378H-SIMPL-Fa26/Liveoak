@@ -1,0 +1,34 @@
+class Main () {
+    int main() {
+        int batch, total, value;
+        gen int stream;
+        while ((batch < 24)) {
+            stream = this.values(60000, batch);
+            value = stream.next();
+            while ((! stream.done())) {
+                total = (total + value);
+                value = stream.next();
+            }
+            batch = (batch + 1);
+        }
+        return total;
+    }
+
+    gen int values(int n, int seed) {
+        int i, a, b, c, d, e, f, g, h;
+        a = seed;
+        b = (seed + 1);
+        c = (seed + 2);
+        d = (seed + 3);
+        e = (seed + 4);
+        f = (seed + 5);
+        g = (seed + 6);
+        h = (seed + 7);
+        while ((i < n)) {
+            yield ((((((((a + b) + c) + d) + e) + f) + g) + h) % 97);
+            a = (a + 1);
+            b = (b + 2);
+            i = (i + 1);
+        }
+    }
+}

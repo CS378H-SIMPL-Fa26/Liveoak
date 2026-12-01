@@ -1,0 +1,36 @@
+class Box () {
+    int value() {
+        return 42;
+    }
+}
+
+class Main () {
+    int main() {
+        int batch, total, value;
+        gen int stream;
+        while ((batch < 24)) {
+            stream = this.values(60000);
+            value = stream.next();
+            while ((! stream.done())) {
+                total = (total + value);
+                value = stream.next();
+            }
+            batch = (batch + 1);
+        }
+        return total;
+    }
+
+    gen int values(int n) {
+        Box saved;
+        int i, offset;
+        saved = new Box();
+        yield 0;
+        offset = saved.value();
+        yield ((1 + offset) % 97);
+        i = 2;
+        while ((i < n)) {
+            yield ((i + offset) % 97);
+            i = (i + 1);
+        }
+    }
+}
