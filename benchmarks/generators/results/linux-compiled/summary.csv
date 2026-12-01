@@ -1,0 +1,29 @@
+engine,workload,samples,min_ms,median_ms,max_ms
+LiveOak baseline native,single,20,4.992375,5.210499499999999,5.526
+LiveOak baseline Wasm,single,20,13.507417,13.696167,16.498292
+LiveOak oleg native,single,20,4.689167,4.7874795,5.182208
+LiveOak oleg Wasm,single,20,12.665,13.2066455,13.534958
+C++20,single,20,3.639166,3.7608335000000004,3.818334
+C#,single,20,2.2819,2.61495,2.9608
+JavaScript,single,20,45.67775,46.857521,52.420791
+LiveOak baseline native,dispatch,20,5.553667,5.6536045,5.9595
+LiveOak baseline Wasm,dispatch,20,15.6175,16.085292,16.617625
+LiveOak oleg native,dispatch,20,5.032875,5.387021,6.034334
+LiveOak oleg Wasm,dispatch,20,13.754958,15.3855205,18.082083
+C++20,dispatch,20,4.358667,4.6580414999999995,4.833625
+C#,dispatch,20,11.7306,12.091249999999999,13.7811
+JavaScript,dispatch,20,43.995375,45.137875,58.545042
+LiveOak baseline native,live_state,20,8.154959,8.2057915,8.2765
+LiveOak baseline Wasm,live_state,20,18.371083,19.334833500000002,20.009083
+LiveOak oleg native,live_state,20,7.033166,7.347709,7.463166
+LiveOak oleg Wasm,live_state,20,17.219458,17.7923125,18.419083
+C++20,live_state,20,4.718958,4.8143125,4.886
+C#,live_state,20,4.2283,4.27575,4.3472
+JavaScript,live_state,20,69.431417,70.7901455,72.2145
+LiveOak baseline native,nested,20,12.132375,12.6668335,14.504167
+LiveOak baseline Wasm,nested,20,34.819,36.9256665,38.305875
+LiveOak oleg native,nested,20,11.983958,12.724395999999999,14.101459
+LiveOak oleg Wasm,nested,20,34.394,35.8935415,38.541083
+C++20,nested,20,6.177709,6.3966875000000005,6.931875
+C#,nested,20,5.658,5.7955,5.949
+JavaScript,nested,20,95.846959,99.315833,110.954625

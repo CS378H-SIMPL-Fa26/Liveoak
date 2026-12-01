@@ -85,3 +85,47 @@ python3 plot_linux.py
 
 Run `python3 plot_alternatives.py` after generating both the Linux language
 comparison and the generator lifetime data.
+
+## Compiled and interpreted comparisons
+
+The [compiled samples](results/linux-compiled/samples.csv) and
+[min, median and max](results/linux-compiled/summary.csv) compare LiveOak
+native and Wasm before and after optimization with C++20, C#, and JavaScript.
+The [interpreter samples](results/macos-interpreted/samples.csv) compare
+LiveOak's tree walker with CPython, PHP, Ruby, and Lua. The compiled run
+used the Linux x86-64 container above. The interpreter run used macOS arm64.
+Compare runtimes within each run. Each sample produced 1.44 million values
+and matched the reference checksum.
+
+To reproduce the compiled run, first build the Docker image and C# assembly,
+and run the final LiveOak comparison above. That prepares the native and Wasm
+artifacts. Rerun the Docker command with the .NET runtime mounted at
+`/dotnet` and use `python3 run_compiled.py` as the container command.
+C++20 uses GCC at `-O2` and implements the workloads with `co_yield`.
+
+For the interpreter run, copy `bench_interpreter.ml` into a
+`benchmark_interpreter/` directory in the fixed LiveOak checkout. Add this
+`dune` file there:
+
+```lisp
+(executable
+ (name bench_interpreter)
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp core core_unix))
+```
+
+Run `dune build benchmark_interpreter/bench_interpreter.exe` in that checkout.
+The driver checks and lays out source before timing. From the benchmark
+directory on macOS, with Lua headers, Clang, and the four peer runtimes
+available, run:
+
+```sh
+mkdir -p .build/host
+cc -O2 -shared -fPIC $(pkg-config --cflags lua) bench_clock.c \
+  -o .build/host/bench_clock.so -undefined dynamic_lookup
+LUA_CPATH="$PWD/.build/host/?.so;;" PYTHON_JIT=0 \
+  python3 run_interpreted.py /path/to/_build/default/benchmark_interpreter/bench_interpreter.exe
+python3 plot_compiled_ranges.py
+```
+
+The final command uses Matplotlib to generate the native and Wasm close-ups
+and the compiled and interpreter comparison charts from the checked-in data.

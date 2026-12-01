@@ -1,0 +1,6 @@
+macOS: macOS-15.7.3-arm64-arm-64bit-Mach-O
+LiveOak: b5c0adb
+CPython: Python 3.14.8
+PHP: PHP 8.6.0 (cli) (built: Nov 17 2026 14:21:54) (NTS)
+Ruby: ruby 4.0.7 (2026-09-15 revision 229531a6cf) +PRISM [arm64-darwin24]
+Lua: Lua 5.5.1  Copyright (C) 1994-2026 Lua.org, PUC-Rio

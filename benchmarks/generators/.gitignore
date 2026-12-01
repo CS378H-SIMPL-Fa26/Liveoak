@@ -7,3 +7,12 @@ __pycache__/
 /results/linux-original-fixed/*
 !/results/linux-original-fixed/samples.csv
 !/results/linux-original-fixed/summary.csv
+!/results/linux-compiled/
+/results/linux-compiled/*
+!/results/linux-compiled/samples.csv
+!/results/linux-compiled/summary.csv
+!/results/linux-compiled/versions.txt
+!/results/macos-interpreted/
+/results/macos-interpreted/*
+!/results/macos-interpreted/samples.csv
+!/results/macos-interpreted/versions.txt
