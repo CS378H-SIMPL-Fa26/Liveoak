@@ -25,8 +25,8 @@ The Windows run used a Dell Precision 3660 with an Intel Core i7-12700
 (8 performance cores, 4 efficient cores, 20 logical processors), 32 GiB RAM,
 and Windows 11 Enterprise 25H2 (build 26200.9974). The checkout was
 `123016a`, the merge of benchmark PR #59. Measurements cover isolated Wasm
-dispatch and four peer-language implementations. The end-to-end LiveOak
-baseline and fixed compiler comparison still requires a separate Linux run.
+dispatch and four peer-language implementations. The Windows runner below
+measures the full LiveOak programs separately.
 
 ### Isolated Wasm dispatch
 
@@ -72,6 +72,48 @@ CPython 3.13.17.
 [Raw samples](results/windows-x64-local/samples.csv),
 [min, median, and max timings](results/windows-x64-local/summary.csv), and
 [machine and toolchain details](results/windows-x64-local/environment.json).
+
+## Run LiveOak on Windows x64
+
+`run_windows.py` builds the baseline and fixed compiler libraries at the pinned
+revisions below and runs their four native and Wasm workloads. It also builds
+the fixed revision's OCaml tree-walking interpreter. Parsing and typechecking
+take place before interpreter timing. The compiled comparison collects 320
+timed samples and the interpreter collects 40. Each sample must match its
+workload's checksum.
+
+Use 64-bit Windows with Python 3, Git, Node.js, Visual Studio C++ Build Tools
+with the Windows SDK, LLVM with `clang` and `wasm-ld` on PATH, Rust with the
+MSVC toolchain, and opam. For a fresh opam installation run `opam init --bare`,
+then `opam switch create liveoak-win 5.4.0`. From the repository root in
+PowerShell:
+
+```powershell
+git submodule update --init runtime
+rustup target add x86_64-pc-windows-msvc wasm32-unknown-unknown --toolchain stable-x86_64-pc-windows-msvc
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-msvc"
+opam install --switch=liveoak-win 'dune>=3.23' base ppx_let mtime
+opam exec --switch=liveoak-win -- py -3 benchmarks/generators/run_windows.py
+```
+
+Use `--engine interpreter`, `--engine native`, or `--engine wasm` to run a
+subset. The interpreter needs Python, Git, and the OCaml dependencies.
+For compiled artifacts prepared by PR #59's `--original prepare`, pass the
+`.build/original-fixed` directory via `--prepared PATH`. With this option the
+Wasm run needs just Python, Node.js, and the eight linked Wasm modules. The
+native run uses the eight matching assembly files and builds the pinned Rust
+runtime with the Windows MSVC toolchain.
+
+The Windows snapshot build resolves the compiler libraries' `Core.List` and
+`Core.Result` references through Jane Street's platform-independent `Base`
+library. Native measurements run as Windows PE executables. The runner retains the
+compiler's System V instruction sequences, changes the ELF section and symbol
+directives for COFF, and builds a temporary Windows runtime whose LiveOak
+exports use the same System V ABI. Rust handles calls from the runtime into
+Windows. Wasm uses the unchanged Node.js driver. All compilation and linking
+finish before measurement starts. Successful runs publish samples, summaries,
+and environment details together in a new `results/windows-liveoak/<UTC-time>/`
+directory. Generated runs are ignored by Git until explicitly added.
 
 ## Reproduce the final comparison
 
@@ -156,14 +198,14 @@ artifacts. Rerun the Docker command with the .NET runtime mounted at
 `/dotnet` and use `python3 run_compiled.py` as the container command.
 C++20 uses GCC at `-O2` and implements the workloads with `co_yield`.
 
-For the interpreter run, copy `bench_interpreter.ml` into a
+For the interpreter run, install the OCaml package `mtime` and copy `bench_interpreter.ml` into a
 `benchmark_interpreter/` directory in the fixed LiveOak checkout. Add this
 `dune` file there:
 
 ```lisp
 (executable
  (name bench_interpreter)
- (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp core core_unix))
+ (libraries liveoak_support liveoak_frontend liveoak_sema liveoak_ir liveoak_interp mtime.clock.os))
 ```
 
 Run `dune build benchmark_interpreter/bench_interpreter.exe` in that checkout.
