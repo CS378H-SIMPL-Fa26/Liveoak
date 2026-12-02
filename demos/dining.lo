@@ -1,0 +1,298 @@
+// Dining philosophers on a cooperative FIFO scheduler, async/await style.
+// A task is a `gen Future`: `yield f;` awaits the future f and `yield null;`
+// lets the other tasks run. Forks are async locks whose acquire() returns a
+// future that resolves once the caller holds the fork. The scheduler records
+// which future each parked task waits on, and a lock's future knows which
+// task holds the lock, so when the run queue empties with tasks still parked
+// the scheduler follows "waits for ... held by ..." until it closes a cycle,
+// and prints that cycle instead of hanging.
+//
+// N philosophers sit around a ring of N forks. At the first dinner everyone
+// takes the left fork first: all of them take their left fork, then wait
+// forever for the right one. At the second everyone takes the lower-numbered
+// fork first, which breaks the circular wait, and every meal is eaten.
+// Exit code 50 = 10 * 5 parked + 0 parked.
+//
+//   dune exec -- liveoakc interpret -lo5 demos/dining.lo
+
+class Phil (int id; Fork first; Fork second;) [
+    Phil(int i, Fork left, Fork right, bool ordered) {
+        id = i;
+        if ((ordered & (right.getId() < left.getId()))) { first = right; second = left; }
+        else { first = left; second = right; }
+    }
+] {
+    gen Future dine(int rounds) {
+        int k, j;
+        Fork want;
+        Future f;
+        while ((k < rounds)) {
+            j = 0;
+            while ((j < 2)) {
+                if ((j = 0)) { want = first; } else { want = second; }
+                f = want.acquire();
+                if (f.isResolved()) {
+                    this.say(" takes ", want); out.print_string("\n");
+                    yield f;
+                } else {
+                    this.sayWaits(want);
+                    yield f;
+                    this.say(" takes ", want); out.print_string("\n");
+                }
+                j = (j + 1);
+            }
+            out.print_string("P"); out.print_int(id); out.print_string(" eats\n");
+            second.release();
+            first.release();
+            yield null;
+            k = (k + 1);
+        }
+    }
+
+    void say(String what, Fork f) {
+        out.print_string("P"); out.print_int(id); out.print_string(what); f.show();
+    }
+    void sayWaits(Fork f) {
+        Task h;
+        h = f.getHolder();
+        this.say(" waits for ", f);
+        out.print_string(" (held by "); h.show(); out.print_string(")\n");
+    }
+}
+
+class Main () {
+    // Seats n philosophers around a ring of n forks: philosopher i sits
+    // between fork i on the left and fork i+1 (mod n) on the right.
+    int dinner(int n, bool ordered, int rounds) {
+        Scheduler s;
+        Fork first, last, f;
+        Phil p;
+        int i, left;
+        s = new Scheduler();
+        first = new Fork(s, 0);
+        last = first;
+        i = 1;
+        while ((i < n)) { f = new Fork(s, i); last.setNext(f); last = f; i = (i + 1); }
+        last.setNext(first);
+        f = first;
+        i = 0;
+        while ((i < n)) {
+            p = new Phil(i, f, f.getNext(), ordered);
+            s.spawn(new Name("P", i), p.dine(rounds));
+            f = f.getNext();
+            i = (i + 1);
+        }
+        left = s.run();
+        if ((left > 0)) { s.reportDeadlock(); } else { out.print_string("everyone ate\n"); }
+        return left;
+    }
+
+    int main() {
+        int naive, ordered;
+        out.print_string("== everyone takes the left fork first ==\n");
+        naive = this.dinner(5, false, 2);
+        out.print_string("\n== everyone takes the lower-numbered fork first ==\n");
+        ordered = this.dinner(5, true, 2);
+        return ((naive * 10) + ordered);
+    }
+}
+
+class Scheduler (Task head; Task tail; Task allHead; Task allTail; Task cur; int parked;) [
+    Scheduler() { parked = 0; }
+] {
+    // Runs until the queue drains; returns the number of tasks still parked
+    // on unresolved futures.
+    int run() {
+        Task t;
+        Future f;
+        while ((!(head = null))) {
+            t = head;
+            head = t.getLink();
+            if ((head = null)) { tail = null; } else { ; }
+            cur = t;
+            f = t.step();
+            cur = null;
+            if (t.finished()) { ; } else {
+                if ((f = null)) { this.enqueue(t); } else {
+                    if (f.isResolved()) { this.enqueue(t); } else {
+                        parked = (parked + 1);
+                        t.setWaitingOn(f);
+                        f.park(t);
+                    }
+                }
+            }
+        }
+        return parked;
+    }
+    // With the queue empty, every live task is parked, so following each
+    // waiter to the holder of what it waits for must close a cycle unless
+    // some future has no holder.
+    void reportDeadlock() {
+        Task t, start;
+        Future w;
+        t = allHead;
+        while ((!(t = null))) {
+            if ((start = null)) {
+                if ((!(t.getWaitingOn() = null))) { start = t; } else { ; }
+            } else { ; }
+            t = t.getAllNext();
+        }
+        t = start;
+        while (true) {
+            if ((t = null)) { break; } else { ; }
+            if (t.isMarked()) { break; } else { ; }
+            t.mark();
+            w = t.getWaitingOn();
+            if ((w = null)) { t = null; } else { t = w.holder(); }
+        }
+        if ((t = null)) {
+            out.print_int(parked);
+            out.print_string(" tasks parked on futures nobody holds\n");
+        } else {
+            out.print_string("deadlock: ");
+            start = t;
+            t.show();
+            w = t.getWaitingOn();
+            t = w.holder();
+            out.print_string(" -> "); w.showWhat(); out.print_string(" -> "); t.show();
+            while ((!(t = start))) {
+                w = t.getWaitingOn();
+                t = w.holder();
+                out.print_string(" -> "); w.showWhat(); out.print_string(" -> "); t.show();
+            }
+            out.print_string("\n");
+        }
+    }
+
+    void spawn(Name n, gen Future b) {
+        Task t;
+        t = new Task(n, b);
+        if ((allTail = null)) { allHead = t; } else { allTail.setAllNext(t); }
+        allTail = t;
+        this.enqueue(t);
+    }
+    // The task being stepped, so a lock can tell who is acquiring it.
+    Task current() { return cur; }
+    void enqueue(Task t) {
+        t.setLink(null);
+        if ((tail = null)) { head = t; } else { tail.setLink(t); }
+        tail = t;
+    }
+    void wake(Task t) {
+        parked = (parked - 1);
+        t.setWaitingOn(null);
+        this.enqueue(t);
+    }
+}
+
+class Future (bool resolved; Task waitHead; Task waitTail; Scheduler sched;) [
+    Future(Scheduler s) { sched = s; }
+] {
+    bool isResolved() { return resolved; }
+    // The task that must act to resolve this future, if one is known.
+    Task holder() { return null; }
+    void showWhat() { out.print_string("a future"); }
+    // A parked task is off the run queue, so its link is free for this list.
+    void park(Task t) {
+        t.setLink(null);
+        if ((waitTail = null)) { waitHead = t; } else { waitTail.setLink(t); }
+        waitTail = t;
+    }
+    void resolve() {
+        Task t, n;
+        resolved = true;
+        t = waitHead;
+        waitHead = null;
+        waitTail = null;
+        while ((!(t = null))) { n = t.getLink(); sched.wake(t); t = n; }
+    }
+}
+
+// An async mutex. acquire() returns a future that resolves once the calling
+// task holds the lock.
+class Lock (Name name; Scheduler sched; Task holder; Grant head; Grant tail;) [
+    Lock(Scheduler s, Name n) { sched = s; name = n; }
+] {
+    Future acquire() {
+        Future f;
+        Grant g;
+        f = new LockWait(sched, this);
+        if ((holder = null)) { holder = sched.current(); f.resolve(); } else {
+            g = new Grant(f, sched.current());
+            if ((tail = null)) { head = g; } else { tail.setNext(g); }
+            tail = g;
+        }
+        return f;
+    }
+    // Ownership passes straight to the next waiter.
+    void release() {
+        Grant g;
+        Future f;
+        if ((head = null)) { holder = null; } else {
+            g = head;
+            head = g.getNext();
+            if ((head = null)) { tail = null; } else { ; }
+            holder = g.getTask();
+            f = g.getF();
+            f.resolve();
+        }
+    }
+
+    void show() { name.show(); }
+    Task getHolder() { return holder; }
+}
+
+// The future handed to a task waiting for a lock: its holder is the lock's.
+class LockWait extends Future (Lock lock;) [
+    LockWait(Scheduler s, Lock l) { super(s); lock = l; }
+] {
+    Task holder() { return lock.getHolder(); }
+    void showWhat() { lock.show(); }
+}
+
+// ===========================================================================
+//
+//   Minutiae.
+//
+// ===========================================================================
+
+// A fork in the ring around the table.
+class Fork extends Lock (int id; Fork next;) [
+    Fork(Scheduler s, int i) { super(s, new Name("fork ", i)); id = i; }
+] {
+    int getId() { return id; }
+    Fork getNext() { return next; }
+    void setNext(Fork f) { next = f; }
+}
+
+class Task (gen Future body; Name name; Task link; Task allNext; Future waitingOn; bool marked;) [
+    Task(Name n, gen Future b) { name = n; body = b; }
+] {
+    void show() { name.show(); }
+    Task getLink() { return link; }
+    void setLink(Task t) { link = t; }
+    Task getAllNext() { return allNext; }
+    void setAllNext(Task t) { allNext = t; }
+    Future getWaitingOn() { return waitingOn; }
+    void setWaitingOn(Future f) { waitingOn = f; }
+    bool isMarked() { return marked; }
+    void mark() { marked = true; }
+    Future step() { Future f; f = body.next(); return f; }
+    bool finished() { return body.done(); }
+}
+
+class Grant (Future f; Task task; Grant next;) [
+    Grant(Future x, Task t) { f = x; task = t; }
+] {
+    Future getF() { return f; }
+    Task getTask() { return task; }
+    Grant getNext() { return next; }
+    void setNext(Grant g) { next = g; }
+}
+
+// A printable name such as "P3" or "fork 2"
+class Name (String label; int num;) [
+    Name(String l, int n) { label = l; num = n; }
+] {
+    void show() { out.print_string(label); out.print_int(num); }
+}
