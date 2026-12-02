@@ -1,0 +1,98 @@
+// Rope diff. A rope stores a text file as a binary tree whose leaves, read
+// left to right, are its lines; editors keep text this way so an edit only
+// rebuilds one path. Two ropes can hold the same text in different shapes,
+// so diffing them means comparing their leaf sequences, not their trees.
+// Each rope streams its lines through a recursive generator, and the diff
+// walks both streams in lockstep, holding only one path per rope at a time.
+// The diff is positional (line k against line k), not a longest common
+// subsequence. Compare demos/rope_diff_lo4.lo, which does the same walk
+// without generators.
+//
+//   dune exec -- liveoakc interpret -lo5 demos/rope_diff.lo
+
+class Rope (String text; Rope left; Rope right;) [
+    Rope(String t, Rope l, Rope r) { text = t; left = l; right = r; }
+] {
+    // The lines in order. There is no `yield from`, so each child's walk is
+    // drained and re-yielded.
+    gen String lines() {
+        gen String g;
+        String s;
+        if ((left = null)) { yield text; } else {
+            g = left.lines();
+            s = g.next();
+            while ((! g.done())) { yield s; s = g.next(); }
+            g = right.lines();
+            s = g.next();
+            while ((! g.done())) { yield s; s = g.next(); }
+        }
+    }
+}
+
+class Main () {
+    Rope leaf(String s) { return new Rope(s, null, null); }
+    Rope cat(Rope a, Rope b) { return new Rope("", a, b); }
+
+    void show(int line, String mark, String s) {
+        out.print_int(line); out.print_string(mark); out.print_string(s);
+        out.print_string("\n");
+    }
+
+    // Prints each differing line and returns how many differ.
+    int diff(Rope p, Rope q) {
+        gen String a, b;
+        String x, y;
+        int line, changes;
+        a = p.lines();
+        b = q.lines();
+        x = a.next();
+        y = b.next();
+        line = 1;
+        while ((! (a.done() & b.done()))) {
+            if (a.done()) {
+                this.show(line, ": > ", y);
+                changes = (changes + 1);
+                y = b.next();
+            } else {
+                if (b.done()) {
+                    this.show(line, ": < ", x);
+                    changes = (changes + 1);
+                    x = a.next();
+                } else {
+                    if ((x = y)) { ; } else {
+                        this.show(line, ": < ", x);
+                        this.show(line, ": > ", y);
+                        changes = (changes + 1);
+                    }
+                    x = a.next();
+                    y = b.next();
+                }
+            }
+            line = (line + 1);
+        }
+        if ((changes = 0)) { out.print_string("identical\n"); } else {
+            out.print_int(changes); out.print_string(" lines differ\n");
+        }
+        return changes;
+    }
+
+    int main() {
+        Rope l1, l2, l3, l4, l5, l4b, l6, balanced, spine, edited;
+        int n;
+        l1 = this.leaf("parse the tokens");
+        l2 = this.leaf("check the types");
+        l3 = this.leaf("lower to loir");
+        l4 = this.leaf("allocate registers");
+        l5 = this.leaf("emit assembly");
+        l4b = this.leaf("spill everything");
+        l6 = this.leaf("link the runtime");
+        balanced = this.cat(this.cat(l1, l2), this.cat(l3, this.cat(l4, l5)));
+        spine = this.cat(l1, this.cat(l2, this.cat(l3, this.cat(l4, l5))));
+        edited = this.cat(this.cat(this.cat(l1, l2), l3), this.cat(l4b, this.cat(l5, l6)));
+        out.print_string("balanced vs spine:\n");
+        n = this.diff(balanced, spine);
+        out.print_string("balanced vs edited:\n");
+        n = (n + this.diff(balanced, edited));
+        return n;
+    }
+}

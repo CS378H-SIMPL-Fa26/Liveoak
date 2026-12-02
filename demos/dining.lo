@@ -1,0 +1,164 @@
+// Dining philosophers on a cooperative FIFO scheduler, async/await style.
+// A task is a `gen Future`: `yield f;` awaits the future f and `yield null;`
+// lets the other tasks run. Forks are async locks whose acquire() returns a
+// future that resolves once the caller holds the fork. When the run queue
+// empties while tasks are still parked on futures, the scheduler reports
+// them as deadlocked instead of hanging.
+//
+// The first dinner has everyone take the left fork first: all five take their
+// left fork, then wait forever for their right one (deadlocked=5). The second
+// takes the lower-numbered fork first, which breaks the circular wait, and
+// every meal is eaten (deadlocked=0). Exit code 50 = 10 * 5 + 0.
+//
+//   dune exec -- liveoakc interpret -lo5 demos/dining.lo
+
+class Task (gen Future body; Task link; String name;) [
+    Task(String n, gen Future b) { name = n; body = b; }
+] {
+    Task getLink() { return link; }
+    void setLink(Task t) { link = t; }
+    Future step() { Future f; f = body.next(); return f; }
+    bool finished() { return body.done(); }
+}
+
+class Scheduler (Task head; Task tail; int parked; int steps;) [
+    Scheduler() { steps = 0; }
+] {
+    void spawn(String n, gen Future b) { this.enqueue(new Task(n, b)); }
+    void enqueue(Task t) {
+        t.setLink(null);
+        if ((tail = null)) { head = t; } else { tail.setLink(t); }
+        tail = t;
+    }
+    void wake(Task t) { parked = (parked - 1); this.enqueue(t); }
+    int getSteps() { return steps; }
+    // Runs until the queue drains; returns the number of tasks still parked
+    // on unresolved futures (nonzero means deadlock).
+    int run() {
+        Task t;
+        Future f;
+        while ((!(head = null))) {
+            t = head;
+            head = t.getLink();
+            if ((head = null)) { tail = null; } else { ; }
+            f = t.step();
+            steps = (steps + 1);
+            if (t.finished()) { ; } else {
+                if ((f = null)) { this.enqueue(t); } else {
+                    if (f.isResolved()) { this.enqueue(t); } else {
+                        parked = (parked + 1);
+                        f.park(t);
+                    }
+                }
+            }
+        }
+        return parked;
+    }
+}
+
+class Future (bool resolved; Task waitHead; Task waitTail; Scheduler sched;) [
+    Future(Scheduler s) { sched = s; }
+] {
+    bool isResolved() { return resolved; }
+    // A parked task is off the run queue, so its link is free for this list.
+    void park(Task t) {
+        t.setLink(null);
+        if ((waitTail = null)) { waitHead = t; } else { waitTail.setLink(t); }
+        waitTail = t;
+    }
+    void resolve() {
+        Task t, n;
+        resolved = true;
+        t = waitHead;
+        waitHead = null;
+        waitTail = null;
+        while ((!(t = null))) { n = t.getLink(); sched.wake(t); t = n; }
+    }
+}
+
+
+// An async mutex: acquire() hands back a future that resolves when the
+// caller owns the lock. Waiters are granted in FIFO order, so it is fair.
+class FutNode (Future f; FutNode next;) [ FutNode(Future x) { f = x; } ] {
+    Future getF() { return f; }
+    FutNode getNext() { return next; }
+    void setNext(FutNode n) { next = n; }
+}
+
+class Lock (bool held; FutNode head; FutNode tail; Scheduler sched;) [
+    Lock(Scheduler s) { sched = s; }
+] {
+    Future acquire() {
+        Future f;
+        FutNode n;
+        f = new Future(sched);
+        if (held) {
+            n = new FutNode(f);
+            if ((tail = null)) { head = n; } else { tail.setNext(n); }
+            tail = n;
+        } else { held = true; f.resolve(); }
+        return f;
+    }
+    // Ownership passes straight to the next waiter, so the lock stays held.
+    void release() {
+        FutNode n;
+        Future f;
+        if ((head = null)) { held = false; } else {
+            n = head;
+            head = n.getNext();
+            if ((head = null)) { tail = null; } else { ; }
+            f = n.getF();
+            f.resolve();
+        }
+    }
+}
+
+class Phil (int id; Lock first; Lock second;) [
+    Phil(int i, Lock a, Lock b) { id = i; first = a; second = b; }
+] {
+    gen Future dine(int rounds) {
+        int k;
+        while ((k < rounds)) {
+            yield first.acquire();
+            yield second.acquire();
+            out.print_string("P"); out.print_int(id); out.print_string(" ");
+            second.release();
+            first.release();
+            yield null;
+            k = (k + 1);
+        }
+    }
+}
+
+class Main () {
+    // Philosopher i sits between forks i and i+1 (mod 5). Naively everyone
+    // takes the left fork first; ordered, everyone takes the lower-numbered
+    // fork first, which only changes philosopher 4.
+    int dinner(bool ordered, int rounds) {
+        Scheduler s;
+        Lock f0, f1, f2, f3, f4;
+        Phil p0, p1, p2, p3, p4;
+        int left;
+        s = new Scheduler();
+        f0 = new Lock(s); f1 = new Lock(s); f2 = new Lock(s);
+        f3 = new Lock(s); f4 = new Lock(s);
+        p0 = new Phil(0, f0, f1); p1 = new Phil(1, f1, f2);
+        p2 = new Phil(2, f2, f3); p3 = new Phil(3, f3, f4);
+        if (ordered) { p4 = new Phil(4, f0, f4); } else { p4 = new Phil(4, f4, f0); }
+        s.spawn("p0", p0.dine(rounds)); s.spawn("p1", p1.dine(rounds));
+        s.spawn("p2", p2.dine(rounds)); s.spawn("p3", p3.dine(rounds));
+        s.spawn("p4", p4.dine(rounds));
+        left = s.run();
+        out.print_string("| deadlocked=");
+        out.print_int(left);
+        out.print_string("\n");
+        return left;
+    }
+
+    int main() {
+        int naive, ordered;
+        naive = this.dinner(false, 3);
+        ordered = this.dinner(true, 3);
+        return ((naive * 10) + ordered);
+    }
+}
