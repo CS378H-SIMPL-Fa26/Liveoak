@@ -120,11 +120,14 @@ Every value is an `i32`. Object references are linear-memory offsets;
 Class descriptors contain the parent, instance size, pointer-field offsets,
 and vtable. LOIR's logical field and slot indices become byte offsets here.
 
-Each LOIR variable and temporary has a stable home. `TPtr` values live in
-shadow-stack roots so the moving collector can update them; scalars and
-untraced `TAddr` values live in Wasm locals. Pointer parameters are copied
-into roots when live on entry; all other roots start at null before
-`lo_push_frame` registers the frame. A backward fixed-point analysis includes
+Each LOIR variable and temporary has a stable home. `TPtr` values live at a
+safepoint (a call, write barrier, null check or abort) live in shadow-stack
+roots so the moving collector can update them; other pointers, scalars and
+untraced `TAddr` values live in Wasm locals, since the collector never runs
+while they hold anything. Pointer parameters are copied into roots when live
+on entry; all other roots start at null before `lo_push_frame` registers the
+frame. A function with no roots, such as a generator resume that only reads
+and writes its state object, pushes no frame at all. A backward fixed-point analysis includes
 branch successors and loop backedges. Before calls, write barriers and null
 checks, the emitter clears every root outside the live set, keeping call
 operands and values needed afterwards. Returns clear all roots except the

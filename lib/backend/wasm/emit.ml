@@ -100,8 +100,34 @@ let function_ (source : Loir.Func.t) =
         Liveoak_support.Diag.errorf ~code:E_INTERNAL
           "Wasm CFG %s remains irreducible after repair" func.name
   in
-  let frame = Frame.of_function func in
   let liveness = Live.analyze cfg in
+  (* A safepoint is any call into the runtime or another function; the
+     arithmetic helpers never collect. A failing null check and an abort call
+     the runtime too. *)
+  let at_safepoints =
+    List.fold_left
+      (fun live (block : Loir.Block.t) ->
+        let live =
+          List.fold_left2
+            (fun live before (instr : Loir.Instr.t) ->
+              match instr with
+              | Call _ | Call_indirect _ | Gc_write_barrier _ | Nullcheck _ ->
+                  Live.Value_set.union live before
+              | Binary _ | Unary _ | Copy _ | Load _ | Store _ | Source_line _
+              | Keep_alive _ ->
+                  live)
+            live
+            (Live.before liveness block.label)
+            block.instrs
+        in
+        match block.terminator with
+        | Abort _ ->
+            Live.Value_set.union live
+              (Live.before_terminator liveness block.label)
+        | Br _ | Cbr _ | Ret _ | Suspend _ | Switch _ -> live)
+      Live.Value_set.empty func.blocks
+  in
+  let frame = Frame.of_function func ~at_safepoints in
   let branch_depth target context =
     let rec find depth = function
       | [] ->

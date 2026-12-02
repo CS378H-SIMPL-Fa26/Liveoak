@@ -1,5 +1,6 @@
-A constructor registers a shadow-stack frame holding `this`, assigns its
-formal through `this`, and releases the frame. LOIR initializes String fields
+A constructor that makes no calls has no safepoint, so it pushes no
+shadow-stack frame: it assigns its formal through `this`, which stays in its
+parameter local. LOIR initializes String fields
 at the allocation site before calling the constructor. Assembly for the class's
 descriptor follows: name, pointer offsets, vtable, then the descriptor itself
 (name, name length, parent, instance size, pointer offsets and count, vtable
@@ -20,35 +21,13 @@ size and address).
   lo.ctor.Counter.1:
     .functype lo.ctor.Counter.1 (i32, i32) -> ()
     .local i32, i32
-    global.get __stack_pointer
-    i32.const 16
-    i32.sub
-    local.tee 2
-    global.set __stack_pointer
-    local.get 2
-    i32.const 1
-    i32.store 4
-    local.get 2
-    local.get 0
-    i32.store 8
-    local.get 2
-    call lo_push_frame
     block
-    local.get 2
-    i32.load 8
+    local.get 0
     local.get 1
     i32.store 12
-    local.get 2
-    i32.const 0
-    i32.store 8
     br 0
     unreachable
     end_block
-    call lo_pop_frame
-    local.get 2
-    i32.const 16
-    i32.add
-    global.set __stack_pointer
     end_function
   $ sed -n '/^\.section .rodata.lo.name.Counter/,/^\.size lo.class.Counter/p' counter.s
   .section .rodata.lo.name.Counter,"",@
@@ -96,24 +75,24 @@ pushed after the frame is released.
   $ sed -n '/^lo.user.Main.main:/,/end_function/p' counter.s | sed -n '/lo.class.Counter/,$p'
     i32.const lo.class.Counter
     call lo_alloc
-    i32.store 16
+    i32.store 12
     local.get 5
-    i32.load 16
+    i32.load 12
     i32.const LO_EMPTY_STRING
     i32.store 16
     local.get 5
-    i32.load 16
+    i32.load 12
     i32.const 41
     call lo.ctor.Counter.1
     local.get 5
     local.get 5
-    i32.load 16
-    i32.store 12
+    i32.load 12
+    i32.store 8
     local.get 5
     i32.const 0
-    i32.store 16
+    i32.store 12
     local.get 5
-    i32.load 12
+    i32.load 8
     i32.eqz
     if
     i32.const .L.str.6e657874
@@ -122,7 +101,7 @@ pushed after the frame is released.
     unreachable
     end_if
     local.get 5
-    i32.load 12
+    i32.load 8
     i32.load 0
     local.set 2
     local.get 2
@@ -132,13 +111,13 @@ pushed after the frame is released.
     i32.load 0
     local.set 4
     local.get 5
-    i32.load 12
+    i32.load 8
     local.get 4
     call_indirect (i32) -> (i32)
     local.set 1
     local.get 5
     i32.const 0
-    i32.store 12
+    i32.store 8
     local.get 1
     local.set 6
     br 0
@@ -146,7 +125,7 @@ pushed after the frame is released.
     end_block
     call lo_pop_frame
     local.get 5
-    i32.const 32
+    i32.const 16
     i32.add
     global.set __stack_pointer
     local.get 6
