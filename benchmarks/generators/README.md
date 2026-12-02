@@ -19,6 +19,60 @@ consumption, and exhaustion, with LiveOak runtime initialization and shutdown
 inside the timed call. Process startup and Wasm module instantiation occur before
 timing.
 
+## Windows x86-64 measurements
+
+The Windows run used a Dell Precision 3660 with an Intel Core i7-12700
+(8 performance cores, 4 efficient cores, 20 logical processors), 32 GiB RAM,
+and Windows 11 Enterprise 25H2 (build 26200.9974). The checkout was
+`123016a`, the merge of benchmark PR #59. Measurements cover isolated Wasm
+dispatch and four peer-language implementations. The end-to-end LiveOak
+baseline and fixed compiler comparison still requires a separate Linux run.
+
+### Isolated Wasm dispatch
+
+Median milliseconds per 1,440,024 resume-state lookups on Node.js 24.17.0
+(x64). WABT 1.0.39 assembled the instruction sequences from
+`run_dispatch_only.py` after conversion to WAT syntax. The original
+`dispatch_only.mjs` generated the trace, timed dispatch, and verified each
+checksum. Each cell contains 20 timed samples across four fresh processes,
+with 12 warmups per process. The two dispatch variants alternated order by
+round. All 160 timed samples passed.
+
+| Yield sites | Comparison chain (ms) | Jump table (ms) |
+| ---: | ---: | ---: |
+| 1 | 1.2090 | 1.2055 |
+| 2 | 1.2102 | 1.2294 |
+| 4 | 1.7764 | 1.2088 |
+| 8 | 2.2676 | 1.5767 |
+
+At four and eight sites, median dispatch time fell by 32% and 30%, respectively.
+At one and two sites the medians differed by less than 2%.
+[Raw dispatch samples](results/windows-x64-local/dispatch-samples.csv) and
+[median and percentile timings](results/windows-x64-local/dispatch-summary.csv).
+
+### Generator workloads
+
+Median milliseconds to create and consume 24 generators yielding 60,000
+values each. The Windows run used the repository's C++20, C#, JavaScript,
+and Python workloads. Each cell contains 20 timed samples across four fresh
+processes with four warmups per process. Workload and engine order reversed
+each round. All 320 timed samples matched the reference checksums.
+
+| Workload | C++20 (ms) | C# (ms) | JavaScript (ms) | CPython (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Single yield site | 3.39 | 1.75 | 14.87 | 48.82 |
+| Eight yield sites | 3.63 | 5.53 | 14.87 | 53.67 |
+| Eight live locals | 3.37 | 4.06 | 21.06 | 161.41 |
+| Nested loops | 10.03 | 4.32 | 23.41 | 272.21 |
+
+C++ used MSVC 19.44 with `/O2 /EHsc /std:c++20`. C# used the optimized
+Roslyn compiler from SDK 8.0.428 against the .NET 10.0.15 runtime assemblies
+and ran on .NET 10.0.15 x64. JavaScript used Node.js 24.17.0 and Python used
+CPython 3.13.17.
+[Raw samples](results/windows-x64-local/samples.csv),
+[min, median, and max timings](results/windows-x64-local/summary.csv), and
+[machine and toolchain details](results/windows-x64-local/environment.json).
+
 ## Reproduce the final comparison
 
 From separate LiveOak checkouts, build `bin/main.exe` with Dune and OCaml 5.4
