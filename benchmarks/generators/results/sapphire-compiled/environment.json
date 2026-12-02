@@ -1,0 +1,19 @@
+{
+  "host": "sapphire",
+  "system": "Linux",
+  "architecture": "x86_64",
+  "execution": "physical CPU, normal OS scheduling",
+  "cpu": "Intel Core i5-14600",
+  "physical_cores": 14,
+  "logical_cpus": 20,
+  "ram_gib_observed": 31,
+  "gxx": "GCC 14.1.0",
+  "node": "18.19.1",
+  "dotnet": "10.0.15",
+  "baseline": "d02c36e763d8d243e2478d91efccaa7b8e68428f",
+  "optimized": "b5c0adbeb773bb8d7115c5e29763ae94ffacef8e",
+  "yields_per_sample": 1440000,
+  "rounds": 4,
+  "warmups_per_round": 4,
+  "samples_per_round": 5
+}

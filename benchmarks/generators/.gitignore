@@ -23,3 +23,9 @@ __pycache__/
 !/results/windows-x64-local/dispatch-samples.csv
 !/results/windows-x64-local/dispatch-summary.csv
 !/results/windows-x64-local/environment.json
+
+# UTCS lab-machine runs
+!/results/sapphire-compiled/
+!/results/amber-compiled/
+!/results/puffins-compiled/
+/results/*-compiled/*.png

@@ -182,3 +182,21 @@ python3 plot_compiled_ranges.py
 
 The final command uses Matplotlib to generate the native and Wasm close-ups
 and the compiled and interpreter comparison charts from the checked-in data.
+
+## UTCS lab machine results
+
+Sapphire and Amber have an Intel Core i5-14600. Puffins has an Intel Xeon
+W-1270. All three ran the same native x86-64 executables and Wasm modules
+directly on Linux. The suite also measured C++20, C#, and JavaScript, with
+20 samples per configuration and 1.44 million yields per sample. All 1,680
+samples matched the reference checksums.
+
+| Host | Raw samples | Min, median and max | Environment |
+| --- | --- | --- | --- |
+| Sapphire | [CSV](results/sapphire-compiled/samples.csv) | [CSV](results/sapphire-compiled/summary.csv) | [JSON](results/sapphire-compiled/environment.json) |
+| Amber | [CSV](results/amber-compiled/samples.csv) | [CSV](results/amber-compiled/summary.csv) | [JSON](results/amber-compiled/environment.json) |
+| Puffins | [CSV](results/puffins-compiled/samples.csv) | [CSV](results/puffins-compiled/summary.csv) | [JSON](results/puffins-compiled/environment.json) |
+
+The eight-yield-site Wasm workload improved by 11.8–16.3% in median elapsed
+time across the three hosts. The before and after min–max ranges were
+separated on each host. Native results varied by workload and host.
