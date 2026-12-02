@@ -1,3 +1,6 @@
 [submodule "runtime"]
 	path = runtime
 	url = https://github.com/CS378H-SIMPL-Fa26/lo-runtime
+[submodule "debugger"]
+	path = debugger
+	url = https://github.com/CS378H-SIMPL-Fa26/liveoak-debugger

@@ -644,7 +644,6 @@ let function_ ?debug b ~method_names ~ordinal (f : Mir.func) liveness allocation
       (Frame.roots frame)
   in
   X86.label b f.name;
-  Option.iter (X86.function_line b) (Option.bind debug (fun d -> d.line));
   if Option.is_some debug then X86.cfi_start b;
   X86.enter_frame ~unwind:(Option.is_some debug) b;
   if Frame.size frame <> 0 then

@@ -126,7 +126,6 @@ let source_line ?(prologue_end = false) b number =
   line b ".loc 0 %d 0 is_stmt 1%s" number
     (if prologue_end then " prologue_end" else "")
 
-let function_line b number = line b ".loc 0 %d 0 is_stmt 0" number
 let cfi_start b = line b ".cfi_startproc"
 let cfi_end b = line b ".cfi_endproc"
 
