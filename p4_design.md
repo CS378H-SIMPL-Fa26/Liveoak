@@ -5,8 +5,9 @@
 - Oleg Pittman, Emily Liang - DWARF emission (compiler `-g`)
 - Emily Liang — Linux x86-64 instruction stepping (`stepi`), initial statement-level `step` and `next`, and stepping regression tests.
 - Arnav Jain, Abhinav Peri, Oleg Pittman - debugger `backtrace`
-- Noah Schell - scalar `set var` and hardware watchpoints
-- TODO
+- Noah Schell - scalar `set var` and scalar and reference hardware watchpoints
+- Ravi Tej Guntuku - shared REPL and batch frontends and variable inspection commands
+- Oleg Pittman - ELF and DWARF reading, breakpoints, return-breakpoint step-over, and follow-up work on inspection and watchpoints
 
 ## Overview
 
