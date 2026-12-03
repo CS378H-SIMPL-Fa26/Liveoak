@@ -157,6 +157,7 @@ module Constructor = struct
     delegate : delegation option;
     body : Stmt.t list;
     loc : Loc.t;
+    synthesized : bool;
   }
 end
 

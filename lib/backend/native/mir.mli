@@ -69,10 +69,8 @@ type terminator =
   | Jmp of Loir.label
   | Jcc of { cond : condition; if_true : Loir.label; if_false : Loir.label }
       (** Reads the flags the block's last instruction set. *)
-  | Ret of { value : operand option; keep : Vreg.t list }
-  | Abort of { callee : string; args : operand list; keep : Vreg.t list }
-      (** An exit also reads [keep], which generates no code: the variables a
-          debug build keeps alive until the function leaves. *)
+  | Ret of { value : operand option }
+  | Abort of { callee : string; args : operand list }
 
 type block = {
   label : Loir.label;
@@ -86,6 +84,9 @@ type func = {
   vregs : Vreg.t list;  (** Every virtual register, parameters included. *)
   ret : Loir.ty;
   blocks : block list;  (** In layout order; the first is the entry. *)
+  kept : Vreg_set.t;
+      (** Live at every point of the function: the variables of its LOIR
+          [Keep_alive]. *)
 }
 
 val use_def : instr -> Vreg_set.t * Vreg_set.t

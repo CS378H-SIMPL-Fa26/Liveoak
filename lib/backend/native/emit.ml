@@ -470,7 +470,7 @@ let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
       else (
         X86.branch ctx.b (x86_condition cond) (target if_true);
         X86.jump ctx.b (target if_false))
-  | Ret { value; keep = _ } ->
+  | Ret { value } ->
       (match (value, Frame.return_home ctx.frame) with
       | None, None -> ()
       | Some value, Some home -> (
@@ -486,7 +486,7 @@ let terminator ctx point ~next ~epilogue ~ret ~leave ~target = function
       | None, Some _ ->
           invalid_arg "native emission: a return that does not match");
       if next <> None then X86.jump ctx.b epilogue
-  | Abort { callee; args; keep = _ } ->
+  | Abort { callee; args } ->
       let facts = facts ctx point in
       Safepoint.save ctx.b ctx.frame ctx.allocation ~position:facts.position
         ~live:facts.before;

@@ -109,8 +109,10 @@ let solve_blocks cfg summaries =
       })
     summaries
 
-(* Walk each block backward from its live-out set; number forward. *)
+(* Walk each block backward from its live-out set; number forward. The kept
+   registers join every set afterwards, so no write of one ends its life. *)
 let instruction_liveness (f : Mir.func) code blocks =
+  let everywhere = Vreg_set.union f.kept in
   let next = ref 1 in
   List.concat_map
     (fun label ->
@@ -129,7 +131,16 @@ let instruction_liveness (f : Mir.func) code blocks =
           let after = !live in
           let before = Vreg_set.union use (Vreg_set.diff after def) in
           live := before;
-          { point; position; operation; use; def; before; after } :: facts)
+          {
+            point;
+            position;
+            operation;
+            use;
+            def;
+            before = everywhere before;
+            after = everywhere after;
+          }
+          :: facts)
         [] (List.rev positioned))
     (List.map (fun (block : Mir.block) -> block.label) f.blocks)
 

@@ -55,8 +55,8 @@ type instr =
 type terminator =
   | Jmp of Loir.label
   | Jcc of { cond : condition; if_true : Loir.label; if_false : Loir.label }
-  | Ret of { value : operand option; keep : Vreg.t list }
-  | Abort of { callee : string; args : operand list; keep : Vreg.t list }
+  | Ret of { value : operand option }
+  | Abort of { callee : string; args : operand list }
 
 type block = {
   label : Loir.label;
@@ -70,6 +70,7 @@ type func = {
   vregs : Vreg.t list;
   ret : Loir.ty;
   blocks : block list;
+  kept : Vreg_set.t;
 }
 
 let address_uses = function
@@ -110,11 +111,8 @@ let use_def = function
 
 let terminator_uses = function
   | Jmp _ | Jcc _ -> none
-  | Ret { value; keep } ->
-      Vreg_set.union (Vreg_set.of_list keep)
-        (Option.fold ~none ~some:operand_uses value)
-  | Abort { args; keep; _ } ->
-      Vreg_set.union (Vreg_set.of_list keep) (operands_uses args)
+  | Ret { value } -> Option.fold ~none ~some:operand_uses value
+  | Abort { args; _ } -> operands_uses args
 
 let successors = function
   | Jmp label -> [ label ]
@@ -190,28 +188,17 @@ let pp_instr ppf = function
   | Nullcheck { ptr; method_name } ->
       Format.fprintf ppf "nullcheck %a, %S" pp_vreg ptr method_name
 
-let pp_keep ppf = function
-  | [] -> ()
-  | keep ->
-      Format.fprintf ppf " keep %a"
-        (Format.pp_print_list
-           ~pp_sep:(fun ppf () -> Format.fprintf ppf ", ")
-           pp_vreg)
-        keep
-
 let pp_terminator ppf = function
   | Jmp label -> Format.fprintf ppf "jmp %s" label
   | Jcc { cond; if_true; if_false } ->
       Format.fprintf ppf "j%s %s else %s" (string_of_condition cond) if_true
         if_false
-  | Ret { value; keep } ->
+  | Ret { value } ->
       Format.fprintf ppf "ret";
-      Option.iter (Format.fprintf ppf " %a" pp_operand) value;
-      pp_keep ppf keep
-  | Abort { callee; args; keep } ->
+      Option.iter (Format.fprintf ppf " %a" pp_operand) value
+  | Abort { callee; args } ->
       Format.fprintf ppf "abort %s" callee;
-      List.iter (Format.fprintf ppf ", %a" pp_operand) args;
-      pp_keep ppf keep
+      List.iter (Format.fprintf ppf ", %a" pp_operand) args
 
 let pp_func ppf f =
   Format.fprintf ppf "@[<v>func %s(%a) -> %s {" f.name
@@ -219,6 +206,12 @@ let pp_func ppf f =
        ~pp_sep:(fun ppf () -> Format.fprintf ppf ", ")
        pp_vreg)
     f.params (string_of_ty f.ret);
+  if not (Vreg_set.is_empty f.kept) then
+    Format.fprintf ppf "@,kept %a"
+      (Format.pp_print_list
+         ~pp_sep:(fun ppf () -> Format.fprintf ppf ", ")
+         pp_vreg)
+      (Vreg_set.elements f.kept);
   List.iter
     (fun block ->
       Format.fprintf ppf "@,%s:" block.label;

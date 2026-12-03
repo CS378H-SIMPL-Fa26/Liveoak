@@ -117,6 +117,7 @@ let constructor (c : T.Constructor.t) : D.Constructor.t =
         c.delegate;
     body = List.map stmt c.body;
     loc = c.loc;
+    synthesized = c.synthesized;
   }
 
 let class_ (c : T.Class.t) : D.Class.t =

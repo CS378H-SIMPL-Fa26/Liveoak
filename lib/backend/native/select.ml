@@ -167,16 +167,13 @@ let block ~literals registers (tree_block : Tree.block) : Mir.block =
   | Jump label -> code.terminator <- Some (Jmp label)
   | Abort { callee; args } ->
       let args = List.map (operand ~literals registers code) args in
-      code.terminator <- Some (Abort { callee; args; keep = [] }));
-  let keep = List.map (var registers) tree_block.keep in
+      code.terminator <- Some (Abort { callee; args }));
   {
     label = tree_block.label;
     instrs = List.rev code.instrs_rev;
     terminator =
       (match code.terminator with
-      | Some (Ret ret) -> Ret { ret with keep }
-      | Some (Abort abort) -> Abort { abort with keep }
-      | Some ((Jmp _ | Jcc _) as branch) -> branch
+      | Some terminator -> terminator
       | None -> invalid_arg "instruction selection: a block without an exit");
   }
 
@@ -201,6 +198,19 @@ let func ~literals (f : Loir.Func.t) =
   in
   let params = List.map (fun (name, _) -> var registers name) f.params in
   let blocks = List.map (block ~literals registers) (Tree.build f) in
+  let kept =
+    List.fold_left
+      (fun kept (b : Loir.Block.t) ->
+        List.fold_left
+          (fun kept -> function
+            | Loir.Instr.Keep_alive vars ->
+                List.fold_left
+                  (fun kept name -> Mir.Vreg_set.add (var registers name) kept)
+                  kept vars
+            | _ -> kept)
+          kept b.instrs)
+      Mir.Vreg_set.empty f.blocks
+  in
   let variables =
     match f.source with
     | None -> []
@@ -218,6 +228,7 @@ let func ~literals (f : Loir.Func.t) =
        vregs = List.rev registers.all;
        ret = f.ret;
        blocks;
+       kept;
      }
       : Mir.func),
     variables )

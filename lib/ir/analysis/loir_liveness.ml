@@ -48,22 +48,27 @@ let definition : Loir.Instr.t -> Value.t option = function
   | Store _ | Gc_write_barrier _ | Nullcheck _ | Source_line _ | Keep_alive _ ->
       None
 
-(* What the block's exit reads: the terminator's operands and every
-   [Keep_alive]'s variables. *)
+(* What the block's exit reads: the terminator's operands. *)
 let exit_uses (block : Loir.Block.t) =
+  match block.terminator with
+  | Br _ -> Value_set.empty
+  | Cbr { cond; _ } -> operand cond
+  | Ret value -> Option.fold ~none:Value_set.empty ~some:operand value
+  | Abort { args; _ } -> operands args
+  | Suspend { value; _ } | Switch { value; _ } -> operand value
+
+(* Every [Keep_alive]'s variables, which are live everywhere. *)
+let kept blocks =
   List.fold_left
-    (fun set -> function
-      | Loir.Instr.Keep_alive vars ->
-          Value_set.union set
-            (Value_set.of_list (List.map (fun v -> Value.Var v) vars))
-      | _ -> set)
-    (match block.terminator with
-    | Br _ -> Value_set.empty
-    | Cbr { cond; _ } -> operand cond
-    | Ret value -> Option.fold ~none:Value_set.empty ~some:operand value
-    | Abort { args; _ } -> operands args
-    | Suspend { value; _ } | Switch { value; _ } -> operand value)
-    block.instrs
+    (fun set (block : Loir.Block.t) ->
+      List.fold_left
+        (fun set -> function
+          | Loir.Instr.Keep_alive vars ->
+              Value_set.union set
+                (Value_set.of_list (List.map (fun v -> Value.Var v) vars))
+          | _ -> set)
+        set block.instrs)
+    Value_set.empty blocks
 
 let transfer instr after =
   let after =
@@ -129,6 +134,10 @@ let analyze cfg =
         (fun (edge : Cfg.edge) -> enqueue edge.source)
         (Cfg.predecessors cfg label))
   done;
+  (* Without the kept variables, the solution above; they join every set
+     afterwards, so no write of one ends its life. *)
+  let kept = kept (List.map block (Cfg.labels cfg)) in
+  let everywhere = Value_set.union kept in
   Label_map.mapi
     (fun label live_in ->
       let block = block label in
@@ -137,10 +146,14 @@ let analyze cfg =
         List.fold_right
           (fun instr (after, before) ->
             let live = transfer instr after in
-            (live, live :: before))
+            (live, everywhere live :: before))
           block.instrs (terminator, [])
       in
-      { live_in; before; terminator })
+      {
+        live_in = everywhere live_in;
+        before;
+        terminator = everywhere terminator;
+      })
     !live_in
 
 let live_in t label = (Label_map.find label t).live_in

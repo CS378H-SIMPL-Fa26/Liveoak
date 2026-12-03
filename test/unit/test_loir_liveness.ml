@@ -109,8 +109,8 @@ let () =
   check
     (Live.before_terminator (analyze abort) "entry")
     [ Var "keep" ] "abort operands not live at terminal safepoint";
-  (* The exit reads a keep-alive's variables: they stay live up to the
-     terminator, past the instruction itself. *)
+  (* A keep-alive's variables are live everywhere, wherever it stands: before
+     their definition, across it, and up to the exit. *)
   let kept =
     {
       func with
@@ -118,18 +118,17 @@ let () =
         [
           block "entry"
             [
-              L.Instr.Copy { dest = "saved"; src = Null };
               L.Instr.Keep_alive [ "saved"; "keep" ];
+              L.Instr.Copy { dest = "saved"; src = Null };
             ]
             (Abort { callee = "abort"; args = [] });
         ];
     }
   in
   let live = analyze kept in
-  check
-    (Live.before_terminator live "entry")
-    [ Var "saved"; Var "keep" ]
-    "kept variables died before the exit";
-  check
-    (Live.live_in live "entry")
-    [ Var "keep" ] "a kept variable was live before its definition"
+  let both = [ Live.Value.Var "saved"; Var "keep" ] in
+  List.iter
+    (fun set -> check set both "a kept variable is dead somewhere")
+    (Live.live_in live "entry"
+    :: Live.before_terminator live "entry"
+    :: Live.before live "entry")

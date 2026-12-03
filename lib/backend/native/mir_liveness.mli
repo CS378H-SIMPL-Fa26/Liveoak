@@ -1,6 +1,7 @@
 (** Live-variable analysis and live ranges over selected machine code. Selection
     keeps every block, label and edge of the LOIR function, so the LOIR
-    control-flow graph describes the machine code too. *)
+    control-flow graph describes the machine code too. The function's [kept]
+    registers are live at every point, whatever writes them. *)
 
 type point = { block : Liveoak_ir.Loir.label; instruction_index : int }
 (** An instruction by its block and index; the terminator's index is the block's

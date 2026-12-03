@@ -501,6 +501,7 @@ let check_constructor symbols owner class_scope (c : Ast.Constructor.t) :
     delegate;
     body = List.map (check_stmt ctx) c.stmts;
     loc = c.loc;
+    synthesized = false;
   }
 
 let synthesize_constructor symbols owner loc (fields : Field.t list) :
@@ -531,7 +532,7 @@ let synthesize_constructor symbols owner loc (fields : Field.t list) :
         })
       fields
   in
-  { target; formals; locals; delegate = None; body; loc }
+  { target; formals; locals; delegate = None; body; loc; synthesized = true }
 
 let intrinsic ~loc owner name : Method.intrinsic =
   match (owner, name) with

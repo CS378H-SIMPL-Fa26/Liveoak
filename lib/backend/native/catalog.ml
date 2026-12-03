@@ -248,15 +248,15 @@ let control =
         env.finish (Jcc { cond = Ne; if_true; if_false }));
     terminate "ret"
       (Op (ret, []))
-      (fun env _ _ -> env.finish (Ret { value = None; keep = [] }));
+      (fun env _ _ -> env.finish (Ret { value = None }));
     terminate "ret imm"
       (Op (ret, [ Nt Imm ]))
       (fun env _ values ->
-        env.finish (Ret { value = Some (Imm (imm (single values))); keep = [] }));
+        env.finish (Ret { value = Some (Imm (imm (single values))) }));
     terminate "ret r1"
       (Op (ret, [ Nt Reg ]))
       (fun env _ values ->
-        env.finish (Ret { value = Some (Reg (reg (single values))); keep = [] }));
+        env.finish (Ret { value = Some (Reg (reg (single values))) }));
   ]
 
 let rules = data @ arithmetic @ comparison @ control

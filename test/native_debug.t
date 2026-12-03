@@ -33,6 +33,7 @@ Compiler-generated entry and prelude adapters get no statement lines.
   lo.user.Output.print_bool:
   lo.user.Output.print_string:
   lo.user.Output.println:
+  lo.ctor.Main.0:
   lo.start:
   lo.user.Counter.next:
   .loc 0 7 0 is_stmt 1 prologue_end
@@ -42,8 +43,6 @@ Compiler-generated entry and prelude adapters get no statement lines.
   lo.user.Main.main:
   .loc 0 15 0 is_stmt 1 prologue_end
   .loc 0 16 0 is_stmt 1
-  lo.ctor.Main.0:
-  .loc 0 12 0 is_stmt 1 prologue_end
 
 Without -g the assembly carries no line information.
 
@@ -73,7 +72,7 @@ subprogram.
   DW_AT_language    : 12	(ANSI C99)
   DW_AT_name        : counter.lo
   DW_AT_low_pc      : 0
-  DW_AT_high_pc     : 0x2ba
+  DW_AT_high_pc     : 0x2b2
   DW_AT_stmt_list   : 0
   Abbrev Number: 2 (DW_TAG_base_type)
   DW_AT_name        : int
@@ -133,7 +132,7 @@ subprogram.
   DW_AT_name        : next
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 6
-  DW_AT_low_pc      : 0x163
+  DW_AT_low_pc      : 0x171
   DW_AT_high_pc     : 0x41
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>
@@ -148,7 +147,7 @@ subprogram.
   DW_AT_name        : Counter
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 2
-  DW_AT_low_pc      : 0x1a4
+  DW_AT_low_pc      : 0x1b2
   DW_AT_high_pc     : 0x1d
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_external    : 0
@@ -167,8 +166,8 @@ subprogram.
   DW_AT_name        : main
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 13
-  DW_AT_low_pc      : 0x1c1
-  DW_AT_high_pc     : 0xeb
+  DW_AT_low_pc      : 0x1cf
+  DW_AT_high_pc     : 0xe3
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>
   DW_AT_external    : 0
@@ -183,23 +182,9 @@ subprogram.
   DW_AT_decl_line   : 14
   DW_AT_type        : <ref>
   DW_AT_location    : 3 byte block: 91 a8 7f 	(DW_OP_fbreg: -88)
-  Abbrev Number: 10 (DW_TAG_subprogram)
-  DW_AT_name        : Main
-  DW_AT_decl_file   : 0
-  DW_AT_decl_line   : 12
-  DW_AT_low_pc      : 0x2ac
-  DW_AT_high_pc     : 0xe
-  DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
-  DW_AT_external    : 0
-  Abbrev Number: 9 (DW_TAG_formal_parameter)
-  DW_AT_name        : this
-  DW_AT_decl_line   : 12
-  DW_AT_type        : <ref>
-  DW_AT_location    : 2 byte block: 91 68 	(DW_OP_fbreg: -24)
-  DW_AT_artificial  : 1
   Abbrev Number: 13 (DW_TAG_subprogram)
   DW_AT_name        : main
-  DW_AT_low_pc      : 0x144
+  DW_AT_low_pc      : 0x152
   DW_AT_high_pc     : 0x1f
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>

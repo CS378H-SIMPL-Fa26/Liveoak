@@ -43,5 +43,4 @@ type and named variables. A function the compiler makes up has none.
   func lo.user.Main.main(ptr this) -> int {
     source main@12 -> int (this: Main@12, s: Shape@12)
   func lo.ctor.Main.0(ptr this) -> void {
-    source Main@11 -> void (this: Main@11)
   func lo.start() -> int {

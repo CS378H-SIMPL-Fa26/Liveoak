@@ -205,6 +205,8 @@ module Constructor : sig
         (** Contains no returns. May be empty for delegation- only constructors
             or a synthesized constructor for a class with no fields. *)
     loc : Loc.t;
+    synthesized : bool;
+        (** The typechecker made it; the source has no code of its own here. *)
   }
 end
 
