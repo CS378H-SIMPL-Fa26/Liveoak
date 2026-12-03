@@ -81,7 +81,10 @@ let lower_method ~debug layout (method_ : T.Method.t) =
       in
       Ok (Some func)
 
+(* A synthesized constructor is compiler-made code: under -g it has no lines
+   and no source variables, so a debugger has nothing to stop in. *)
 let lower_constructor ~debug layout (constructor : T.Constructor.t) =
+  let debug = debug && not constructor.synthesized in
   let name = Symbols.constructor constructor.target in
   let builder = create layout ~name in
   let%bind builder = Runtime.Initialize.locals builder constructor.locals in
@@ -112,10 +115,13 @@ let lower_constructor ~debug layout (constructor : T.Constructor.t) =
     ~locals:(lower_vars constructor.locals)
     ~ret:TVoid
     ~source:
-      (Some
-         (source ~name:constructor.target.owner ~owner:constructor.target.owner
-            ~loc:constructor.loc ~ret:Liveoak_frontend.Ty.Void
-            constructor.formals constructor.locals))
+      (if constructor.synthesized then None
+       else
+         Some
+           (source ~name:constructor.target.owner
+              ~owner:constructor.target.owner ~loc:constructor.loc
+              ~ret:Liveoak_frontend.Ty.Void constructor.formals
+              constructor.locals))
     ~generator:None
 
 let lower_start layout =

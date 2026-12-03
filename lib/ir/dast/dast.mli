@@ -157,6 +157,9 @@ module Constructor : sig
         (** Runs before the remaining body on the same [this] instance. *)
     body : Stmt.t list;  (** Contains no returns. *)
     loc : Loc.t;
+    synthesized : bool;
+        (** The typechecker made it for a class that declares no constructor;
+            the source has no code of its own here. *)
   }
 end
 
