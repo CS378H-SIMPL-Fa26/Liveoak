@@ -61,7 +61,7 @@ Breakpoints are `int3`s planted only for a `continue` and removed when it stops.
 
 ### Watchpoints
 
-`watch` resolves a memory address once and uses one of four x86 hardware watchpoint slots. It reports changes to integer, boolean, and reference slots. Reference watches compare pointer values. A watch stays at its original address across garbage collections.
+`watch` resolves a memory address once and uses one of four x86 hardware watchpoint slots. It reports changes to integer, boolean, and reference slots. Reference watches compare pointer values. A watch stays at its original address across garbage collections. Breakpoints and watches share IDs. Unchanged values are suppressed. 
 
 ## Testing
 
