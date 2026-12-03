@@ -37,13 +37,17 @@ We know of no OCaml library that writes DWARF, so `lib/debug` is ours. LOIR carr
 
 ## Debugger
 
+### Frontend
+
+Batch and the `rustyline` REPL share a typed command parser and event formatter. Batch reads a script and stops at the first error with its line number. The REPL reports errors and keeps prompting. The child inherits stdin and sends stdout to stderr, keeping batch stdout for the transcript.
+
 ### Reading DWARF
 
 `object` parses the ELF and `gimli` the DWARF and `.eh_frame`. We read only our unit, found by `DW_AT_producer`, skipping the runtime's Rust units, into address-sorted tables of line rows, subprograms, types and globals. Frame rules stay in `.eh_frame` and are evaluated on demand.
 
 ### Process control
 
-The engine drives a `Process` trait, backed by ptrace in the debugger and by scripted processes in tests.
+The engine drives a `Process` trait, backed by ptrace in the debugger and by scripted processes in tests. The child calls `PTRACE_TRACEME` and the parent catches the exec trap with `waitpid`, allowing breakpoints before `run`.
 
 `stepi` uses `ptrace` to execute one machine instruction. At the next stop, the debugger looks up the new `rip` in the DWARF line table to report the source location.
 
@@ -53,7 +57,7 @@ Breakpoints are `int3`s planted only for a `continue` and removed when it stops.
 
 ### Inspection
 
-<!-- Locations, types, objects moved by the GC. -->
+`print` and `info locals` use `PTRACE_GETREGS` and look up `rip` in DWARF and `.eh_frame`. Stable stack homes put variables at the canonical frame address (CFA) plus their `DW_OP_fbreg` offset. We read aligned words with `PTRACE_PEEKDATA` and decode the requested bytes by type. `print` checks locals and parameters before globals. For fields it follows the current, possibly GC-updated pointer and uses the dynamic class's DWARF field offsets. `info locals` lists non-parameters in source order and reports unreadable values individually.
 
 `backtrace` uses `.eh_frame` to unwind to the C entry point and displays the LiveOak frames. It looks up each caller at the return address minus one to report the call site. Arguments come from DWARF locations in each frame, with `this` omitted and references shown as `null` or `<heap>`.
 
