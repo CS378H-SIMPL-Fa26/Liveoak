@@ -32,12 +32,7 @@ type exit =
   | Jump of Loir.label
   | Abort of { callee : string; args : Loir.Operand.t list }
 
-type block = {
-  label : Loir.label;
-  statements : statement list;
-  exit : exit;
-  keep : Loir.var list;
-}
+type block = { label : Loir.label; statements : statement list; exit : exit }
 
 let leaf_of_operand ~ty_of_var ~ty_of_temp operand =
   let leaf leaf ty = Leaf { leaf; ty } in
@@ -117,7 +112,6 @@ let build_block ~ty_of_var ~ty_of_temp ~reads (block : Loir.Block.t) =
   let leaf = leaf_of_operand ~ty_of_var ~ty_of_temp in
   let pending = ref [] in
   let out = ref [] in
-  let keep = ref [] in
   let materialize (temp, tree) =
     out := Tree (statement (Move (To_temp temp)) [ tree ]) :: !out
   in
@@ -170,9 +164,8 @@ let build_block ~ty_of_var ~ty_of_temp ~reads (block : Loir.Block.t) =
         | Source_line _ ) as fixed ->
           flush ();
           out := Fixed fixed :: !out
-      (* The exit reads these; nothing runs between, so pending definitions
-         still fold into it. *)
-      | Keep_alive vars -> keep := !keep @ vars)
+      (* No code; the function's liveness keeps its variables. *)
+      | Keep_alive _ -> ())
     block.instrs;
   let exit =
     match block.terminator with
@@ -199,10 +192,7 @@ let build_block ~ty_of_var ~ty_of_temp ~reads (block : Loir.Block.t) =
         flush ();
         Abort { callee; args }
   in
-  (match (exit, !keep) with
-  | _, [] | Exit_tree (Node { op = Return; _ }), _ | Abort _, _ -> ()
-  | _ -> invalid_arg "native trees: a keep-alive before a branch");
-  { label = block.label; statements = List.rev !out; exit; keep = !keep }
+  { label = block.label; statements = List.rev !out; exit }
 
 let build (f : Loir.Func.t) =
   let ty_of_var, ty_of_temp = types f in

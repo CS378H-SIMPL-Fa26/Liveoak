@@ -52,14 +52,7 @@ type exit =
   | Jump of Loir.label
   | Abort of { callee : string; args : Loir.Operand.t list }
 
-type block = {
-  label : Loir.label;
-  statements : statement list;
-  exit : exit;
-  keep : Loir.var list;
-      (** Variables a [Return] or an [Abort] exit reads beyond its operands: the
-          block's [Keep_alive]. *)
-}
+type block = { label : Loir.label; statements : statement list; exit : exit }
 
 val build : Loir.Func.t -> block list
 (** Every block of the function, in its order. *)

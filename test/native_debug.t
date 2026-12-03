@@ -73,7 +73,7 @@ subprogram.
   DW_AT_language    : 12	(ANSI C99)
   DW_AT_name        : counter.lo
   DW_AT_low_pc      : 0
-  DW_AT_high_pc     : 0x2ba
+  DW_AT_high_pc     : 0x2b2
   DW_AT_stmt_list   : 0
   Abbrev Number: 2 (DW_TAG_base_type)
   DW_AT_name        : int
@@ -168,7 +168,7 @@ subprogram.
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 13
   DW_AT_low_pc      : 0x1c1
-  DW_AT_high_pc     : 0xeb
+  DW_AT_high_pc     : 0xe3
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_type        : <ref>
   DW_AT_external    : 0
@@ -187,7 +187,7 @@ subprogram.
   DW_AT_name        : Main
   DW_AT_decl_file   : 0
   DW_AT_decl_line   : 12
-  DW_AT_low_pc      : 0x2ac
+  DW_AT_low_pc      : 0x2a4
   DW_AT_high_pc     : 0xe
   DW_AT_frame_base  : 1 byte block: 9c 	(DW_OP_call_frame_cfa)
   DW_AT_external    : 0

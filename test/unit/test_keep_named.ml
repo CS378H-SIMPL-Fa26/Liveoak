@@ -53,51 +53,62 @@ let instrs (f : L.Func.t) label =
 let () =
   let kept = Keep.func func in
   let named = [ "this"; "p"; "flag"; "q" ] in
-  let keep = L.Instr.Keep_alive named in
-  check (instrs kept "exit" = [ keep ]) "no keep-alive before a return";
-  check (instrs kept "fail" = [ keep ]) "no keep-alive before an abort";
-  check (instrs kept "entry" = instrs func "entry") "a branch acquired a use";
-  check (instrs kept "next" = []) "a jump acquired a use";
+  check
+    (instrs kept "entry" = L.Instr.Keep_alive named :: instrs func "entry")
+    "no keep-alive at the entry";
+  List.iter
+    (fun label ->
+      check (instrs kept label = instrs func label) "a later block changed")
+    [ "next"; "exit"; "fail" ];
   check
     (Keep.func { func with source = None } = { func with source = None })
     "a function the compiler made up changed";
   (* LOIR liveness, which the Wasm backend roots by, keeps the named variables
-     live at calls in a debug build, without knowing it is one. *)
-  let live_at_call f =
+     live everywhere in a debug build, without knowing it is one: at the call,
+     where [p] is otherwise dead, and before [q]'s assignment, where its old
+     value is otherwise dead. *)
+  let live_in_entry f =
     let cfg =
       match Liveoak_ir.Loir_cfg.build f with
       | Ok cfg -> cfg
       | Error _ -> failwith "invalid fixture CFG"
     in
-    match Liveness.before (Liveness.analyze cfg) "entry" with
-    | [ _; at_call ] -> at_call
+    let live = Liveness.analyze cfg in
+    match List.rev (Liveness.before live "entry") with
+    | at_call :: at_copy :: _ -> (at_copy, at_call)
     | _ -> failwith "unexpected entry block"
   in
-  let p = Liveness.Value.Var "p" and join = Liveness.Value.Var "join" in
+  let mem name set = Liveness.Value_set.mem (Liveness.Value.Var name) set in
+  let at_copy, at_call = live_in_entry func in
+  check (not (mem "p" at_call)) "a dead pointer is live in the optimized build";
   check
-    (not (Liveness.Value_set.mem p (live_at_call func)))
-    "a dead pointer is live in the optimized build";
-  check
-    (Liveness.Value_set.mem p (live_at_call kept))
-    "a named pointer is dead at a call in a debug build";
-  check
-    (not (Liveness.Value_set.mem join (live_at_call kept)))
-    "an unnamed local was kept alive";
-  (* Native exits read the kept variables themselves, so they are still live,
-     and roots, at an abort's runtime call. *)
-  let exit_reads f =
+    (not (mem "q" at_copy))
+    "an overwritten value is live in the optimized build";
+  let at_copy, at_call = live_in_entry kept in
+  check (mem "p" at_call) "a named pointer is dead at a call in a debug build";
+  check (mem "q" at_copy) "a named pointer is dead before its assignment";
+  check (not (mem "join" at_call)) "an unnamed local was kept alive";
+  (* Native liveness keeps them too, so no slot of theirs is ever cleared. *)
+  let native_kept f =
     match Native.Prepared_function.create ~literals:[] f with
     | Error _ -> failwith "preparation failed"
     | Ok prepared ->
-        List.filter_map
-          (fun (b : Native.Mir.block) ->
-            match b.terminator with
-            | Ret { keep; _ } | Abort { keep; _ } ->
-                Some (List.map (fun (v : Native.Mir.Vreg.t) -> v.name) keep)
-            | Jmp _ | Jcc _ -> None)
-          (Native.Prepared_function.func prepared).blocks
+        let mir = Native.Prepared_function.func prepared in
+        let live = Native.Prepared_function.liveness prepared in
+        let kept = mir.kept in
+        List.iter
+          (fun (facts : Native.Mir_liveness.instruction_facts) ->
+            check
+              (Native.Mir.Vreg_set.subset kept facts.before
+              && Native.Mir.Vreg_set.subset kept facts.after)
+              "a kept register is dead somewhere")
+          (Native.Mir_liveness.instructions live);
+        List.sort compare
+          (List.map
+             (fun (v : Native.Mir.Vreg.t) -> v.name)
+             (Native.Mir.Vreg_set.elements kept))
   in
-  check (exit_reads func = [ []; [] ]) "an optimized exit keeps variables";
+  check (native_kept func = []) "an optimized function keeps variables";
   check
-    (exit_reads kept = [ named; named ])
-    "a debug exit does not read the named variables"
+    (native_kept kept = List.sort compare named)
+    "a debug function does not keep the named variables"

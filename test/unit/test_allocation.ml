@@ -24,6 +24,7 @@ let func : Mir.func =
     vregs = [ x; unused; pointer ];
     ret = Loir.TVoid;
     blocks = [];
+    kept = Mir.Vreg_set.empty;
   }
 
 let piece ranges location : A.piece =

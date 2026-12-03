@@ -75,9 +75,10 @@ module Instr : sig
     | Source_line of int
         (** A debug-only boundary before the code for a source statement. *)
     | Keep_alive of var list
-        (** Generates no code; the block's exit reads the variables. Debug
-            builds put one before every exit, so a variable stays live, and a GC
-            root, until the function leaves ([Loir_keep_named]). *)
+        (** Generates no code. Its variables are live at every point of the
+            function, wherever it stands: a debug build puts its source
+            variables in one, so a debugger can read each anywhere and the
+            collector roots it throughout ([Loir_keep_named]). *)
 end
 
 module Generator : sig
