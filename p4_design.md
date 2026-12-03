@@ -3,6 +3,7 @@
 ## Contributions
 
 - Oleg Pittman, Emily Liang - DWARF emission (compiler `-g`)
+- Emily Liang — Linux x86-64 instruction stepping (`stepi`), initial statement-level `step` and `next`, and stepping regression tests.
 - Arnav Jain, Abhinav Peri, Oleg Pittman - debugger `backtrace`
 - Noah Schell - scalar `set var` and hardware watchpoints
 - TODO
@@ -43,6 +44,8 @@ We know of no OCaml library that writes DWARF, so `lib/debug` is ours. LOIR carr
 
 The engine drives a `Process` trait, backed by ptrace in the debugger and by scripted processes in tests.
 
+`stepi` uses `ptrace` to execute one machine instruction. At the next stop, the debugger looks up the new `rip` in the DWARF line table to report the source location.
+
 Breakpoints are `int3`s planted only for a `continue` and removed when it stops. `break f` traps at the `prologue_end` row of every subprogram named `f`, one per override; `break file:line` traps at the lowest address of the first statement row at or after that line.
 
 `step` and `next` single-step until `rip` starts a statement row whose line or frame (`rbp`) differs from where the step began. A call into code without a subprogram (the runtime, compiler-made code) is run to its return through an internal breakpoint at the return address, checking `rsp` so a recursive call does not stop early; `next` does the same for every call.
@@ -60,5 +63,7 @@ Breakpoints are `int3`s planted only for a `continue` and removed when it stops.
 `watch` resolves a memory address once and uses one of four x86 hardware watchpoint slots. It reports changes to integer, boolean, and reference slots. Reference watches compare pointer values. A watch stays at its original address across garbage collections.
 
 ## Testing
+
+Scripted process tests cover `stepi` source locations, signals, and exit. Opt-in Linux x86-64 integration tests run against a LiveOak executable built with `-g` and check the exact stop sequence: `step` enters the callee, `next` steps over it, and both follow the loop’s statement lines.
 
 Backtrace tests cover malformed frame chains, caller lines, and argument values across recursive calls and constructors.
