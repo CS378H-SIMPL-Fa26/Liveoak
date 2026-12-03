@@ -3,8 +3,8 @@
 ## Contributions
 
 - Oleg Pittman, Emily Liang - DWARF emission (compiler `-g`)
-- Arnav Jain, Oleg Pittman - debugger `backtrace`
-- Noah Schell, Oleg Pittman - scalar `set var` and hardware watchpoints
+- Arnav Jain, Abhinav Peri, Oleg Pittman - debugger `backtrace`
+- Noah Schell - scalar `set var` and hardware watchpoints
 - TODO
 
 ## Overview
@@ -49,7 +49,7 @@ Breakpoints are `int3`s planted only for a `continue` and removed when it stops.
 
 ### Inspection
 
-<!-- TODO(Tej): Describe info locals, print, and x/1dw. -->
+<!-- Locations, types, objects moved by the GC. -->
 
 `backtrace` uses `.eh_frame` to unwind to the C entry point and displays the LiveOak frames. It looks up each caller at the return address minus one to report the call site. Arguments come from DWARF locations in each frame, with `this` omitted and references shown as `null` or `<heap>`.
 
