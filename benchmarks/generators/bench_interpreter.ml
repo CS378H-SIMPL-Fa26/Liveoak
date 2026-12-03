@@ -3,9 +3,7 @@ open Liveoak_frontend
 open Liveoak_sema
 open Liveoak_ir
 
-let now_ns () =
-  let clock = Core.Or_error.ok_exn Core_unix.Clock.gettime in
-  Core.Int63.to_int64 (clock Core_unix.Clock.Monotonic)
+let now_ns = Mtime_clock.elapsed_ns
 
 let () =
   let source = In_channel.with_open_bin Sys.argv.(1) In_channel.input_all in

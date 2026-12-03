@@ -28,12 +28,13 @@ LANGUAGES = {
 
 
 def verify_samples(command, expected, warmups, count):
+    trap = getattr(signal, "SIGTRAP", None)
     for attempt in range(3):
         try:
             output = run(*command, str(warmups), str(count), capture=True)
             break
         except subprocess.CalledProcessError as error:
-            if command[0] != "node" or error.returncode != -signal.SIGTRAP or attempt == 2:
+            if command[0] != "node" or trap is None or error.returncode != -trap or attempt == 2:
                 raise
             print(f"Retrying {command} after SIGTRAP ({attempt + 1}/2)", flush=True)
     measurements = [json.loads(line) for line in output.splitlines()]

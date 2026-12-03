@@ -1,0 +1,561 @@
+workload,engine,round,sample,ns,checksum
+single,LiveOak baseline native,1,1,4768081,69092136
+single,LiveOak baseline native,1,2,4674089,69092136
+single,LiveOak baseline native,1,3,4273205,69092136
+single,LiveOak baseline native,1,4,4283181,69092136
+single,LiveOak baseline native,1,5,4539968,69092136
+single,LiveOak baseline Wasm,1,1,11891395,69092136
+single,LiveOak baseline Wasm,1,2,11977623,69092136
+single,LiveOak baseline Wasm,1,3,11754447,69092136
+single,LiveOak baseline Wasm,1,4,11982876,69092136
+single,LiveOak baseline Wasm,1,5,11751521,69092136
+single,LiveOak oleg native,1,1,5063645,69092136
+single,LiveOak oleg native,1,2,4943574,69092136
+single,LiveOak oleg native,1,3,4286273,69092136
+single,LiveOak oleg native,1,4,4360723,69092136
+single,LiveOak oleg native,1,5,4309981,69092136
+single,LiveOak oleg Wasm,1,1,11037471,69092136
+single,LiveOak oleg Wasm,1,2,11122595,69092136
+single,LiveOak oleg Wasm,1,3,10955489,69092136
+single,LiveOak oleg Wasm,1,4,11187061,69092136
+single,LiveOak oleg Wasm,1,5,11028339,69092136
+single,C++20,1,1,1740683,69092136
+single,C++20,1,2,1770361,69092136
+single,C++20,1,3,1734644,69092136
+single,C++20,1,4,1736213,69092136
+single,C++20,1,5,1735102,69092136
+single,C#,1,1,2210600,69092136
+single,C#,1,2,1676900,69092136
+single,C#,1,3,1664400,69092136
+single,C#,1,4,1659300,69092136
+single,C#,1,5,1652100,69092136
+single,JavaScript,1,1,11788165,69092136
+single,JavaScript,1,2,12178141,69092136
+single,JavaScript,1,3,11794350,69092136
+single,JavaScript,1,4,11710255,69092136
+single,JavaScript,1,5,11634029,69092136
+dispatch,LiveOak baseline native,1,1,4959463,69092136
+dispatch,LiveOak baseline native,1,2,5527670,69092136
+dispatch,LiveOak baseline native,1,3,5508059,69092136
+dispatch,LiveOak baseline native,1,4,5159737,69092136
+dispatch,LiveOak baseline native,1,5,5068235,69092136
+dispatch,LiveOak baseline Wasm,1,1,13445633,69092136
+dispatch,LiveOak baseline Wasm,1,2,13266754,69092136
+dispatch,LiveOak baseline Wasm,1,3,13450446,69092136
+dispatch,LiveOak baseline Wasm,1,4,13447710,69092136
+dispatch,LiveOak baseline Wasm,1,5,13373587,69092136
+dispatch,LiveOak oleg native,1,1,6006140,69092136
+dispatch,LiveOak oleg native,1,2,6062333,69092136
+dispatch,LiveOak oleg native,1,3,5370927,69092136
+dispatch,LiveOak oleg native,1,4,5159258,69092136
+dispatch,LiveOak oleg native,1,5,5975778,69092136
+dispatch,LiveOak oleg Wasm,1,1,11102067,69092136
+dispatch,LiveOak oleg Wasm,1,2,11348409,69092136
+dispatch,LiveOak oleg Wasm,1,3,11211431,69092136
+dispatch,LiveOak oleg Wasm,1,4,11259271,69092136
+dispatch,LiveOak oleg Wasm,1,5,11080922,69092136
+dispatch,C++20,1,1,3459749,69092136
+dispatch,C++20,1,2,2626721,69092136
+dispatch,C++20,1,3,2583325,69092136
+dispatch,C++20,1,4,2609370,69092136
+dispatch,C++20,1,5,2492832,69092136
+dispatch,C#,1,1,6216400,69092136
+dispatch,C#,1,2,6252500,69092136
+dispatch,C#,1,3,6157400,69092136
+dispatch,C#,1,4,6181000,69092136
+dispatch,C#,1,5,6138500,69092136
+dispatch,JavaScript,1,1,11452250,69092136
+dispatch,JavaScript,1,2,11926760,69092136
+dispatch,JavaScript,1,3,11519693,69092136
+dispatch,JavaScript,1,4,11366687,69092136
+dispatch,JavaScript,1,5,11292570,69092136
+live_state,LiveOak baseline native,1,1,5980727,69119919
+live_state,LiveOak baseline native,1,2,6209083,69119919
+live_state,LiveOak baseline native,1,3,5979889,69119919
+live_state,LiveOak baseline native,1,4,5748609,69119919
+live_state,LiveOak baseline native,1,5,5794809,69119919
+live_state,LiveOak baseline Wasm,1,1,19268903,69119919
+live_state,LiveOak baseline Wasm,1,2,19761980,69119919
+live_state,LiveOak baseline Wasm,1,3,19259480,69119919
+live_state,LiveOak baseline Wasm,1,4,19298260,69119919
+live_state,LiveOak baseline Wasm,1,5,18922444,69119919
+live_state,LiveOak oleg native,1,1,5685717,69119919
+live_state,LiveOak oleg native,1,2,5609054,69119919
+live_state,LiveOak oleg native,1,3,5433690,69119919
+live_state,LiveOak oleg native,1,4,5613240,69119919
+live_state,LiveOak oleg native,1,5,5550649,69119919
+live_state,LiveOak oleg Wasm,1,1,17410577,69119919
+live_state,LiveOak oleg Wasm,1,2,17728900,69119919
+live_state,LiveOak oleg Wasm,1,3,16947220,69119919
+live_state,LiveOak oleg Wasm,1,4,17221264,69119919
+live_state,LiveOak oleg Wasm,1,5,17112241,69119919
+live_state,C++20,1,1,2573281,69119919
+live_state,C++20,1,2,2568401,69119919
+live_state,C++20,1,3,2575366,69119919
+live_state,C++20,1,4,2553842,69119919
+live_state,C++20,1,5,2539022,69119919
+live_state,C#,1,1,3675300,69119919
+live_state,C#,1,2,3854300,69119919
+live_state,C#,1,3,3786900,69119919
+live_state,C#,1,4,3775100,69119919
+live_state,C#,1,5,3757000,69119919
+live_state,JavaScript,1,1,18254567,69119919
+live_state,JavaScript,1,2,18918031,69119919
+live_state,JavaScript,1,3,18212368,69119919
+live_state,JavaScript,1,4,18235501,69119919
+live_state,JavaScript,1,5,18292623,69119919
+nested,LiveOak baseline native,1,1,15896440,69122184
+nested,LiveOak baseline native,1,2,16301298,69122184
+nested,LiveOak baseline native,1,3,15052538,69122184
+nested,LiveOak baseline native,1,4,15859000,69122184
+nested,LiveOak baseline native,1,5,15952467,69122184
+nested,LiveOak baseline Wasm,1,1,24393826,69122184
+nested,LiveOak baseline Wasm,1,2,24075429,69122184
+nested,LiveOak baseline Wasm,1,3,24025634,69122184
+nested,LiveOak baseline Wasm,1,4,23522073,69122184
+nested,LiveOak baseline Wasm,1,5,24137545,69122184
+nested,LiveOak oleg native,1,1,15343379,69122184
+nested,LiveOak oleg native,1,2,15044444,69122184
+nested,LiveOak oleg native,1,3,14497505,69122184
+nested,LiveOak oleg native,1,4,14334313,69122184
+nested,LiveOak oleg native,1,5,14447647,69122184
+nested,LiveOak oleg Wasm,1,1,24516532,69122184
+nested,LiveOak oleg Wasm,1,2,25405013,69122184
+nested,LiveOak oleg Wasm,1,3,25304856,69122184
+nested,LiveOak oleg Wasm,1,4,24575856,69122184
+nested,LiveOak oleg Wasm,1,5,24609380,69122184
+nested,C++20,1,1,6220371,69122184
+nested,C++20,1,2,5257011,69122184
+nested,C++20,1,3,5119312,69122184
+nested,C++20,1,4,5182394,69122184
+nested,C++20,1,5,5297136,69122184
+nested,C#,1,1,4102899,69122184
+nested,C#,1,2,4146600,69122184
+nested,C#,1,3,4158800,69122184
+nested,C#,1,4,4071000,69122184
+nested,C#,1,5,4043800,69122184
+nested,JavaScript,1,1,19266411,69122184
+nested,JavaScript,1,2,20202368,69122184
+nested,JavaScript,1,3,19586681,69122184
+nested,JavaScript,1,4,19313680,69122184
+nested,JavaScript,1,5,19190934,69122184
+nested,JavaScript,2,1,19364447,69122184
+nested,JavaScript,2,2,19944535,69122184
+nested,JavaScript,2,3,19282070,69122184
+nested,JavaScript,2,4,19415769,69122184
+nested,JavaScript,2,5,19184772,69122184
+nested,C#,2,1,4250900,69122184
+nested,C#,2,2,4013400,69122184
+nested,C#,2,3,4020300,69122184
+nested,C#,2,4,3849000,69122184
+nested,C#,2,5,4070100,69122184
+nested,C++20,2,1,5451475,69122184
+nested,C++20,2,2,5425155,69122184
+nested,C++20,2,3,5416623,69122184
+nested,C++20,2,4,5431169,69122184
+nested,C++20,2,5,5422639,69122184
+nested,LiveOak oleg Wasm,2,1,24489340,69122184
+nested,LiveOak oleg Wasm,2,2,24836084,69122184
+nested,LiveOak oleg Wasm,2,3,24875450,69122184
+nested,LiveOak oleg Wasm,2,4,24619534,69122184
+nested,LiveOak oleg Wasm,2,5,24294932,69122184
+nested,LiveOak oleg native,2,1,15320457,69122184
+nested,LiveOak oleg native,2,2,16177465,69122184
+nested,LiveOak oleg native,2,3,14960161,69122184
+nested,LiveOak oleg native,2,4,14581244,69122184
+nested,LiveOak oleg native,2,5,14921844,69122184
+nested,LiveOak baseline Wasm,2,1,24337132,69122184
+nested,LiveOak baseline Wasm,2,2,23813490,69122184
+nested,LiveOak baseline Wasm,2,3,23469045,69122184
+nested,LiveOak baseline Wasm,2,4,24038634,69122184
+nested,LiveOak baseline Wasm,2,5,24338866,69122184
+nested,LiveOak baseline native,2,1,15171365,69122184
+nested,LiveOak baseline native,2,2,15843899,69122184
+nested,LiveOak baseline native,2,3,14484604,69122184
+nested,LiveOak baseline native,2,4,14568898,69122184
+nested,LiveOak baseline native,2,5,14404650,69122184
+live_state,JavaScript,2,1,18131606,69119919
+live_state,JavaScript,2,2,19076280,69119919
+live_state,JavaScript,2,3,18202798,69119919
+live_state,JavaScript,2,4,18229516,69119919
+live_state,JavaScript,2,5,18556769,69119919
+live_state,C#,2,1,3742900,69119919
+live_state,C#,2,2,3721400,69119919
+live_state,C#,2,3,3754700,69119919
+live_state,C#,2,4,3657900,69119919
+live_state,C#,2,5,3738500,69119919
+live_state,C++20,2,1,2654525,69119919
+live_state,C++20,2,2,2647601,69119919
+live_state,C++20,2,3,2638611,69119919
+live_state,C++20,2,4,2640152,69119919
+live_state,C++20,2,5,2641377,69119919
+live_state,LiveOak oleg Wasm,2,1,17042250,69119919
+live_state,LiveOak oleg Wasm,2,2,17377219,69119919
+live_state,LiveOak oleg Wasm,2,3,17157978,69119919
+live_state,LiveOak oleg Wasm,2,4,17154877,69119919
+live_state,LiveOak oleg Wasm,2,5,16872544,69119919
+live_state,LiveOak oleg native,2,1,5897151,69119919
+live_state,LiveOak oleg native,2,2,5685323,69119919
+live_state,LiveOak oleg native,2,3,5539900,69119919
+live_state,LiveOak oleg native,2,4,5560094,69119919
+live_state,LiveOak oleg native,2,5,5496289,69119919
+live_state,LiveOak baseline Wasm,2,1,18975500,69119919
+live_state,LiveOak baseline Wasm,2,2,19166752,69119919
+live_state,LiveOak baseline Wasm,2,3,19344146,69119919
+live_state,LiveOak baseline Wasm,2,4,18972823,69119919
+live_state,LiveOak baseline Wasm,2,5,18978076,69119919
+live_state,LiveOak baseline native,2,1,5837979,69119919
+live_state,LiveOak baseline native,2,2,5901026,69119919
+live_state,LiveOak baseline native,2,3,5748848,69119919
+live_state,LiveOak baseline native,2,4,6011550,69119919
+live_state,LiveOak baseline native,2,5,5827240,69119919
+dispatch,JavaScript,2,1,13443820,69092136
+dispatch,JavaScript,2,2,14619489,69092136
+dispatch,JavaScript,2,3,13884892,69092136
+dispatch,JavaScript,2,4,13840753,69092136
+dispatch,JavaScript,2,5,13968903,69092136
+dispatch,C#,2,1,6260200,69092136
+dispatch,C#,2,2,6231900,69092136
+dispatch,C#,2,3,6185000,69092136
+dispatch,C#,2,4,6173800,69092136
+dispatch,C#,2,5,6346600,69092136
+dispatch,C++20,2,1,2564967,69092136
+dispatch,C++20,2,2,2430773,69092136
+dispatch,C++20,2,3,2425526,69092136
+dispatch,C++20,2,4,2397841,69092136
+dispatch,C++20,2,5,2396502,69092136
+dispatch,LiveOak oleg Wasm,2,1,11414577,69092136
+dispatch,LiveOak oleg Wasm,2,2,11455649,69092136
+dispatch,LiveOak oleg Wasm,2,3,11345271,69092136
+dispatch,LiveOak oleg Wasm,2,4,11418463,69092136
+dispatch,LiveOak oleg Wasm,2,5,11332846,69092136
+dispatch,LiveOak oleg native,2,1,6128313,69092136
+dispatch,LiveOak oleg native,2,2,5610117,69092136
+dispatch,LiveOak oleg native,2,3,5387638,69092136
+dispatch,LiveOak oleg native,2,4,5338689,69092136
+dispatch,LiveOak oleg native,2,5,5747666,69092136
+dispatch,LiveOak baseline Wasm,2,1,14460805,69092136
+dispatch,LiveOak baseline Wasm,2,2,13581580,69092136
+dispatch,LiveOak baseline Wasm,2,3,13705537,69092136
+dispatch,LiveOak baseline Wasm,2,4,14096350,69092136
+dispatch,LiveOak baseline Wasm,2,5,13636787,69092136
+dispatch,LiveOak baseline native,2,1,5378741,69092136
+dispatch,LiveOak baseline native,2,2,5229289,69092136
+dispatch,LiveOak baseline native,2,3,5102172,69092136
+dispatch,LiveOak baseline native,2,4,5340911,69092136
+dispatch,LiveOak baseline native,2,5,5126146,69092136
+single,JavaScript,2,1,12804875,69092136
+single,JavaScript,2,2,13245786,69092136
+single,JavaScript,2,3,12732453,69092136
+single,JavaScript,2,4,12739512,69092136
+single,JavaScript,2,5,12755066,69092136
+single,C#,2,1,1738600,69092136
+single,C#,2,2,1701300,69092136
+single,C#,2,3,1690100,69092136
+single,C#,2,4,1770000,69092136
+single,C#,2,5,1699600,69092136
+single,C++20,2,1,1808911,69092136
+single,C++20,2,2,1806458,69092136
+single,C++20,2,3,1808687,69092136
+single,C++20,2,4,1843633,69092136
+single,C++20,2,5,1840158,69092136
+single,LiveOak oleg Wasm,2,1,10887313,69092136
+single,LiveOak oleg Wasm,2,2,11182849,69092136
+single,LiveOak oleg Wasm,2,3,11018574,69092136
+single,LiveOak oleg Wasm,2,4,11026123,69092136
+single,LiveOak oleg Wasm,2,5,10886772,69092136
+single,LiveOak oleg native,2,1,4881654,69092136
+single,LiveOak oleg native,2,2,4636760,69092136
+single,LiveOak oleg native,2,3,4507820,69092136
+single,LiveOak oleg native,2,4,5015596,69092136
+single,LiveOak oleg native,2,5,5324251,69092136
+single,LiveOak baseline Wasm,2,1,12405189,69092136
+single,LiveOak baseline Wasm,2,2,12207081,69092136
+single,LiveOak baseline Wasm,2,3,12297056,69092136
+single,LiveOak baseline Wasm,2,4,11966825,69092136
+single,LiveOak baseline Wasm,2,5,12156885,69092136
+single,LiveOak baseline native,2,1,4546511,69092136
+single,LiveOak baseline native,2,2,5114517,69092136
+single,LiveOak baseline native,2,3,3970004,69092136
+single,LiveOak baseline native,2,4,4263567,69092136
+single,LiveOak baseline native,2,5,4290770,69092136
+single,LiveOak baseline native,3,1,4347510,69092136
+single,LiveOak baseline native,3,2,4557478,69092136
+single,LiveOak baseline native,3,3,4591895,69092136
+single,LiveOak baseline native,3,4,4595014,69092136
+single,LiveOak baseline native,3,5,4724126,69092136
+single,LiveOak baseline Wasm,3,1,11852531,69092136
+single,LiveOak baseline Wasm,3,2,12022706,69092136
+single,LiveOak baseline Wasm,3,3,11941805,69092136
+single,LiveOak baseline Wasm,3,4,11838607,69092136
+single,LiveOak baseline Wasm,3,5,11941290,69092136
+single,LiveOak oleg native,3,1,5465407,69092136
+single,LiveOak oleg native,3,2,5408142,69092136
+single,LiveOak oleg native,3,3,4456186,69092136
+single,LiveOak oleg native,3,4,4281600,69092136
+single,LiveOak oleg native,3,5,4374365,69092136
+single,LiveOak oleg Wasm,3,1,11156191,69092136
+single,LiveOak oleg Wasm,3,2,11030501,69092136
+single,LiveOak oleg Wasm,3,3,11100204,69092136
+single,LiveOak oleg Wasm,3,4,11014172,69092136
+single,LiveOak oleg Wasm,3,5,11037493,69092136
+single,C++20,3,1,2593510,69092136
+single,C++20,3,2,2611559,69092136
+single,C++20,3,3,2620733,69092136
+single,C++20,3,4,1748007,69092136
+single,C++20,3,5,1752194,69092136
+single,C#,3,1,1646100,69092136
+single,C#,3,2,1615300,69092136
+single,C#,3,3,1590100,69092136
+single,C#,3,4,1596900,69092136
+single,C#,3,5,1604300,69092136
+single,JavaScript,3,1,12744348,69092136
+single,JavaScript,3,2,12883653,69092136
+single,JavaScript,3,3,12718280,69092136
+single,JavaScript,3,4,12773444,69092136
+single,JavaScript,3,5,12715497,69092136
+dispatch,LiveOak baseline native,3,1,5582010,69092136
+dispatch,LiveOak baseline native,3,2,5539953,69092136
+dispatch,LiveOak baseline native,3,3,5235930,69092136
+dispatch,LiveOak baseline native,3,4,5274570,69092136
+dispatch,LiveOak baseline native,3,5,5273367,69092136
+dispatch,LiveOak baseline Wasm,3,1,13498413,69092136
+dispatch,LiveOak baseline Wasm,3,2,13508202,69092136
+dispatch,LiveOak baseline Wasm,3,3,13638147,69092136
+dispatch,LiveOak baseline Wasm,3,4,13379971,69092136
+dispatch,LiveOak baseline Wasm,3,5,13039395,69092136
+dispatch,LiveOak oleg native,3,1,5807655,69092136
+dispatch,LiveOak oleg native,3,2,5603871,69092136
+dispatch,LiveOak oleg native,3,3,5261618,69092136
+dispatch,LiveOak oleg native,3,4,5086446,69092136
+dispatch,LiveOak oleg native,3,5,5070392,69092136
+dispatch,LiveOak oleg Wasm,3,1,11303318,69092136
+dispatch,LiveOak oleg Wasm,3,2,11181700,69092136
+dispatch,LiveOak oleg Wasm,3,3,11173497,69092136
+dispatch,LiveOak oleg Wasm,3,4,11177378,69092136
+dispatch,LiveOak oleg Wasm,3,5,11235114,69092136
+dispatch,C++20,3,1,2590209,69092136
+dispatch,C++20,3,2,2534013,69092136
+dispatch,C++20,3,3,2549686,69092136
+dispatch,C++20,3,4,2566701,69092136
+dispatch,C++20,3,5,2485096,69092136
+dispatch,C#,3,1,6236500,69092136
+dispatch,C#,3,2,6254700,69092136
+dispatch,C#,3,3,6229900,69092136
+dispatch,C#,3,4,6384400,69092136
+dispatch,C#,3,5,6244400,69092136
+dispatch,JavaScript,3,1,11465718,69092136
+dispatch,JavaScript,3,2,11681855,69092136
+dispatch,JavaScript,3,3,11395635,69092136
+dispatch,JavaScript,3,4,11410943,69092136
+dispatch,JavaScript,3,5,11422828,69092136
+live_state,LiveOak baseline native,3,1,5883832,69119919
+live_state,LiveOak baseline native,3,2,5796791,69119919
+live_state,LiveOak baseline native,3,3,5858265,69119919
+live_state,LiveOak baseline native,3,4,6071934,69119919
+live_state,LiveOak baseline native,3,5,5883303,69119919
+live_state,LiveOak baseline Wasm,3,1,19014934,69119919
+live_state,LiveOak baseline Wasm,3,2,19102162,69119919
+live_state,LiveOak baseline Wasm,3,3,19375390,69119919
+live_state,LiveOak baseline Wasm,3,4,19170598,69119919
+live_state,LiveOak baseline Wasm,3,5,19210409,69119919
+live_state,LiveOak oleg native,3,1,5441774,69119919
+live_state,LiveOak oleg native,3,2,5463233,69119919
+live_state,LiveOak oleg native,3,3,5267769,69119919
+live_state,LiveOak oleg native,3,4,5458649,69119919
+live_state,LiveOak oleg native,3,5,5820130,69119919
+live_state,LiveOak oleg Wasm,3,1,17310147,69119919
+live_state,LiveOak oleg Wasm,3,2,17356381,69119919
+live_state,LiveOak oleg Wasm,3,3,17254849,69119919
+live_state,LiveOak oleg Wasm,3,4,17052010,69119919
+live_state,LiveOak oleg Wasm,3,5,17174959,69119919
+live_state,C++20,3,1,2522806,69119919
+live_state,C++20,3,2,2536939,69119919
+live_state,C++20,3,3,2550176,69119919
+live_state,C++20,3,4,2522604,69119919
+live_state,C++20,3,5,2551232,69119919
+live_state,C#,3,1,3906599,69119919
+live_state,C#,3,2,3762800,69119919
+live_state,C#,3,3,4369300,69119919
+live_state,C#,3,4,3815400,69119919
+live_state,C#,3,5,3683300,69119919
+live_state,JavaScript,3,1,19202098,69119919
+live_state,JavaScript,3,2,19394464,69119919
+live_state,JavaScript,3,3,19108648,69119919
+live_state,JavaScript,3,4,19286059,69119919
+live_state,JavaScript,3,5,19213525,69119919
+nested,LiveOak baseline native,3,1,15748212,69122184
+nested,LiveOak baseline native,3,2,14834253,69122184
+nested,LiveOak baseline native,3,3,14488628,69122184
+nested,LiveOak baseline native,3,4,14819402,69122184
+nested,LiveOak baseline native,3,5,14789077,69122184
+nested,LiveOak baseline Wasm,3,1,24338383,69122184
+nested,LiveOak baseline Wasm,3,2,24898779,69122184
+nested,LiveOak baseline Wasm,3,3,24308762,69122184
+nested,LiveOak baseline Wasm,3,4,24340349,69122184
+nested,LiveOak baseline Wasm,3,5,23853984,69122184
+nested,LiveOak oleg native,3,1,15937761,69122184
+nested,LiveOak oleg native,3,2,14865572,69122184
+nested,LiveOak oleg native,3,3,14933780,69122184
+nested,LiveOak oleg native,3,4,14593903,69122184
+nested,LiveOak oleg native,3,5,14642604,69122184
+nested,LiveOak oleg Wasm,3,1,25127429,69122184
+nested,LiveOak oleg Wasm,3,2,25354126,69122184
+nested,LiveOak oleg Wasm,3,3,24910055,69122184
+nested,LiveOak oleg Wasm,3,4,24360073,69122184
+nested,LiveOak oleg Wasm,3,5,24411879,69122184
+nested,C++20,3,1,5751187,69122184
+nested,C++20,3,2,5334508,69122184
+nested,C++20,3,3,5226252,69122184
+nested,C++20,3,4,5265880,69122184
+nested,C++20,3,5,5415241,69122184
+nested,C#,3,1,5206000,69122184
+nested,C#,3,2,4077800,69122184
+nested,C#,3,3,4083200,69122184
+nested,C#,3,4,4288800,69122184
+nested,C#,3,5,4043800,69122184
+nested,JavaScript,3,1,19431604,69122184
+nested,JavaScript,3,2,19656118,69122184
+nested,JavaScript,3,3,19208778,69122184
+nested,JavaScript,3,4,19405675,69122184
+nested,JavaScript,3,5,19232700,69122184
+nested,JavaScript,4,1,19191186,69122184
+nested,JavaScript,4,2,19851084,69122184
+nested,JavaScript,4,3,19303401,69122184
+nested,JavaScript,4,4,19291299,69122184
+nested,JavaScript,4,5,19479892,69122184
+nested,C#,4,1,4211600,69122184
+nested,C#,4,2,4295500,69122184
+nested,C#,4,3,4163300,69122184
+nested,C#,4,4,4212200,69122184
+nested,C#,4,5,4192100,69122184
+nested,C++20,4,1,6009724,69122184
+nested,C++20,4,2,5498431,69122184
+nested,C++20,4,3,5320785,69122184
+nested,C++20,4,4,5365700,69122184
+nested,C++20,4,5,5095565,69122184
+nested,LiveOak oleg Wasm,4,1,24631803,69122184
+nested,LiveOak oleg Wasm,4,2,25676722,69122184
+nested,LiveOak oleg Wasm,4,3,24864359,69122184
+nested,LiveOak oleg Wasm,4,4,24822229,69122184
+nested,LiveOak oleg Wasm,4,5,24843226,69122184
+nested,LiveOak oleg native,4,1,15622104,69122184
+nested,LiveOak oleg native,4,2,15518572,69122184
+nested,LiveOak oleg native,4,3,14964362,69122184
+nested,LiveOak oleg native,4,4,15933822,69122184
+nested,LiveOak oleg native,4,5,15867593,69122184
+nested,LiveOak baseline Wasm,4,1,23954927,69122184
+nested,LiveOak baseline Wasm,4,2,26280564,69122184
+nested,LiveOak baseline Wasm,4,3,25064662,69122184
+nested,LiveOak baseline Wasm,4,4,25906132,69122184
+nested,LiveOak baseline Wasm,4,5,25540754,69122184
+nested,LiveOak baseline native,4,1,16077228,69122184
+nested,LiveOak baseline native,4,2,15222314,69122184
+nested,LiveOak baseline native,4,3,14627882,69122184
+nested,LiveOak baseline native,4,4,14151897,69122184
+nested,LiveOak baseline native,4,5,15138394,69122184
+live_state,JavaScript,4,1,19016658,69119919
+live_state,JavaScript,4,2,19425073,69119919
+live_state,JavaScript,4,3,19127567,69119919
+live_state,JavaScript,4,4,19158217,69119919
+live_state,JavaScript,4,5,19051680,69119919
+live_state,C#,4,1,3893400,69119919
+live_state,C#,4,2,3723200,69119919
+live_state,C#,4,3,3705100,69119919
+live_state,C#,4,4,3661800,69119919
+live_state,C#,4,5,3920000,69119919
+live_state,C++20,4,1,2565558,69119919
+live_state,C++20,4,2,2615143,69119919
+live_state,C++20,4,3,2640586,69119919
+live_state,C++20,4,4,2638282,69119919
+live_state,C++20,4,5,2638472,69119919
+live_state,LiveOak oleg Wasm,4,1,17250095,69119919
+live_state,LiveOak oleg Wasm,4,2,17981948,69119919
+live_state,LiveOak oleg Wasm,4,3,17791195,69119919
+live_state,LiveOak oleg Wasm,4,4,16948032,69119919
+live_state,LiveOak oleg Wasm,4,5,17199871,69119919
+live_state,LiveOak oleg native,4,1,5824680,69119919
+live_state,LiveOak oleg native,4,2,5744527,69119919
+live_state,LiveOak oleg native,4,3,5286828,69119919
+live_state,LiveOak oleg native,4,4,5642466,69119919
+live_state,LiveOak oleg native,4,5,5556217,69119919
+live_state,LiveOak baseline Wasm,4,1,19206518,69119919
+live_state,LiveOak baseline Wasm,4,2,19173507,69119919
+live_state,LiveOak baseline Wasm,4,3,19110718,69119919
+live_state,LiveOak baseline Wasm,4,4,19022756,69119919
+live_state,LiveOak baseline Wasm,4,5,19141219,69119919
+live_state,LiveOak baseline native,4,1,6273368,69119919
+live_state,LiveOak baseline native,4,2,5740418,69119919
+live_state,LiveOak baseline native,4,3,5673772,69119919
+live_state,LiveOak baseline native,4,4,5774750,69119919
+live_state,LiveOak baseline native,4,5,5821894,69119919
+dispatch,JavaScript,4,1,11740650,69092136
+dispatch,JavaScript,4,2,12091722,69092136
+dispatch,JavaScript,4,3,11793791,69092136
+dispatch,JavaScript,4,4,11775204,69092136
+dispatch,JavaScript,4,5,11801681,69092136
+dispatch,C#,4,1,6158300,69092136
+dispatch,C#,4,2,6185000,69092136
+dispatch,C#,4,3,6530000,69092136
+dispatch,C#,4,4,6182200,69092136
+dispatch,C#,4,5,6135400,69092136
+dispatch,C++20,4,1,3099858,69092136
+dispatch,C++20,4,2,2505594,69092136
+dispatch,C++20,4,3,2399131,69092136
+dispatch,C++20,4,4,2406501,69092136
+dispatch,C++20,4,5,2457736,69092136
+dispatch,LiveOak oleg Wasm,4,1,11479654,69092136
+dispatch,LiveOak oleg Wasm,4,2,11484124,69092136
+dispatch,LiveOak oleg Wasm,4,3,11406110,69092136
+dispatch,LiveOak oleg Wasm,4,4,11334478,69092136
+dispatch,LiveOak oleg Wasm,4,5,11551321,69092136
+dispatch,LiveOak oleg native,4,1,5460475,69092136
+dispatch,LiveOak oleg native,4,2,5585894,69092136
+dispatch,LiveOak oleg native,4,3,5344389,69092136
+dispatch,LiveOak oleg native,4,4,5321883,69092136
+dispatch,LiveOak oleg native,4,5,5380306,69092136
+dispatch,LiveOak baseline Wasm,4,1,13874550,69092136
+dispatch,LiveOak baseline Wasm,4,2,13217873,69092136
+dispatch,LiveOak baseline Wasm,4,3,13801765,69092136
+dispatch,LiveOak baseline Wasm,4,4,13660030,69092136
+dispatch,LiveOak baseline Wasm,4,5,13781279,69092136
+dispatch,LiveOak baseline native,4,1,5631911,69092136
+dispatch,LiveOak baseline native,4,2,5398949,69092136
+dispatch,LiveOak baseline native,4,3,5264414,69092136
+dispatch,LiveOak baseline native,4,4,5105893,69092136
+dispatch,LiveOak baseline native,4,5,5253502,69092136
+single,JavaScript,4,1,11375164,69092136
+single,JavaScript,4,2,11746211,69092136
+single,JavaScript,4,3,11460443,69092136
+single,JavaScript,4,4,11521363,69092136
+single,JavaScript,4,5,11518297,69092136
+single,C#,4,1,1619600,69092136
+single,C#,4,2,1624400,69092136
+single,C#,4,3,1627700,69092136
+single,C#,4,4,1580600,69092136
+single,C#,4,5,1597700,69092136
+single,C++20,4,1,1677393,69092136
+single,C++20,4,2,1727863,69092136
+single,C++20,4,3,2006404,69092136
+single,C++20,4,4,2460638,69092136
+single,C++20,4,5,2418114,69092136
+single,LiveOak oleg Wasm,4,1,11150674,69092136
+single,LiveOak oleg Wasm,4,2,11167217,69092136
+single,LiveOak oleg Wasm,4,3,10954410,69092136
+single,LiveOak oleg Wasm,4,4,11204558,69092136
+single,LiveOak oleg Wasm,4,5,11106233,69092136
+single,LiveOak oleg native,4,1,4580746,69092136
+single,LiveOak oleg native,4,2,5319516,69092136
+single,LiveOak oleg native,4,3,4397102,69092136
+single,LiveOak oleg native,4,4,4316745,69092136
+single,LiveOak oleg native,4,5,4323515,69092136
+single,LiveOak baseline Wasm,4,1,12169799,69092136
+single,LiveOak baseline Wasm,4,2,12302190,69092136
+single,LiveOak baseline Wasm,4,3,12315994,69092136
+single,LiveOak baseline Wasm,4,4,12339513,69092136
+single,LiveOak baseline Wasm,4,5,11649526,69092136
+single,LiveOak baseline native,4,1,4340707,69092136
+single,LiveOak baseline native,4,2,4463135,69092136
+single,LiveOak baseline native,4,3,4223349,69092136
+single,LiveOak baseline native,4,4,4312957,69092136
+single,LiveOak baseline native,4,5,4480849,69092136

@@ -16,3 +16,16 @@ __pycache__/
 /results/macos-interpreted/*
 !/results/macos-interpreted/samples.csv
 !/results/macos-interpreted/versions.txt
+!/results/windows-x64-local/
+/results/windows-x64-local/*
+!/results/windows-x64-local/samples.csv
+!/results/windows-x64-local/summary.csv
+!/results/windows-x64-local/dispatch-samples.csv
+!/results/windows-x64-local/dispatch-summary.csv
+!/results/windows-x64-local/environment.json
+
+# UTCS lab-machine runs
+!/results/sapphire-compiled/
+!/results/amber-compiled/
+!/results/puffins-compiled/
+/results/*-compiled/*.png

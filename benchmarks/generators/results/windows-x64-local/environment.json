@@ -1,0 +1,33 @@
+{
+  "machine": "AMD64",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel Core i7-12700",
+  "system_model": "Dell Precision 3660",
+  "physical_cores": 12,
+  "performance_cores": 8,
+  "efficient_cores": 4,
+  "logical_processors": 20,
+  "installed_memory_gib": 32,
+  "os": "Windows 11 Enterprise 25H2 (build 26200.9974)",
+  "merged_commit": "123016a746b24b1778e61b1de6801df08189000a",
+  "pr_head": "cc018c504b6b8447b758f773e32ca9e604256b98",
+  "rounds": 4,
+  "warmups_per_process": 4,
+  "samples_per_process": 5,
+  "yields_per_sample": 1440000,
+  "versions": {
+    "C++20": "MSVC 19.44 x64 /O2 /EHsc /std:c++20",
+    "C#": "Optimized Roslyn from SDK 8.0.428 with .NET 10.0.15 runtime assemblies; x64 .NET 10.0.15",
+    "JavaScript": "Node.js v24.17.0 x64",
+    "CPython": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "wasm_dispatch_only": {
+    "assembler": "WABT wat2wasm 1.0.39 (git~1.0.39-12-ge9affb42); PR-generated instruction sequence rendered in WAT",
+    "driver": "dispatch_only.mjs",
+    "node": "v24.17.0 x64",
+    "rounds": 4,
+    "warmups_per_process": 12,
+    "samples_per_process": 5,
+    "resumes_per_sample": 1440024
+  }
+}
