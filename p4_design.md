@@ -3,6 +3,8 @@
 ## Contributions
 
 - Oleg Pittman, Emily Liang - DWARF emission (compiler `-g`)
+- Arnav Jain, Oleg Pittman - debugger `backtrace`
+- Noah Schell, Oleg Pittman - scalar `set var` and hardware watchpoints
 - TODO
 
 ## Overview
@@ -47,11 +49,16 @@ Breakpoints are `int3`s planted only for a `continue` and removed when it stops.
 
 ### Inspection
 
-<!-- Locations, types, objects moved by the GC. -->
+<!-- TODO(Tej): Describe info locals, print, and x/1dw. -->
+
+`backtrace` uses `.eh_frame` to unwind to the C entry point and displays the LiveOak frames. It looks up each caller at the return address minus one to report the call site. Arguments come from DWARF locations in each frame, with `this` omitted and references shown as `null` or `<heap>`.
+
+`set var` writes scalar values to variables, fields, registers, and integer memory locations. It also refreshes the watchpoint baselines.
 
 ### Watchpoints
 
-<!-- Debug registers. -->
+`watch` resolves a memory address once and uses one of four x86 hardware watchpoint slots. It reports changes to integer, boolean, and reference slots. Reference watches compare pointer values. A watch stays at its original address across garbage collections.
 
 ## Testing
 
+Backtrace tests cover malformed frame chains, caller lines, and argument values across recursive calls and constructors.
