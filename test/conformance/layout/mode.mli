@@ -1,6 +1,6 @@
-(** How the toolchain is asked to process a program: liveoakc's subcommands. *)
+(** How the conformance runner processes a program. *)
 
-type t = Check | Interpret | Compile | Native [@@deriving equal, compare, sexp]
+type t = Check | Interpret | Native | Wasm [@@deriving equal, compare, sexp]
 
 val all : t list
 val name : t -> string

@@ -1,0 +1,86 @@
+// good test case
+// Compare leaf sequences lazily across different tree shapes.
+// main method return value: 0
+
+class Tree(int value; Tree left; Tree right;) {
+    int leafValue() { return value; }
+    Tree leftChild() { return left; }
+    Tree rightChild() { return right; }
+    bool isLeaf() { return ((left = null) & (right = null)); }
+}
+
+class Main() {
+    gen int fringe(Tree tree) {
+        gen int child;
+        Tree branch;
+        int value;
+        if ((tree = null)) {
+            ;
+        } else {
+            if (tree.isLeaf()) {
+                yield tree.leafValue();
+            } else {
+                branch = tree.leftChild();
+                if ((!(branch = null))) {
+                    child = this.fringe(branch);
+                    value = child.next();
+                    while ((! child.done())) {
+                        yield value;
+                        value = child.next();
+                    }
+                } else { ; }
+
+                branch = tree.rightChild();
+                if ((!(branch = null))) {
+                    child = this.fringe(branch);
+                    value = child.next();
+                    while ((! child.done())) {
+                        yield value;
+                        value = child.next();
+                    }
+                } else { ; }
+            }
+        }
+    }
+
+    bool sameFringe(Tree a, Tree b) {
+        gen int left, right;
+        int x, y;
+        left = this.fringe(a);
+        right = this.fringe(b);
+        x = left.next();
+        y = right.next();
+        while (((! left.done()) & (! right.done()))) {
+            if ((!(x = y))) {
+                return false;
+            } else { ; }
+            x = left.next();
+            y = right.next();
+        }
+        return (left.done() & right.done());
+    }
+
+    int main() {
+        Tree zero, two, three, a, b;
+        zero = new Tree(0, null, null);
+        two = new Tree(2, null, null);
+        three = new Tree(3, null, null);
+        a = new Tree(99, new Tree(99, zero, two), three);
+        b = new Tree(42, zero, new Tree(42, two, three));
+
+        out.print_bool(this.sameFringe(a, b));
+        out.print_string("\n");
+        out.print_bool(this.sameFringe(a, new Tree(99, two, b.rightChild())));
+        out.print_string("\n");
+        out.print_bool(this.sameFringe(a, a.leftChild()));
+        out.print_string("\n");
+        out.print_bool(this.sameFringe(null, null));
+        out.print_string("\n");
+        out.print_bool(this.sameFringe(null, zero));
+        out.print_string("\n");
+        // Missing children contribute no leaves on either side.
+        out.print_bool(this.sameFringe(new Tree(99, null, a), new Tree(99, b, null)));
+        out.print_string("\n");
+        return 0;
+    }
+}

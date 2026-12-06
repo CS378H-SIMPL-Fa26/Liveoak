@@ -64,9 +64,9 @@ let steps t (cfg : Config.t) : step list =
   | Check, _ -> [ tool "check" (liveoakc "check" [ test.source ]) ]
   | Interpret, _ ->
       [ program "interpret" (liveoakc "interpret" [ test.source ]) ]
-  | Compile, Invalid _ ->
+  | Wasm, Invalid _ ->
       [ tool "compile" (liveoakc "compile" [ test.source; "-o"; obj ]) ]
-  | Compile, (Valid _ | Runtime_abort _) ->
+  | Wasm, (Valid _ | Runtime_abort _) ->
       [
         tool "compile" (liveoakc "compile" [ test.source; "-o"; obj ]);
         tool "link"
@@ -204,21 +204,21 @@ let verify t (results : step_result list) : Verdict.t =
   (* the grader gives no credit for a rejection that is not exit 1 from check *)
   | Check, Invalid { error_code }, [ check ] ->
       rejected check ~code:error_code ~exit:(Some 1)
-  | (Interpret | Compile | Native), Invalid { error_code }, [ compiler ] ->
+  | (Interpret | Wasm | Native), Invalid { error_code }, [ compiler ] ->
       rejected compiler ~code:error_code ~exit:None
   | Check, (Valid _ | Runtime_abort _), [ check ] -> exits_zero check
   | Interpret, Valid { return_value }, [ run ]
-  | Compile, Valid { return_value }, [ _; _; run ] ->
+  | Wasm, Valid { return_value }, [ _; _; run ] ->
       ran run ~exit:(Some (return_value land 255)) ~stderr:None
   | Native, Valid { return_value }, [ _; run ] ->
       ran run ~exit:(Some (return_value land 255)) ~stderr:None
   | Interpret, Runtime_abort { exit; stderr_substring }, [ run ]
-  | Compile, Runtime_abort { exit; stderr_substring }, [ _; _; run ] ->
+  | Wasm, Runtime_abort { exit; stderr_substring }, [ _; _; run ] ->
       ran run ~exit:(abort_exit exit) ~stderr:stderr_substring
   | Native, Runtime_abort { exit; stderr_substring }, [ _; run ] ->
       ran run ~exit:(abort_exit exit) ~stderr:stderr_substring
   (* the toolchain failed before the program ran *)
-  | Compile, (Valid _ | Runtime_abort _), ([ stopped ] | [ _; stopped ]) ->
+  | Wasm, (Valid _ | Runtime_abort _), ([ stopped ] | [ _; stopped ]) ->
       exits_zero stopped
   | Native, (Valid _ | Runtime_abort _), [ stopped ] -> exits_zero stopped
   | _, _, _ :: _ :: _ -> Error "more processes ran than the job has"
@@ -266,9 +266,9 @@ let dump t (cfg : Config.t) ~(verdict : Verdict.t) ~(seconds : float)
   Out_channel.write_all
     (dir t cfg ^/ Mode.name t.mode ^ Constants.result_extension)
     ~data:(Sexp.to_string_hum (Result_file.sexp_of_t result) ^ "\n");
-  (* the object is the compile job's alone; other modes' jobs share the folder *)
+  (* the object is the Wasm job's alone; other modes' jobs share the folder *)
   match t.mode with
-  | Compile ->
+  | Wasm ->
       if Sys_unix.file_exists_exn (object_file t cfg) then
         Sys_unix.remove (object_file t cfg)
   | Native ->

@@ -1,0 +1,12 @@
+// bad test case
+// expected compile error: E_ACTUAL_TYPE_MISMATCH
+
+class Main () {
+    gen (int) int values() { yield 1; }
+
+    int main() {
+        gen (int) int g;
+        g = this.values();
+        return g.send(true);
+    }
+}

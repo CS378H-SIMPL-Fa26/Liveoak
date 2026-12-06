@@ -1,0 +1,18 @@
+// runtime abort test case
+// expected exit code: 103
+// expected stderr substring: generator is exhausted
+
+class Main () {
+    int main() {
+        gen int g;
+        int value;
+        g = this.one();
+        value = g.next();  // Yields 1.
+        value = g.next();  // Reaches the end and marks g done.
+        return g.next();   // Resuming a done generator aborts.
+    }
+
+    gen int one() {
+        yield 1;
+    }
+}

@@ -1,0 +1,17 @@
+// runtime abort test case
+// expected exit code: 104
+// expected stderr substring: generator is already running
+
+class Main (gen (int) int g;) [Main() { ; }] {
+    gen (int) int body() {
+        yield 1;
+        yield g.send(2);
+    }
+
+    int main() {
+        int x;
+        g = this.body();
+        x = g.next();
+        return g.next();
+    }
+}

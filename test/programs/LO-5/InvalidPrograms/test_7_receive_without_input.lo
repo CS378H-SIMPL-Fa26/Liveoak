@@ -1,0 +1,10 @@
+// bad test case
+// expected compile error: E_RECEIVE_WITHOUT_INPUT
+
+class Main () {
+    gen int values() { int x; x = yield 1; }
+
+    int main() {
+        return 0;
+    }
+}

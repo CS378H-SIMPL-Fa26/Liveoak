@@ -1,0 +1,25 @@
+// good test case
+// Factory arguments are captured eagerly; receiver fields are read on resumption.
+// main method return value: 42
+
+class Main (int value;) [Main() { ; }] {
+    int argument() {
+        value = 1;
+        return 2;
+    }
+
+    gen int read(int captured) {
+        yield (captured + value);
+        yield (captured + value);
+    }
+
+    int main() {
+        gen int g;
+        g = this.read(this.argument());
+        if ((!(value = 1))) { return 1; } else { ; }
+        value = 10;
+        if ((!(g.next() = 12))) { return 2; } else { ; }
+        value = 40;
+        return g.next();
+    }
+}

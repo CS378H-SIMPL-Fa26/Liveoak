@@ -37,7 +37,7 @@ let execute (cfg : Config.t) ~image ~runtime_dir ~native_override ~wasm_override
   if run [ "docker"; "image"; "inspect"; "--format"; "{{.Architecture}}"; image ] <> 0 then begin
     eprintf "lo_test_runner: building %s (first run may take several minutes)\n" image;
     let status = run [ "docker"; "build"; "--platform=linux/amd64";
-                       "-t"; image; root ^/ "docker" ] in
+                       "-f"; root ^/ "docker/Dockerfile"; "-t"; image; root ] in
     if status <> 0 then exit status
   end;
   let has mode = List.mem cfg.modes mode ~equal:Mode.equal in
@@ -68,7 +68,7 @@ let execute (cfg : Config.t) ~image ~runtime_dir ~native_override ~wasm_override
   in
   let native = archive ~needed:(has Mode.Native) ~override:native_override
       ~path:cfg.native_runtime_lib ~target:"/native-runtime.a" ~wasm:false in
-  let wasm = archive ~needed:(has Mode.Compile) ~override:wasm_override
+  let wasm = archive ~needed:(has Mode.Wasm) ~override:wasm_override
       ~path:cfg.runtime_lib ~target:"/wasm-runtime.a" ~wasm:true in
   let output_parent = Filename.dirname cfg.out_dir in
   let output_name = Filename.basename cfg.out_dir in

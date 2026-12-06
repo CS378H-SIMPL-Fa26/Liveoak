@@ -1,0 +1,15 @@
+Naive: left fork first
+Deadlock: no philosopher can move
+
+Solution: lower-numbered fork first
+Philosopher 3 eats
+Philosopher 2 eats
+Philosopher 1 eats
+Philosopher 3 eats
+Philosopher 0 eats
+Philosopher 2 eats
+Philosopher 1 eats
+Philosopher 4 eats
+Philosopher 0 eats
+Philosopher 4 eats
+Everyone ate

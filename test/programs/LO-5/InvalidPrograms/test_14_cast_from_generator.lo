@@ -1,0 +1,11 @@
+// bad test case
+// expected compile error: E_CAST_SOURCE_NOT_CLASS
+
+class Main () {
+    int main() {
+        gen int g;
+        Main m;
+        m = ((Main) g);
+        return 0;
+    }
+}

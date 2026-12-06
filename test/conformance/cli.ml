@@ -19,7 +19,7 @@ let command =
       sprintf
         "liveoakc, cc, wasm-ld and wasmrun are taken from PATH; the suite location \
          must be given.\n\
-         Compile mode links against the archive p1-grading-contract.sh uses:\n\
+         Wasm mode links against the archive p1-grading-contract.sh uses:\n\
         \  %s\n\
          under --runtime (default %s, the vendored crate lo-build builds),\n\
          or the file $%s names when it is set.\n\
@@ -46,7 +46,7 @@ let command =
        flag "--mode"
          (optional_with_default Mode.all
             (Command.Arg_type.comma_separated mode))
-         ~doc:"LIST check,interpret,compile,native (default all)"
+         ~doc:"LIST check,interpret,native,wasm (default all)"
      and levels =
        flag "--level"
          (optional (Command.Arg_type.comma_separated level))
@@ -73,6 +73,7 @@ let command =
          ~doc:"IMAGE Docker image to use (default liveoak-course)"
      in
      fun () ->
+       let modes = List.stable_dedup modes ~compare:Mode.compare in
        let cfg : Config.t =
          {
            tests_dir = tests;

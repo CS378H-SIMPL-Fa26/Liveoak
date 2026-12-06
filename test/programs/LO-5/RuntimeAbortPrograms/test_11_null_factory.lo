@@ -1,0 +1,14 @@
+// runtime abort test case
+// expected exit code: 102
+// expected stderr substring: cannot dispatch values
+
+class Main () {
+    gen int values() { yield 1; }
+
+    int main() {
+        Main receiver;
+        gen int g;
+        g = receiver.values();
+        return 0;
+    }
+}

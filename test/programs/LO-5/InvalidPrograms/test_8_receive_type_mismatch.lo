@@ -1,0 +1,10 @@
+// bad test case
+// expected compile error: E_ASSIGN_TYPE_MISMATCH
+
+class Main () {
+    gen (String) int values() { int x; x = yield 1; }
+
+    int main() {
+        return 0;
+    }
+}

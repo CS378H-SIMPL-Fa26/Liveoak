@@ -1,0 +1,22 @@
+// good test case
+// The send argument starts the receiver before its state is checked.
+// main method return value: 42
+
+class Main (gen (int) int g;) [Main() { ; }] {
+    gen (int) int body() {
+        int n;
+        n = yield 0;
+        yield n;
+    }
+
+    int start() {
+        int first;
+        first = g.next();
+        return 42;
+    }
+
+    int main() {
+        g = this.body();
+        return g.send(this.start());
+    }
+}

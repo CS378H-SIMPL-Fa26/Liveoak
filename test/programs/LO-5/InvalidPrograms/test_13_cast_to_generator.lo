@@ -1,0 +1,10 @@
+// bad test case
+// expected compile error: E_CAST_TARGET_NOT_CLASS
+
+class Main () {
+    int main() {
+        Main m;
+        m = ((gen int) this);
+        return 0;
+    }
+}

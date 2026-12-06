@@ -1,0 +1,12 @@
+// bad test case
+// expected compile error: E_ARITY_MISMATCH
+
+class Main () {
+    gen int values() { yield 1; }
+
+    int main() {
+        gen int g;
+        g = this.values();
+        return g.next(1);
+    }
+}

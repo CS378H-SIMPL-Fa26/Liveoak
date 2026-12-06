@@ -1,0 +1,12 @@
+// bad test case
+// expected compile error: E_RETURN_IN_GENERATOR
+
+class Main () {
+    int main() {
+        return 0;
+    }
+
+    gen int one() {
+        return 1;
+    }
+}

@@ -18,7 +18,7 @@ is always required:
 - `--tests DIR`: the suite root, the directory holding `LO-2/`, `LO-3/`, ...
   The repository's own programs live under `test/programs` in the same layout.
 
-Compile mode links against the archive `p1-grading-contract.sh` links
+Wasm mode links against the archive `p1-grading-contract.sh` links
 against: `rust/target/wasm32-unknown-unknown/release/liblo_runtime.a` under
 `--runtime`, which defaults to the vendored `runtime/` directory, so after
 `lo-build` (or `cargo build --release --lib --target wasm32-unknown-unknown`
@@ -34,8 +34,11 @@ root. Override it with `--native-runtime-lib FILE` or
 
 Native mode automatically launches the course-based `liveoak-course` Docker
 image on hosts other than x86-64 Linux, before checking local compiler/runtime
-dependencies. Docker must be running; a missing image is built from
-`docker/Dockerfile`. Run from inside the Liveoak repository. The compiler and
+dependencies. Docker must be running. Initialize the runtime submodule before
+the first run so a missing image can be built from `docker/Dockerfile` using
+the repository root as its build context. Run from inside the Liveoak
+repository. For the prebuilt LO-5 suite, see the
+[top-level setup guide](../../SETUP.MD#build-the-docker-image). The compiler and
 runtime build in temporary container directories, and results persist in the
 host output directory. The host still needs OCaml dependencies to start the
 runner through `dune exec`. All selected modes run in the container together.
@@ -50,8 +53,8 @@ The runner finds its tools on PATH and never guesses at their locations:
 | tool | needed for | where it comes from |
 |---|---|---|
 | `liveoakc` | every mode | this repository; `dune exec` adds it |
-| `wasm-ld` | compile mode | LLVM's linker, from the `lld` package of your platform |
-| `wasmrun` | compile mode | `cargo build --release` in `lo-runtime/tools/wasmrun`, then `target/release/` |
+| `wasm-ld` | Wasm mode | LLVM's linker, from the `lld` package of your platform |
+| `wasmrun` | Wasm mode | `cargo build --release` in `lo-runtime/tools/wasmrun`, then `target/release/` |
 | `cc` | native mode | the system C compiler driver; it assembles and links the x86-64 program |
 
 The runner checks the directories, the archive and the tools it needs for the
@@ -74,7 +77,7 @@ cargo build --manifest-path runtime/rust/Cargo.toml --release --lib \
 
 LO_RUNTIME_LIB=/tmp/liveoak-wasm-gc/wasm32-unknown-unknown/release/liblo_runtime.a \
   dune exec -- lo_test_runner --tests test/programs --level LO-4 \
-  --mode check,interpret,compile --no-docker --no-tui --out test-outputs/wasm-gc
+  --mode check,interpret,wasm --no-docker --no-tui --out test-outputs/wasm-gc
 ```
 
 This requires the Wasm tools listed above and Rust's `wasm32-unknown-unknown`
@@ -90,14 +93,15 @@ test's leading comment declares its contract: the return value of a valid
 program, the error code an invalid program must be rejected with, or the exit
 code and stderr text of a program that aborts at runtime. `--level` selects
 levels and `--mode` selects modes; every selected test runs once per selected
-mode, and each such run is one job.
+mode, and each such run is one job. Older commands using `--mode compile`
+still select `wasm`.
 
 | mode | ValidPrograms | InvalidPrograms | RuntimeAbortPrograms |
 |---|---|---|---|
 | `check` | `liveoakc check` exits 0 | exits 1 and names the code on stderr | exits 0 |
 | `interpret` | `liveoakc interpret` exits with the return value (mod 256) and prints the expected output | exits non-zero and names the code | exits with the abort code and writes the text |
-| `compile` | `liveoakc compile -o test.o`, then `wasm-ld` links it against the runtime and `wasmrun` runs it, judged as `interpret` | `liveoakc compile` exits non-zero and names the code; nothing is linked | as `interpret` |
 | `native` | `liveoakc native-compile` links a native executable against the native runtime, then the runner executes it directly, judged as `interpret` | `liveoakc native-compile` exits non-zero and names the code; nothing is run | as `interpret`, using native exit codes |
+| `wasm` | `liveoakc compile -o test.o`, then `wasm-ld` links it against the runtime and `wasmrun` runs it, judged as `interpret` | `liveoakc compile` exits non-zero and names the code; nothing is linked | as `interpret` |
 
 The exit-1 rule for `check` is the grader's: a rejection with any other status
 earns no credit. When the suite provides an input fixture it is fed to the
@@ -166,9 +170,9 @@ test-outputs/
     test.sexp                    the parsed test: level, category contract, fixtures
     check.result.sexp            per mode: verdict, seconds, and each step's exit, stdout, stderr
     interpret.result.sexp
-    compile.result.sexp
     native.result.sexp
-    test_7.wasm                  the linked module, from compile mode
+    wasm.result.sexp
+    test_7.wasm                  the linked module, from Wasm mode
 ```
 
 ## Flags
@@ -179,7 +183,7 @@ test-outputs/
 | `--runtime DIR` | runtime root holding the crate (default `runtime`, the vendored copy) |
 | `--native-runtime-lib FILE` | native runtime archive (default `<runtime>/rust/target/release/liblo_runtime.a`) |
 | `--out DIR` | output directory, wiped each run (default `test-outputs`) |
-| `--mode LIST` | `check`, `interpret`, `compile`, `native`, comma separated (default all) |
+| `--mode LIST` | `check`, `interpret`, `native`, `wasm`, comma separated (default all) |
 | `--level LIST` | `LO-2`, `LO-3`, `LO-4`, `LO-5`, comma separated (default all); LO-5 passes `-lo5` to every `liveoakc` step |
 | `--jobs N` | concurrent jobs (default 4) |
 | `--timeout SECONDS` | per process (default 10) |

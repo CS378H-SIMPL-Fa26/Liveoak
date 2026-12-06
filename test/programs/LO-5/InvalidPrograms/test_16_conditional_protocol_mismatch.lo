@@ -1,0 +1,13 @@
+// bad test case
+// expected compile error: E_CONDITIONAL_TYPE_MISMATCH
+
+class Main () {
+    gen int plain() { ; }
+    gen (int) int withInput() { ; }
+
+    int main() {
+        gen int g;
+        g = (true ? this.plain() : this.withInput());
+        return 0;
+    }
+}

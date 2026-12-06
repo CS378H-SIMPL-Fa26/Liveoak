@@ -1,0 +1,17 @@
+// bad test case
+// expected compile error: E_CONDITIONAL_TYPE_MISMATCH
+
+class Animal () [Animal() { ; }] {}
+class Dog extends Animal () [Dog() { super(); }] {}
+class Cat extends Animal () [Cat() { super(); }] {}
+
+class Main () {
+    gen (Dog) int dogs() { ; }
+    gen (Cat) int cats() { ; }
+
+    int main() {
+        gen (Dog) int g;
+        g = (true ? this.dogs() : this.cats());
+        return 0;
+    }
+}

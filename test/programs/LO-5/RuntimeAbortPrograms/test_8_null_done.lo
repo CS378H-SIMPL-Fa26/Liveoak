@@ -1,0 +1,10 @@
+// runtime abort test case
+// expected exit code: 102
+// expected stderr substring: cannot dispatch done
+
+class Main () {
+    int main() {
+        gen int g;
+        if (g.done()) { return 1; } else { return 0; }
+    }
+}

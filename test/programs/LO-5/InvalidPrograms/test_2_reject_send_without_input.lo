@@ -1,0 +1,14 @@
+// bad test case
+// expected compile error: E_UNKNOWN_METHOD
+
+class Main () {
+    int main() {
+        gen int g;
+        g = this.one();
+        return g.send(5);  // gen int has no input type.
+    }
+
+    gen int one() {
+        yield 1;
+    }
+}

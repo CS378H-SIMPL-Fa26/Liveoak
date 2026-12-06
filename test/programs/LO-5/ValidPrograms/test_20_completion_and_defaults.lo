@@ -1,0 +1,44 @@
+// good test case
+// Fresh, Running, Suspended and Done queries; typed completion and default input.
+// main method return value: 42
+
+class Main (gen bool probe;) [Main() { ; }] {
+    gen bool state() { yield probe.done(); }
+    gen String strings() { yield "x"; }
+    gen Main objects() { yield this; }
+    gen gen int generators() { yield this.empty(); }
+    gen int empty() { ; }
+    gen (bool) bool boolInput() { bool x; x = yield true; yield x; }
+    gen (String) String stringInput() { String x; x = yield "x"; yield x; }
+
+    int main() {
+        gen String s;
+        gen Main o;
+        gen gen int outer;
+        gen int inner;
+        gen (bool) bool b;
+        gen (String) String text;
+        probe = this.state();
+        if (probe.done()) { return 1; } else { ; }
+        if (probe.next()) { return 2; } else { ; }
+        if (probe.done()) { return 3; } else { ; }
+        if ((probe.next() | (!probe.done()))) { return 4; } else { ; }
+        s = this.strings();
+        if ((!(s.next() = "x"))) { return 5; } else { ; }
+        if ((!((s.next() = "") & s.done()))) { return 6; } else { ; }
+        o = this.objects();
+        if ((!(o.next() = this))) { return 7; } else { ; }
+        if ((!((o.next() = null) & o.done()))) { return 8; } else { ; }
+        outer = this.generators();
+        inner = outer.next();
+        if ((!((inner.next() = 0) & inner.done()))) { return 9; } else { ; }
+        if ((!((outer.next() = null) & outer.done()))) { return 10; } else { ; }
+        b = this.boolInput();
+        if ((!b.next())) { return 11; } else { ; }
+        if ((b.next() | b.done())) { return 12; } else { ; }
+        text = this.stringInput();
+        if ((!(text.next() = "x"))) { return 13; } else { ; }
+        if (((!(text.next() = "")) | text.done())) { return 14; } else { ; }
+        return 42;
+    }
+}

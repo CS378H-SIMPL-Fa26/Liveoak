@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# CS 378H course environment.
 # Build from the repository root:
-# docker build --platform=linux/amd64 -t liveoak-course docker/
+# docker build --platform=linux/amd64 -f docker/Dockerfile -t liveoak-course .
 # AMD64 is required for the native backend, including on Apple Silicon.
 FROM --platform=linux/amd64 debian:bookworm-slim AS course
 
@@ -24,14 +23,18 @@ RUN curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${Z
     && ln -s "/opt/zig-linux-x86_64-${ZIG_VERSION}/zig" /usr/local/bin/zig \
     && zig version
 
-ARG WASMRUN_GIT=https://github.com/CS378H-Master/lo-runtime
-RUN cargo install --git "${WASMRUN_GIT}" wasmrun --root /usr/local \
-    && command -v wasmrun
-
 WORKDIR /work
 
-# Liveoak additions: OCaml matches dune-project; the optional runner needs
-# Lwt, lambda-term and zed in addition to the compiler's dependencies.
+FROM course AS runtime-build
+COPY runtime/rust/ /src/runtime/rust/
+COPY runtime/tools/wasmrun/ /src/runtime/tools/wasmrun/
+RUN cargo build --locked --release --lib --target-dir /build/runtime \
+        --manifest-path /src/runtime/rust/Cargo.toml \
+    && cargo build --locked --release --lib --target-dir /build/runtime \
+        --manifest-path /src/runtime/rust/Cargo.toml --target wasm32-unknown-unknown \
+    && cargo build --locked --release --target-dir /build/host \
+        --manifest-path /src/runtime/tools/wasmrun/Cargo.toml
+
 FROM course AS liveoak
 RUN apt-get update && apt-get install -y --no-install-recommends \
         opam m4 pkg-config unzip bubblewrap libgmp-dev \
@@ -43,5 +46,23 @@ RUN opam init --disable-sandboxing --bare -y \
         core core_unix ppx_let lwt lambda-term zed \
         ppx_sexp_conv ppx_compare ppx_enumerate
 
+COPY --from=runtime-build /build/runtime/release/liblo_runtime.a /opt/liveoak/native/liblo_runtime.a
+COPY --from=runtime-build /build/runtime/wasm32-unknown-unknown/release/liblo_runtime.a /opt/liveoak/wasm/liblo_runtime.a
+COPY --from=runtime-build /build/host/release/wasmrun /usr/local/bin/wasmrun
+ENV LO_NATIVE_RUNTIME_LIB=/opt/liveoak/native/liblo_runtime.a \
+    LO_RUNTIME_LIB=/opt/liveoak/wasm/liblo_runtime.a
+
+COPY dune-project liveoak.opam ./
+COPY bin/ bin/
+COPY lib/ lib/
+COPY test/conformance/ test/conformance/
+RUN opam exec --switch=liveoak -- dune build --profile release \
+        ./bin/main.exe ./bin/lo_test_runner.exe \
+    && install _build/default/bin/main.exe /usr/local/bin/liveoakc \
+    && install _build/default/bin/lo_test_runner.exe /usr/local/bin/lo_test_runner \
+    && rm -rf _build
+
+COPY test/programs/ test/programs/
+
 ENTRYPOINT ["opam", "exec", "--switch=liveoak", "--"]
-CMD ["bash"]
+CMD ["lo_test_runner", "--tests", "test/programs", "--level", "LO-5", "--mode", "check,interpret,native,wasm", "--no-docker", "--no-tui", "--out", "/results/p5"]

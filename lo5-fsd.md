@@ -5,18 +5,55 @@
 Ravi Tej Guntuku, Arnav Jain, Emily Liang, Abhinav Peri, Oleg Pittman,
 and Noah Schell.
 
-**Revised:** November 13, 2026.
-
 ## 1. Feature overview
 
-A method with return type `gen T` is a *generator*: its body produces a lazy
-sequence of `T` values with `yield`, suspending after each and resuming on
-demand. With return type `gen (S) T` it is a *coroutine*: each
-`x = yield e;` also receives an `S` from the consumer's `send`. LO-4 can only
-express this with a hand-written class that stores its loop position in
-fields; a generator is written as the loop itself. Example:
-`gen int range(int lo, int hi)` is a `while` loop containing `yield i;`, and
-the caller drains it with `x = g.next(); while ((! g.done())) { … x = g.next(); }`.
+Enable LO-5 with `liveoakc COMMAND -lo5 FILE`. A method declared
+`gen T` lazily yields values of type `T`. A method declared `gen (S) T`
+can also receive values of type `S` when it resumes. Calling either kind of
+method creates a fresh generator without running its body.
+
+```text
+class Main () {
+    gen int range(int end) {
+        int i;
+        i = 0;
+        while ((i < end)) {
+            yield i;
+            i = (i + 1);
+        }
+    }
+
+    gen (int) int echo() {
+        int sent;
+        sent = yield 0;
+        yield sent;
+    }
+
+    int main() {
+        gen int g;
+        gen (int) int e;
+        int value, sum;
+
+        e = this.echo();
+        value = e.next();    // First yield: 0.
+        value = e.send(7);   // Assigns 7 to sent, then yields 7.
+
+        g = this.range(5);
+        value = g.next();
+        while ((!g.done())) {
+            sum = (sum + value);
+            value = g.next();
+        }
+        return sum;
+    }
+}
+```
+
+A resume runs synchronously until the generator yields or finishes. Each
+call creates its own generator state and aliases share that state.
+Suspension is limited to `yield` statements in the generator's own method
+body. LO-5 supplies no stackful suspension, implicit scheduler, or
+generator-specific debugger support.
 
 ## 2. Reference design
 
@@ -88,23 +125,26 @@ but is `E_CAST_TARGET_NOT_CLASS`, and a `gen` operand is
 unchanged. A method name on a `gen` receiver that no rule above types is
 `E_UNKNOWN_METHOD`.
 
+Compile-time violations are reported on stderr with the following codes.
+
 | Condition | Code |
 |-----------|------|
-| `gen void` or `gen (void) T` | `E_GEN_OF_VOID` (new) |
-| `yield` outside a `gen` method (incl. constructors) | `E_YIELD_OUTSIDE_GENERATOR` (new) |
-| `yield e;` with `e`'s type not $\le$ `T` | `E_YIELD_TYPE_MISMATCH` (new) |
-| `x = yield e;` in a plain `gen T` method | `E_RECEIVE_WITHOUT_INPUT` (new) |
-| `return e;` in a `gen` body | `E_RETURN_IN_GENERATOR` (new) |
-| generator call, `g.next()` or `g.send(a)` as a statement | `E_NONVOID_CALL_AS_STATEMENT` |
-
-**Example pair.** The first program is well-formed; the second is rejected
-with `E_YIELD_OUTSIDE_GENERATOR` (test 9). Its `return 0;` rules out
-`E_RETURN_MISSING` as the cause.
-
-```text
-class Main() { gen int values() { yield 1; }            int main() { return 0; } }
-class Main() { int values()     { yield 1; return 0; }  int main() { return 0; } }
-```
+| `gen void` or `gen (void) T`, including nested types | `E_GEN_OF_VOID` |
+| `yield` outside a generator method, including in a constructor | `E_YIELD_OUTSIDE_GENERATOR` |
+| Yield operand incompatible with the declared output type | `E_YIELD_TYPE_MISMATCH` |
+| `x = yield e;` in a plain `gen T` method | `E_RECEIVE_WITHOUT_INPUT` |
+| Sent value cannot be assigned to the receive target | `E_ASSIGN_TYPE_MISMATCH` |
+| `return e;` anywhere in a generator body | `E_RETURN_IN_GENERATOR` |
+| Discarding a generator call or protocol operation as a standalone statement | `E_NONVOID_CALL_AS_STATEMENT` |
+| Calling `send` on a plain generator or using an unknown protocol method | `E_UNKNOWN_METHOD` |
+| Wrong number of arguments to a protocol method | `E_ARITY_MISMATCH` |
+| Wrong argument type for `send` | `E_ACTUAL_TYPE_MISMATCH` |
+| Assignment that violates input or output variance | `E_ASSIGN_TYPE_MISMATCH` |
+| Conditional branches with no common generator type | `E_CONDITIONAL_TYPE_MISMATCH` |
+| Equality between incomparable generator types | `E_BINOP_TYPE_MISMATCH` |
+| Override that changes a generator method's signature | `E_OVERRIDE_SIGNATURE_MISMATCH` |
+| Cast with generator target or operand | `E_CAST_TARGET_NOT_CLASS` or `E_CAST_SOURCE_NOT_CLASS` |
+| Applying `instanceof` to a generator | `E_INSTANCEOF_SOURCE_NOT_CLASS` |
 
 ## 5. Dynamic semantics
 
@@ -126,6 +166,31 @@ abort with 102.
   except that Fresh runs the body from its start instead of aborting.
 - **`g.done()`.** `true` iff Done. Runs nothing.
 
+**Completion and defaults.** The last yield still leaves the generator
+Suspended. The next resume that reaches the end returns the declared output
+type's default and sets Done. Even an empty generator starts Fresh and reaches
+Done on its first `next()`. Defaults are `0` for `int`, `false` for `bool`,
+`""` for `String`, and `null` for class and generator types. Use `done()`
+after resuming to distinguish completion from yielding a default-valued item.
+A value sent to a plain `yield e;` in a coroutine is ignored.
+
+**Call evaluation and errors.** Generator factories and `send` evaluate the
+receiver and then the arguments, left to right, before checking for a null
+receiver. `send` checks the receiver's state after evaluating its argument,
+so that argument can itself start the generator. `done()` works in every
+non-null state, including Running, and returns true only in Done.
+
+| Runtime condition | Exit status | Stderr contains |
+| --- | --- | --- |
+| Dispatch on a null receiver | 102 | `cannot dispatch METHOD` |
+| `next` or `send` on Done | 103 | `generator is exhausted` |
+| `next` or `send` on Running | 104 | `generator is already running` |
+| `send` on Fresh | 105 | `cannot send to an unstarted generator` |
+
+Compiled WebAssembly writes the diagnostic and traps. The matching
+`wasmrun` host returns the exit status above, so one conformance fixture
+checks both the exit status and diagnostic on every execution path.
+
 The body's side effects occur only inside `next` and `send`, up to and
 including evaluation of the returned `yield` operand. Given
 `gen int one() { out.print_string("a"); yield 1; out.print_string("b"); }`,
@@ -134,8 +199,8 @@ prints `ax1b`: the `b` is printed by the second `next`, which returns 0 and
 sets Done.
 
 **Other effects.** Field reads in the body see values at resume time;
-formals and locals are private to each generator. Creation does one
-`lo_alloc`; suspending and resuming allocate nothing. `return` is illegal
+formals and locals are private to each generator. Compiled creation allocates one frame; suspension and resumption themselves
+do not allocate. The resumed body can allocate normally. `return` is illegal
 (§4), so a body finishes only by running off its end.
 
 ### Formal execution rules
@@ -271,13 +336,13 @@ $$\frac{C\in\{\mathsf{null}.m(\bar v),\ \operatorname{next}(\mathsf{null}),\
 | Lexer | minor | `gen`, `yield` at LO-5 |
 | Parser | minor | P17, P54, P55 |
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
-| Interpreter | done | runs `yield` directly with OCaml effects (#49) |
+| Interpreter | substantial | runs `yield` directly with OCaml effects |
 | LOIR lowering | minor | generator constructs, a `Suspend` terminator |
 | Generator pass | **substantial** | LOIR→LOIR: frame classes, factories, resume functions; see below |
-| WASM codegen | **high** | consume LOIR instead of DAST; Ramsey structuring, irreducibility repair; see below |
+| Wasm codegen | substantial | structures LOIR control flow and repairs irreducible loops |
 | Native: isel, MIR liveness, linear scan, frames | none | the pass emits ordinary functions and classes |
-| Shared runtime | minor | abort helpers for exits 103–105, provisional until agreed with Group 3 and recorded in `lo-testing/error-codes.md` (ABI §3.8); GC unchanged |
-| DWARF, debugger | none | not promised |
+| Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); the collector traces generator frames as ordinary objects |
+| DWARF, debugger | out of scope | generator types and suspended frames are outside the debugger's documented support |
 
 **Where the transformation runs.** On LOIR, between DAST lowering and both
 backends. LOIR is a CFG, so suspending ends a block, resuming jumps to the
@@ -287,9 +352,7 @@ only save every local.
 
 **The interpreter.** `interpret -lo5` runs `yield` on DAST with OCaml
 effects, storing the captured continuation (§5's $K$) in the generator. It
-shares no code with the pass, so it is our reference implementation: every
-§7 test runs on it and on both targets, and a mismatch implicates the pass
-or a backend.
+shares no code with the pass, so it is the semantic reference for comparing the two compiled targets.
 
 **Native-lowering sketch.**
 
@@ -309,13 +372,12 @@ clash with user names). `lo.gen` has int
 fields `state` (0 = Fresh, so a zeroed allocation starts Fresh) and `pc`,
 and one vtable slot, `resume(input)`; plain generators pass a dummy input
 so every resume has one signature, as WASM's `call_indirect` requires.
-`lo.gen.C.m` adds fields for the receiver, formals, locals and receive vars: all
-of them in the baseline, only those live into some resume block once
-liveness lands. The classes join the program's class list, so
+`lo.gen.C.m` holds the captured receiver and arguments needed at entry, and saves
+locals needed at a suspension's resume block. The classes join the program's class list, so
 descriptors, vtables and pointer-offset tables are emitted as usual.
 
 *Factory.* The original method keeps its symbol and vtable slot, so
-dispatch and overriding (test 8) are unchanged. It allocates `lo.gen.C.m`,
+dispatch and overriding (Valid 6 in §7) are unchanged. It allocates `lo.gen.C.m`,
 stores the receiver and formals, and returns the frame. Local fields stay
 zeroed: the original entry block, which only the first resume runs,
 already sets each local to its default.
@@ -331,7 +393,8 @@ receive var, if any, and jumps to the block.
 registers or stack homes from linear scan, rooted by the existing
 shadow-stack machinery. Across a suspension, only in frame fields: each
 `Suspend` stores the vars live into its resume block, writes `pc` and
-`state = Suspended`, and returns `value`, and the stub reloads them. No
+`state = Suspended`, and returns `value`. The stub reloads them. Pointer slots no longer
+needed at the suspension are cleared so they do not retain dead objects. No
 temp crosses a suspension (§2), so a suspended generator holds no stack
 address or register. `Ret None`
 becomes completion: `state = Done`, null every pointer field (§5's
@@ -347,8 +410,7 @@ collector-independent. LOIR offsets are logical indices, so the moving
 collector never sees an interior pointer, and Safepoint spills and
 reloads the frame pointer across calls like any root.
 
-**LOIR-to-WASM control flow.** WASM stays a committed target. Its emitter,
-which reads DAST today, is rewritten to consume the post-pass LOIR. Vars and temps become WASM locals, pointer-typed ones
+**LOIR-to-Wasm control flow.** The Wasm emitter consumes post-pass LOIR. Vars and temps become WASM locals, pointer-typed ones
 rooted in the shadow stack at calls as now. Structured control comes from
 Ramsey's translation ("Beyond Relooper", ICFP 2022), driven by the
 dominator tree (Cooper, Harvey and Kennedy) and `Loir_cfg`'s reverse
@@ -367,50 +429,37 @@ predecessor sets. Only loops containing a `yield` pay for this dispatch.
 Field offsets follow the WASM ABI. On
 WASM, the 103–105 helpers write their message, then trap.
 
-## 7. Test plan
+## 7. Conformance coverage
 
-1. `range(0, 5)` drained by `next`/`done`; `main` returns the sum → exit 10.
-2. The §5 program → `ax1b`.
-3. Infinite Fibonacci whose body first prints `start`; `main` prints `made`,
-   takes 10 → `made start 0 1 1 2 3 5 8 13 21 34`.
-4. Symmetric transfer: `ping` and `pong`, each wrapped in a `Task ( gen Task g; )`
-   and yielding the other's `Task`, run by
-   `while ((! (t = null))) { t = t.step(); }` → `ping pong ping pong`.
-5. A `gen String` that keeps a class-typed local and grows `s = (s + "a")`
-   across 10,000 yields, on a heap small enough that every allocation
-   collects; `main` compares the last value with `("a" * 10000)` → exit 1.
-6. Running total `gen (int) int acc()`, whose loop is
-   `x = yield total; total = (total + x);`: `next()`, `send(5)`, `send(3)`
-   return `0`, `5`, `8`; `main` returns the last → exit 8.
-7. Variance: two `Dog`s drained through a `gen Animal`, then
-   `(false ? dogs() : cats())`, calling `speak()` → `woof woof meow meow`; a
-   `gen (Animal) int` used as a `gen (Dog) int` sums sent `Dog`s' `legs()` → exit 8.
-8. `B` overrides `A`'s `gen int items()` (`1 2` vs. `3 4`), drained through an
-   `A` variable → `3 4`; a `gen gen int` yielding `range(0, 2)` and
-   `range(5, 7)` → `0 1 5 6`; recursive `countdown(3)` (yield `n`, then drain
-   `countdown(n - 1)`) → `3 2 1`.
-9. **Compile errors:** `yield` in an `int` method → `E_YIELD_OUTSIDE_GENERATOR`;
-   `yield "s";` in a `gen int` → `E_YIELD_TYPE_MISMATCH`; `x = yield 1;` in a
-   `gen int` → `E_RECEIVE_WITHOUT_INPUT`; `gen Animal` to `gen Dog` →
-   `E_ASSIGN_TYPE_MISMATCH`.
-10. **Runtime aborts:** `next()` after Done → exit 103; a generator whose body
-    calls its own `next()` through a field → exit 104; `send(1)` before the
-    first `next()` → exit 105.
+The [LO-5 program suite](test/programs/LO-5/) contains
+[valid programs](test/programs/LO-5/ValidPrograms/),
+[invalid programs](test/programs/LO-5/InvalidPrograms/), and
+[runtime aborts](test/programs/LO-5/RuntimeAbortPrograms/).
+The [README](README.md#run-the-p5-feature-tests) gives the runner command.
+Test numbers below correspond to the filenames within each category.
 
-## 8. Scope-cut plan
+| Semantics | Category and cases |
+| --- | --- |
+| Drain a range and distinguish its final yield from completion | Valid 1 and 20 |
+| Lazy body, eager actuals, and receiver fields read at resume time | Valid 2, 3, and 19 |
+| Cooperative scheduling, nested generators, recursion, and virtual dispatch | Valid 4, 6, 16, and 17 |
+| `send`, default input, ignored input, receive into a local or field, and argument evaluation before state validation | Valid 5, 8, 13, 14, 20, and 21 |
+| Live references survive suspension, and dead saved pointers are released | Valid 7, 9, and 15. Use the README's 48,000-byte native heap for the reclamation assertion in Valid 15. |
+| Covariant output, contravariant input, joins, independent frames, and reference identity | Valid 10 and 18 |
+| Resume into nested loops and through distinct yield sites | Valid 11 and 12 |
+| All generator-specific diagnostic codes and the affected ordinary type checks in §4 | Invalid 1–22 |
+| Null factory receiver or null protocol receiver, including argument effects before the check | Runtime abort 4, 7, 8, and 11 |
+| Exhausted, re-entrant, or unstarted resume | Runtime abort 1–3, 5–6, and 9–10 |
 
-**Minimum:** `gen int`, `gen bool`; `yield` anywhere in a body;
-`next`/`done` on both native and WASM; aborts 103 and 104; tests 1-3 and 5
-(5 reduced), 9 and 10 without their `send` and class-typed cases. Target
-coverage is retained. Cuts, in order:
+## 8. Delivered scope
 
-1. **Frame-size optimization.** Retain all locals and parameters rather than
-   minimizing saved fields with suspension liveness. Semantics and tests stay
-   unchanged.
-2. **`send` and `gen (S) T`.** P17 stays unmodified; test 6, test 7's input
-   half, test 9's receive case and exit 105 drop.
-3. **Class-typed and nested `gen`.** `T` is `int`, `bool` or `String`; tests 4
-   and 7, test 8's `gen gen int` case and test 9's last case drop.
+The original fallback plan would have kept full frames, then cut `send`,
+then limited yield types if time ran short. The submission retains all
+three parts of the intended feature: liveness-based frame saving,
+bidirectional coroutines, and reference and nested generator types. The
+interpreter and both compiled targets support the same protocol.
+Generator-specific debugging was outside the original scope and remains
+outside this release.
 
 ## 9. Team member roles
 
@@ -424,18 +473,3 @@ coverage is retained. Cuts, in order:
 - Ravi Tej Guntuku: WASM values/rooting and cross-target integration tests.
 - Emily Liang: liveness on the LOIR CFG to minimize saved frame fields,
   with all-fields frame layout as the baseline.
-
-## 10. Risk register
-
-1. **Lost state across yields.** Mitigation: bring up a two-yield generator
-   with every local saved, inspecting the transformed LOIR, and diff every
-   compiled run against the effects interpreter. Then add yields in
-   loops and branches, independent instances, `send`, completion, every
-   abort, and small-heap tests that collect while frames hold pointers.
-2. **The LOIR-to-WASM rewrite delays integration.** Mitigation: bring
-   Ramsey's translation up on the existing LO-4 programs, all reducible,
-   comparing every run against native; then add the irreducibility repair
-   and test it on yields in nested loops.
-3. **Schedule conflicts and integration bottlenecks.** Mitigation: fix the
-   frame layout and resume interface before parallel work starts and land the
-   minimal generator on both targets before `send` and liveness.

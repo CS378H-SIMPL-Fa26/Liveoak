@@ -1,19 +1,19 @@
 open Core
 
-type t = Check | Interpret | Compile | Native [@@deriving equal, compare, sexp]
+type t = Check | Interpret | Native | Wasm [@@deriving equal, compare, sexp]
 
-let all = [ Check; Interpret; Compile; Native ]
+let all = [ Check; Interpret; Native; Wasm ]
 
 let name = function
   | Check -> "check"
   | Interpret -> "interpret"
-  | Compile -> "compile"
   | Native -> "native"
+  | Wasm -> "wasm"
 
 let of_string s =
   match String.lowercase s with
   | "check" -> Check
   | "interpret" -> Interpret
-  | "compile" -> Compile
   | "native" -> Native
-  | _ -> failwithf "unknown mode %S (check|interpret|compile|native)" s ()
+  | "wasm" | "compile" -> Wasm
+  | _ -> failwithf "unknown mode %S (check|interpret|native|wasm)" s ()

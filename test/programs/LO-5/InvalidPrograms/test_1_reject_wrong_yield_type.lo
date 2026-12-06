@@ -1,0 +1,12 @@
+// bad test case
+// expected compile error: E_YIELD_TYPE_MISMATCH
+
+class Main () {
+    int main() {
+        return 0;
+    }
+
+    gen int one() {
+        yield true;  // The generator promises to yield int values.
+    }
+}

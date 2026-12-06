@@ -2,293 +2,94 @@
 
 Group 1: Ravi Tej Guntuku, Arnav Jain, Emily Liang, Abhinav Peri, Oleg Pittman, Noah Schell
 
-## Install
+P5 adds stackless generators and coroutines to LiveOak. The compiler supports
+them in the interpreter, on x86-64 Linux, and on WebAssembly. Use `-lo5` to
+enable the syntax. The [LO-5 FSD](lo5-fsd.md) specifies the language and links
+its rules to the bundled tests.
 
-The course runtime is the `lo-runtime` submodule at `runtime`; clone with
-`--recursive`, or run `git submodule update --init` in an existing checkout.
-Then run these commands from the repository root in an opam switch using OCaml
-5.4.0 (the version required by `dune-project`):
+## Run the P5 feature tests
 
-```sh
-opam install . --deps-only
-eval "$(opam env)"
-dune build bin/main.exe
-```
-
-The dependency installation uses the selected switch; it does not create a
-project switch. To build and use the conformance runner as well, install its
-additional dependencies, which are not declared in the package metadata:
+Build the image as `liveoak-course:p5` using [SETUP.MD](SETUP.MD), then run:
 
 ```sh
-opam install lwt lambda-term zed ppx_sexp_conv ppx_compare ppx_enumerate
-dune build
+docker run --rm --platform=linux/amd64 liveoak-course:p5
 ```
 
-Without those dependencies, plain `dune build` can fail with
-`liveoak_test_runner ... hidden (optional with unavailable dependencies)`.
-The explicit compiler target above does not require the runner.
+The default command runs all 54 LO-5 cases in `check`, `interpret`,
+`native`, and `wasm` modes. The image prints the summary to the
+terminal. After the checks pass, you can [replace the old image tag](SETUP.MD#replace-the-old-image).
+To save the report on the host, see [SETUP.MD](SETUP.MD#build-the-docker-image).
 
-Alternatively, `nix develop` (or direnv via `.envrc`) provides the development
-shell, including the runner dependencies and Wasm tools. Its `lo-runtime`
-input uses GitHub SSH and requires access to that repository.
-
-Once the project is building, see `test/conformance/README.md` for a useful 
-test runner.
-
-## LO-5 generators
-
-`interpret -lo5` runs generators and coroutines; `lo5-fsd.md` gives their
-semantics.
+## Open a compiler shell
 
 ```sh
-dune exec -- liveoakc interpret -lo5 test/programs/LO-5/ValidPrograms/test_1_range_sum.lo  # exit 10
+docker run --rm -it --platform=linux/amd64 liveoak-course:p5 bash
 ```
 
-`compile`, `asm` and the native commands take `-lo5` too: a LOIR-to-LOIR
-pass turns each generator into ordinary classes and functions before either
-backend runs. The LO-5 programs under `test/programs/LO-5` check every target
-against what the interpreter prints:
+The shell starts in `/work` with the test programs and the tools on
+`PATH`. To compile your own files, add `-v "$PWD:/input:ro"` before the
+image name and refer to them under `/input` inside the shell.
+
+## Compile and run a P5 program
+
+Use the bundled dining philosophers program and its five-philosopher input
+on either target. The program first reports a deadlock when each philosopher
+takes the left fork first. It then tries taking the lower-numbered fork
+first, prints each meal, and ends with `Everyone ate` and exit status **0**.
 
 ```sh
-dune exec -- lo_test_runner --tests test/programs --level LO-5 --no-docker --no-tui
+src=test/programs/LO-5/ValidPrograms/test_16_dining_philosophers.lo
+input="${src%.lo}.input.txt"
+out=/tmp/liveoak-example
+mkdir -p "$out"
+liveoakc check -lo5 "$src"
 ```
 
-## Course Docker environment
-
-From a working host OCaml installation, native tests automatically use Docker
-on macOS and ARM hosts:
+**x86-64 Linux**
 
 ```sh
-dune exec -- lo_test_runner --tests ../lo-testing --level LO-3,LO-4 --mode native --no-tui
+liveoakc native-compile -lo5 "$src" -runtime-lib "$LO_NATIVE_RUNTIME_LIB" \
+  -o "$out/dining_philosophers" &&
+  "$out/dining_philosophers" < "$input"
+echo "Exit status: $?"
 ```
 
-Start Docker first. LO-Runner builds `liveoak-course` if it is missing, builds
-the current source and runtime inside it, and saves results to the host's
-`test-outputs/` (or `--out`). Use `--docker` to force this on x86-64 Linux,
-`--no-docker` to run locally, or `--docker-image IMAGE` for another compatible
-image. Explicit runtime archives must already target Linux/AMD64; otherwise
-the runner builds the runtime automatically. Run from inside this repository.
-The whole selected mode list runs inside Docker when native mode triggers it.
-
-`docker/Dockerfile` includes the course environment from
-`lo-testing/docker/Dockerfile`, followed by the OCaml 5.4.0 compiler and
-LO-Runner dependencies. Build and run from the Liveoak repository root:
+**WebAssembly**
 
 ```sh
-docker build --platform=linux/amd64 -t liveoak-course docker/
-docker run --rm -it --platform=linux/amd64 \
-  -v "$PWD":/work \
-  -v "$PWD/../lo-testing":/suite:ro \
-  --mount type=volume,src=liveoak-course-build,dst=/work/_build,volume-nocopy \
-  --mount type=volume,src=liveoak-course-runtime,dst=/work/runtime/rust/target,volume-nocopy \
-  liveoak-course bash -c '
-    cargo build --manifest-path runtime/rust/Cargo.toml --release --lib &&
-    dune build @install &&
-    dune exec -- lo_test_runner \
-      --tests /suite --level LO-3,LO-4 --mode native \
-      --native-runtime-lib runtime/rust/target/release/liblo_runtime.a \
-      --no-tui
-  '
+liveoakc compile -lo5 "$src" -o "$out/dining_philosophers.o" &&
+  wasm-ld --no-entry --export=lo_entry --allow-undefined \
+    "$out/dining_philosophers.o" "$LO_RUNTIME_LIB" \
+    -o "$out/dining_philosophers.wasm" &&
+  wasmrun "$out/dining_philosophers.wasm" < "$input"
+echo "Exit status: $?"
 ```
 
-The named volumes keep Linux build artifacts separate from macOS artifacts
-and the host Dune build lock. On Apple Silicon, enable Docker Desktop's
-Rosetta emulation. Use `--tests /work/test/programs` for repository regression
-tests. The course image build needs access to the `WASMRUN_GIT` repository;
-an accessible course-provided mirror can be selected with
-`--build-arg WASMRUN_GIT=URL`. Do not put credentials in that URL.
+For the reference interpreter, run `liveoakc interpret -lo5 "$src" < "$input"`.
+On normal completion, the shell reports the low eight
+bits of `Main.main()`'s return value. Compile-time rejection from `check`
+exits 1 and prints an `E_...` code to stderr. Runtime errors print their
+diagnostic to stderr and exit with a numbered status. On Wasm the guest
+traps and the bundled `wasmrun` maps that trap to the corresponding status.
 
-## Architecture
+## liveoakc options
 
-- `lib/support/`: library `liveoak_support`, the kernel every layer sees;
-  depends on nothing in this project.
-  - `pass`: named-pass framework (`--dump-after` / `--dump-on-error` /
-    `--stop-after`).
-  - `diag` / `error_code`: diagnostics carrying the official conformance
-    error codes; exceptions inside the libraries, `result` at the boundary.
-  - `sexp`: s-expression builder every IR `dump` renders through.
-  - `loc`, `nonempty`.
-- `lib/frontend/`: library `liveoak_frontend`; depends on `support` only.
-  Text in, surface `Ast` out.
-  - `lexer`; pull-based (tokens on demand), line-only locations,
-    `peek`/`peek2` lookahead.
-  - `parser`: recursive descent; produces the surface `Ast` for the LO-4
-    program shape, a sequence of classes with inheritance. Programs from earlier levels are
-    written as an `int main()` inside `class Main`.
-  - `ast`: surface AST; `ast_printer` renders its s-expression dump.
-  - `pretty`: re-emits class-shaped LO source, including inheritance,
-    for round-trip checking through the parser.
-- `lib/sema/`: library `liveoak_sema`; depends on `support` and `frontend`
-  (for `Ast`), never on the lexer or parser. One module per phase of the
-  error-code taxonomy.
-  - `wellformed`: the well-formedness phase (`Ast -> Ast`).
-  - `inherit`: the inheritance-check phase (`Ast -> Ast`): parents exist and
-    form a forest, no field shadowing, invariant overrides, constructor
-    sections in inheriting classes, and every `super` form has a target.
-  - `resolve` / `symtab`: name resolution (`Ast -> Ast * Symtab.t`).
-  - `typecheck` / `typed_ast`: type checking (`Ast * Symtab.t -> Typed_ast`).
-    The typed tree carries a type on every expression, a frame slot on every
-    variable, monomorphic operators, and per-method hoisted locals; the
-    symbol table is consumed here.
-  - `entrypoint`: verifies `Main` declares `int main()` and has a
-    zero-argument constructor.
-- `lib/ir/`: library `liveoak_ir`; `Layout` computes the shared execution
-  structure from the checked typed AST. Each class has its ancestor chain,
-  effective fields in index order, vtable in slot order, and declared method
-  and constructor bodies. Parents are processed first regardless of source
-  order. Overrides replace an inherited slot; new methods append. The pass
-  returns the unchanged typed AST together with the layout. Body lookup and
-  entry-point references are also available through this table. Target byte
-  offsets and object sizes belong to the backend ABI, not this pass.
-- `lib/interp/`: library `liveoak_interp`; executes the checked program
-  with a tree-walking interpreter, using `Layout` for field allocation,
-  subtype checks, virtual dispatch, body lookup, and the entry point. Each call gets a fresh slot-indexed frame,
-  while statement execution propagates normal, break, and return control flow.
-- `lib/backend/`: library `liveoak_backend`, with qualified target namespaces.
-  - `wasm/`: `Wasm.Emit.program` lowers LOIR to `Wasm.Assembly.t`.
-    `Assembly` describes and formats relocatable Wasm objects; `Frame`,
-    `Abi_constants`, and `Skeleton` supply frame handling, runtime layouts,
-    and shared declarations/helpers. CFG repair removes
-    irreducible loops before dominator-based structured control emission.
-  - `native/`: `Native.program` lowers LOIR to Intel-syntax x86-64 assembly.
-    `Register` and `X86` provide typed register views and assembly emission;
-    `Abi` defines native conventions; `Frame` assigns stack homes; `Support`
-    emits static data and runtime adapters; `Emit` lowers LOIR functions.
-    Scalar and pointer allocation use linear scan; GC safepoints synchronize
-    pointer registers with shadow-stack roots. Calls follow System V AMD64 conventions.
-  See `lib/backend/README.md` for module boundaries and runtime contracts.
-- `bin/main.ml`: the `liveoakc` CLI (`Core.Command`); the only place the
-  whole pipeline is assembled. The conformance runner also uses external
-  libraries, including Lwt and lambda-term.
-- `test/`: cram tests + corpus (`examples/lo0` through `examples/lo4`, each
-  with an `-errors` sibling) and unit-test binaries for the lexer, the pass
-  framework, and name resolution. Earlier-level examples are wrapped in
-  `class Main`.
+Run `liveoakc help` for the command list or `liveoakc COMMAND -help` for a
+command's options. LO-4 is the default. Pass `-lo5` (also `--lo5`) after the
+subcommand on every invocation that processes LO-5 source.
 
-## Usage
+| Command | Use |
+| --- | --- |
+| `check -lo5 FILE` | Parse and type-check without running the program. |
+| `interpret -lo5 FILE` | Execute with the interpreter. |
+| `loir -lo5 FILE` | Emit LOIR for inspection. |
+| `native-asm -lo5 FILE` | Emit GNU assembler Intel-syntax x86-64 assembly to stdout. |
+| `native-compile -lo5 FILE -runtime-lib ARCHIVE -o EXE` | Assemble and link an x86-64 executable. |
+| `asm -lo5 FILE` | Emit Wasm assembly to stdout. |
+| `compile -lo5 FILE -o OBJ` | Produce a relocatable Wasm object for linking. |
 
-```
-dune exec liveoakc -- <command> [FILE]          # FILE omitted or '-' = stdin
-
-lex        dump tokens, one LINE<TAB>TOKEN per line
-parse      print the AST as s-expressions
-print      pretty-print back to LO source
-roundtrip  parse -> print -> parse; silent iff ASTs match
-check      run the pipeline (parse, wellformed, inherit, resolve, typecheck,
-           entrypoint, layout)
-
-           [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
-interpret  run the pipeline and execute the checked LO-4 program
-           [-dump-after PASS ...] [-dump-on-error] [-stop-after PASS]
-asm        run the pipeline and print WebAssembly assembly (.s) for clang
-compile    as asm, then assemble with clang: -o FILE names the relocatable
-           object
-loir       lower the checked program and print three-address LOIR
-native-asm emit Intel-syntax x86-64 assembly
-native-compile  assemble and link a native executable; requires -o FILE and
-                -runtime-lib FILE
-```
-
-The CLI is built on `Core.Command` (see `bin/main.ml`); `liveoakc help`
-lists everything. The pipeline flags also apply to `asm` and `compile`;
-`-dump-after all` dumps every stage to stderr, while assembly goes to stdout.
-For example, inspect a four-level inheritance program:
-
-```sh
-dune exec liveoakc -- asm -dump-after all \
-  test/programs/LO-4/ValidPrograms/test_2_hierarchy_dispatch.lo \
-  2>&1 | less
-```
-
-Inside the course's x86-64 Linux container, a native executable can be built
-against the native runtime archive with:
-
-```sh
-dune exec liveoakc -- native-compile program.lo -o program \
-  -runtime-lib runtime/rust/target/release/liblo_runtime.a
-```
-
-Pass `-g` to `native-asm` or `native-compile` for native debugging.
-The compiler emits DWARF 5 types, class inheritance and field offsets, stable
-frame-relative locations for named variables, and unwind rules for every
-function. The line table marks executable statements, loop conditions, and
-prologue ends after the initial stack homes are populated.
-
-For `interpret`, the program's signed 32-bit result is passed to the host as
-the process exit status (so the operating system may expose only its low eight
-bits). Runtime aborts print their specified message to stderr.
-
-Other exit codes: `0` ok, `1` compile error (diagnostic on stderr as
-`file:line: error[E_CODE]: message`) or bad command line, `2` unreadable
-input.
-
-## The WebAssembly back end
-
-`liveoakc compile` emits the program as one relocatable `wasm32-unknown-unknown`
-object with unresolved references to the runtime's entry points; `clang` (on
-PATH, with the WebAssembly target) does the encoding. The dev shell (`nix
-develop`, or direnv) provides `clang`, `wasm-ld`, `cargo` with the wasm32
-target, and `wasmrun`, the course host harness, built from `lo-runtime`'s
-flake. Build the runtime archive once from the submodule's crate:
-
-```sh
-( cd runtime/rust && cargo build --release --lib --target wasm32-unknown-unknown )
-# -> runtime/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a,
-#    the runner's and the grading contract's default
-```
-
-Then link a compiled object against it and run it under the host:
-
-```sh
-dune exec liveoakc -- compile prog.lo -o prog.o
-wasm-ld --no-entry --export=lo_entry --allow-undefined \
-  prog.o runtime/rust/target/wasm32-unknown-unknown/release/liblo_runtime.a \
-  -o prog.wasm
-wasmrun prog.wasm            # exits with Main.main's return value
-```
-
-`test/conformance/README.md` describes `lo_test_runner`, which drives exactly
-this pipeline over the course suite; `test/programs/` holds this repository's
-own programs in the suite's layout (`--tests test/programs`), among them a
-collector stress test.
-
-What the generated code looks like, following the runtime ABI on wasm32:
-
-- Every LO value is an `i32`; object references are offsets into linear
-  memory and `null` is 0. Objects carry the 12-byte header; fields follow at
-  4-byte strides. Each class gets a name, its pointer-field offsets, a vtable
-  with inherited slots preserved, overrides replacing their implementations,
-  and new methods appended in declaration order. These and the 32-byte
-  descriptor are emitted in `.rodata`.
-- Virtual method calls evaluate the receiver, then the actuals, then check the
-  receiver for null (`lo_abort_null_receiver`) and dispatch through the
-  receiver's descriptor with `call_indirect`. Constructors and the runtime
-  are called directly, as are `super` method calls. `new` allocates with
-  `lo_alloc`, initializes all effective String fields (including inherited
-  fields) to `LO_EMPTY_STRING`, then runs the constructor delegation and body.
-- Every function registers a shadow-stack frame (`lo_push_frame`) carved from
-  the linker's `__stack_pointer` stack. LOIR pointer variables and temporaries
-  live in the frame's roots, so the collector sees and updates them; scalars and
-  untraced addresses live in wasm locals. Operands are loaded from these
-  homes immediately before use; dead roots are cleared at safepoints. String
-  literals and preamble objects are registered as static objects after runtime
-  initialization. Pointer stores into fields go through `lo_gc_write_barrier`.
-- `in`, `out` and `err` are static `Input`/`Output` objects in `.data`; the
-  preamble methods are ordinary vtable entries whose bodies call the
-  `lo_read_*`/`lo_print_*` entry points. Each print passes the receiver's stream
-  selector so `out` writes stdout and `err` writes stderr.
-- `&` and `|` short-circuit; `/` and `%` are total, via `lo.idiv`/`lo.imod`.
-
-## Developing
-
-```
-dune build            # build everything
-dune runtest          # cram + unit tests
-dune promote          # accept updated cram goldens after reviewing the diff
-dune fmt              # ocamlformat
-```
-
-Adding a valid program under a `test/examples/lo<N>/` directory automatically
-extends that level's round-trip loop; error cases live in
-`test/examples/lo<N>-errors/` with goldens in the corresponding cram tests, including `test/errors.t`
-and `test/lo4_inherit.t`.
+Use `-dump-after PASS` (repeatable, or `-dump-after all`),
+`-dump-on-error`, and `-stop-after PASS` on pipeline commands to inspect
+intermediate stages. Dumps go to stderr. Use `-g` on native assembly or
+compilation to emit source debug information. Generator types and suspended
+frames are outside the debugger's documented support.

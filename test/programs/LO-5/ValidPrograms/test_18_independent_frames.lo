@@ -1,0 +1,23 @@
+// good test case
+// Separate factories produce independent state; aliases share one frame.
+// main method return value: 21
+
+class Main () {
+    gen int count(int n) {
+        while (true) { yield n; n = (n + 1); }
+    }
+
+    int main() {
+        gen int a, b, alias;
+        a = this.count(10);
+        b = this.count(20);
+        alias = a;
+        if ((!(a = alias))) { return 1; } else { ; }
+        if ((a = b)) { return 2; } else { ; }
+        if ((!(a.next() = 10))) { return 3; } else { ; }
+        if ((!(b.next() = 20))) { return 4; } else { ; }
+        if ((!(alias.next() = 11))) { return 5; } else { ; }
+        if ((!(a.next() = 12))) { return 6; } else { ; }
+        return b.next();
+    }
+}

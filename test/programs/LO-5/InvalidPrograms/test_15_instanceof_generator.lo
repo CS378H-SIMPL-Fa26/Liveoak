@@ -1,0 +1,9 @@
+// bad test case
+// expected compile error: E_INSTANCEOF_SOURCE_NOT_CLASS
+
+class Main () {
+    int main() {
+        gen int g;
+        if ((g instanceof Main)) { return 1; } else { return 0; }
+    }
+}

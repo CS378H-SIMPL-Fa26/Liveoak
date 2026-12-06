@@ -1,0 +1,10 @@
+// bad test case
+// expected compile error: E_GEN_OF_VOID
+
+class Main () {
+    gen void values() { ; }
+
+    int main() {
+        return 0;
+    }
+}

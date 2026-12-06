@@ -1,0 +1,6 @@
+// bad test case
+// expected compile error: E_YIELD_OUTSIDE_GENERATOR
+
+class Main () [Main() { yield 1; }] {
+    int main() { return 0; }
+}

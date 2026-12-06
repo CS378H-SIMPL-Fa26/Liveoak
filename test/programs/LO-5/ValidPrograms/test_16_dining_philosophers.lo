@@ -1,0 +1,118 @@
+// good test case
+// Round-robin scheduling deadlocks with left-first locking and completes with ordered locking.
+// main method return value: 0
+
+class Fork(bool held;) {
+    bool tryAcquire() {
+        if (held) {
+            return false;
+        } else {
+            held = true;
+            return true;
+        }
+    }
+
+    void release() {
+        held = false;
+    }
+}
+
+class Task(gen int body; Task nextTask;) {
+    bool done() { return body.done(); }
+    int step() { return body.next(); }
+    Task tail() { return nextTask; }
+}
+
+class Main() {
+    // Call next() once per unfinished philosopher, in seating order. (round robin scheduling)
+    // scheduler for coroutines
+    bool runRoundRobin(Task tasks) {
+        Task current;
+        bool pending, progress;
+        int yielded;
+
+        pending = true;
+        while (pending) {
+            pending = false;
+            progress = false;
+            current = tasks;
+            while ((!(current = null))) {
+                if ((! current.done())) {
+                    yielded = current.step();
+                    progress = (progress | (yielded = 1));
+                    pending = (pending | (! current.done()));
+                } else { ; }
+                current = current.tail();
+            }
+            if ((pending & (! progress))) { return false; } else { ; }
+        }
+        return true;
+    }
+
+    // Yield 0 when blocked. Yield 1 after taking the first fork or after eating.
+    gen int philosopher(int id, Fork first, Fork second, int meals) {
+        while ((0 < meals)) {
+            while ((! first.tryAcquire())) {
+                yield 0; // Wait for the first fork.
+            }
+            yield 1; // Let other philosophers run while holding one fork.
+
+            while ((! second.tryAcquire())) {
+                yield 0; // Wait while still holding the first fork.
+            }
+
+            // The second acquisition succeeded. Eat and release both this turn.
+            out.print_string("Philosopher ");
+            out.print_int(id);
+            out.print_string(" eats\n");
+            second.release();
+            first.release();
+            meals = (meals - 1);
+            yield 1;
+        }
+    }
+
+    bool dinner(int n, bool ordered) {
+        Fork firstFork, left, right;
+        Task tasks;
+        bool finished;
+        int id;
+        firstFork = new Fork(false);
+
+        // Build the ring backwards so the task list runs from P0 to P(n - 1).
+        // The last philosopher shares fork 0 with P0 and swaps order if ordered.
+        right = firstFork;
+        id = (n - 1);
+        while ((0 < id)) {
+            left = new Fork(false);
+            if ((ordered & (id = (n - 1)))) {
+                tasks = new Task(this.philosopher(id, right, left, 2), tasks);
+            } else {
+                tasks = new Task(this.philosopher(id, left, right, 2), tasks);
+            }
+            right = left;
+            id = (id - 1);
+        }
+        tasks = new Task(this.philosopher(0, firstFork, right, 2), tasks);
+        finished = this.runRoundRobin(tasks);
+        if (finished) { out.print_string("Everyone ate\n"); }
+        else { out.print_string("Deadlock: no philosopher can move\n"); }
+        return finished;
+    }
+
+    int main() {
+        int n;
+        bool naive, ordered;
+        n = in.read_int();
+        if ((n < 2)) {
+            out.print_string("Enter at least 2 philosophers.\n");
+            return 1;
+        } else { ; }
+
+        out.print_string("Naive: left fork first\n");
+        naive = this.dinner(n, false);
+        out.print_string("\nSolution: lower-numbered fork first\n");
+        ordered = this.dinner(n, true);
+        if (((! naive) & ordered)) { return 0; } else { return 1; }
+    }
+}

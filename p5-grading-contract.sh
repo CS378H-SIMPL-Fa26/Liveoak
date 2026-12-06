@@ -80,11 +80,10 @@ LO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 LO_BIN="$LO_ROOT/_build/default/bin/main.exe"
 
-# `runtime` is the lo-runtime submodule holding our runtime crate in
-# `runtime/rust`; a tree without git metadata (the grader's) has it empty, so
-# `lo-build` clones LO_RUNTIME_GIT there instead.
+# The runtime crate lives in the lo-runtime submodule at `runtime/rust`.
+# `lo-build` can initialize it in a Git checkout. A submission archive must
+# include the pinned runtime sources.
 LO_RUNTIME_DIR="$LO_ROOT/runtime"
-LO_RUNTIME_GIT=https://github.com/CS378H-SIMPL-Fa26/lo-runtime
 
 
 # -----------------------------------------------------------------------------
@@ -148,20 +147,21 @@ lo-build() {
     # ppx_let) is preinstalled in the grading image; nothing is fetched.
     ( cd "$LO_ROOT" && dune build --profile release --cache=disabled ./bin/main.exe ) || return 1
     test -x "$LO_BIN" || return 1
-    # The runtime crate: the submodule in a git checkout, otherwise a clone.
+    # Use the bundled runtime or initialize the pin in a Git checkout.
     if [ ! -f "$LO_RUNTIME_DIR/rust/Cargo.toml" ]; then
         if [ -e "$LO_ROOT/.git" ]; then
             git -C "$LO_ROOT" submodule update --init runtime || return 1
         else
-            git clone --quiet --depth 1 "$LO_RUNTIME_GIT" "$LO_RUNTIME_DIR" || return 1
+            printf '%s\n' 'lo-build: missing bundled runtime/rust/Cargo.toml' >&2
+            return 1
         fi
     fi
     # Both runtime archives. The crate has no dependencies, so cargo needs no
     # network; only the library is built, without the debug-only gc-verify and
     # gc-stress features.
     ( cd "$LO_RUNTIME_DIR/rust" &&
-      cargo build --release --lib --target wasm32-unknown-unknown &&
-      cargo build --release --lib ) || return 1
+      cargo build --locked --release --lib --target wasm32-unknown-unknown &&
+      cargo build --locked --release --lib ) || return 1
     test -s "$LO_RUNTIME_WASM_LIB" && test -s "$LO_RUNTIME_NATIVE_LIB"
 }
 
@@ -230,11 +230,11 @@ lo-compile() {
     # relocatable object (runtime ABI §4.2). wasm-ld then links the object
     # against the runtime archive into the single module the harness runs.
     local obj rc
-    obj="$(mktemp --suffix=.o)" || return 1
+    obj="$(mktemp "${TMPDIR:-/tmp}/liveoak-p5.XXXXXX")" || return 1
     "$LO_BIN" compile "$src" -o "$obj" || { rc=$?; rm -f "$obj"; return $rc; }
+    rc=0
     wasm-ld --no-entry --export=lo_entry --allow-undefined \
-        "$obj" "$LO_RUNTIME_WASM_LIB" -o "$out"
-    rc=$?
+        "$obj" "$LO_RUNTIME_WASM_LIB" -o "$out" || rc=$?
     rm -f "$obj"
     return $rc
 }

@@ -1,0 +1,16 @@
+// bad test case
+// expected compile error: E_ASSIGN_TYPE_MISMATCH
+
+class Animal () [Animal() { ; }] {}
+class Dog extends Animal () [Dog() { super(); }] {}
+class Cat extends Animal () [Cat() { super(); }] {}
+
+class Main () {
+    gen Animal values() { yield new Animal(); }
+
+    int main() {
+        gen Dog g;
+        g = this.values();
+        return 0;
+    }
+}

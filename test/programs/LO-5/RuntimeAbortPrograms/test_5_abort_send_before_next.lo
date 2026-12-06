@@ -1,0 +1,17 @@
+// runtime abort test case
+// expected exit code: 105
+// expected stderr substring: cannot send to an unstarted generator
+
+class Main () {
+    int main() {
+        gen (int) int g;
+        g = this.echo();
+        return g.send(5);  // The generator has yet to reach its first yield.
+    }
+
+    gen (int) int echo() {
+        int value;
+        value = yield 1;
+        yield value;
+    }
+}

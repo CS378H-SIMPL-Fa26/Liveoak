@@ -1,0 +1,20 @@
+// bad test case
+// expected compile error: E_OVERRIDE_SIGNATURE_MISMATCH
+
+class Animal () [Animal() { ; }] {}
+class Dog extends Animal () [Dog() { super(); }] {}
+class Cat extends Animal () [Cat() { super(); }] {}
+
+class Base () [Base() { ; }] {
+    gen Animal values() { ; }
+}
+
+class Derived extends Base () [Derived() { super(); }] {
+    gen Dog values() { ; }
+}
+
+class Main () {
+    int main() {
+        return 0;
+    }
+}

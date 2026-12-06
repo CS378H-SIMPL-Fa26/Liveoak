@@ -1,0 +1,11 @@
+// bad test case
+// expected compile error: E_NONVOID_CALL_AS_STATEMENT
+
+class Main () {
+    gen int values() { yield 1; }
+
+    int main() {
+        this.values();
+        return 0;
+    }
+}

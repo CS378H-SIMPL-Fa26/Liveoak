@@ -26,11 +26,11 @@ let validate cfg =
   let has mode = List.mem cfg.modes mode ~equal:Mode.equal in
   let tools =
     [ Constants.compiler ]
-    @ (if has Mode.Compile then [ Constants.wasm_ld; Constants.wasmrun ] else [])
+    @ (if has Mode.Wasm then [ Constants.wasm_ld; Constants.wasmrun ] else [])
     @ (if has Mode.Native then [ Constants.cc ] else [])
   in
   let archives =
-    (if has Mode.Compile then [ (cfg.runtime_lib, "Wasm runtime archive") ] else [])
+    (if has Mode.Wasm then [ (cfg.runtime_lib, "Wasm runtime archive") ] else [])
     @
     if has Mode.Native then
       [ (cfg.native_runtime_lib, "native runtime archive") ]
