@@ -16,19 +16,18 @@ idiomatic. A stream is written as the loop that produces it:
 task is a generator that yields to give up control, and a scheduler resumes
 tasks in turn. LO-4 has no threads, and its runtime cannot switch stacks (§2),
 so it can express either only as a hand-written class that saves its loop
-position in fields. Calling a generator method creates a generator without
-running its body.
+position in fields. Calling a generator method creates a new generator without
+running its body; aliases share it.
 [Valid 1](test/programs/LO-5/ValidPrograms/test_1_range_sum.lo),
 [5](test/programs/LO-5/ValidPrograms/test_5_running_total.lo),
 [16](test/programs/LO-5/ValidPrograms/test_16_dining_philosophers.lo), and
 [17](test/programs/LO-5/ValidPrograms/test_17_fringe.lo) (§7) are complete
 examples.
 
-A resume runs synchronously until the generator yields or finishes. Each
-call creates its own generator state and aliases share that state.
+A resume runs synchronously until the generator yields or finishes.
 Suspension is limited to `yield` statements in the generator's own method
-body. LO-5 supplies no stackful suspension, implicit scheduler, or
-generator-specific debugger support.
+body. LO-5 supplies no implicit scheduler or generator-specific debugger
+support.
 
 ## 2. Reference design
 
@@ -166,8 +165,7 @@ sets Done.
 **Other effects.** Field reads in the body see values at resume time; formals
 and locals are private to each generator. Compiled creation allocates one
 frame; suspension and resumption themselves do not allocate. The resumed body
-can allocate normally. `return` is illegal (§4), so a body finishes only by
-running off its end.
+can allocate normally.
 
 ### Formal execution rules
 
@@ -303,7 +301,7 @@ $$\frac{C\in\{\mathsf{null}.m(\bar v),\ \operatorname{next}(\mathsf{null}),\
 | Type checker | minor | `Ty.Gen`, §4 rules/codes |
 | Interpreter | substantial | runs `yield` directly with OCaml effects |
 | LOIR lowering | minor | generator constructs, a `Suspend` terminator |
-| Generator pass | **substantial** | LOIR→LOIR: frame classes, factories, resume functions; see below |
+| Generator pass | substantial | LOIR→LOIR: frame classes, factories, resume functions; see below |
 | Wasm codegen | substantial | structures LOIR control flow and repairs irreducible loops |
 | Native: isel, MIR liveness, linear scan, frames | none | the pass emits ordinary functions and classes |
 | Shared runtime | minor | abort helpers for exits 103–105 (ABI §3.8); the collector traces generator frames as ordinary objects |
@@ -390,7 +388,7 @@ containing a `yield` mid-body, bypassing the header. A LOIR→LOIR pass,
 `WebAssemblyFixIrreducibleControlFlow` does: each multi-entry loop, outermost
 first, gets a new header through which all its entries and back edges pass,
 branching on an i32 label var that each predecessor sets. Only loops
-containing a `yield` pay for this dispatch. Field offsets follow the Wasm ABI.
+containing a `yield` pay for this dispatch.
 
 ## 7. Conformance coverage
 
