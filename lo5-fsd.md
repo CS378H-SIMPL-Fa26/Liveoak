@@ -7,47 +7,22 @@ and Noah Schell.
 
 ## 1. Feature overview
 
-Enable LO-5 with `liveoakc COMMAND -lo5 FILE`. A method declared
-`gen T` lazily yields values of type `T`. A method declared `gen (S) T`
-can also receive values of type `S` when it resumes. Calling either kind of
-method creates a fresh generator without running its body.
-
-```text
-class Main () {
-    gen int range(int end) {
-        int i;
-        i = 0;
-        while ((i < end)) {
-            yield i;
-            i = (i + 1);
-        }
-    }
-
-    gen (int) int echo() {
-        int sent;
-        sent = yield 0;
-        yield sent;
-    }
-
-    int main() {
-        gen int g;
-        gen (int) int e;
-        int value, sum;
-
-        e = this.echo();
-        value = e.next();    // First yield: 0.
-        value = e.send(7);   // Assigns 7 to sent, then yields 7.
-
-        g = this.range(5);
-        value = g.next();
-        while ((!g.done())) {
-            sum = (sum + value);
-            value = g.next();
-        }
-        return sum;
-    }
-}
-```
+A method declared `gen T` is a *generator*: its body runs lazily, suspending
+at each `yield` until the caller asks for the next value. A method declared
+`gen (S) T` is a *coroutine*: each `x = yield e;` also receives an `S` from
+the caller's `send`. Generators make streams and cooperative scheduling
+idiomatic. A stream is written as the loop that produces it:
+`gen int range(int lo, int hi)` is a `while` loop containing `yield i;`. A
+task is a generator that yields to give up control, and a scheduler resumes
+tasks in turn. LO-4 has no threads, and its runtime cannot switch stacks (§2),
+so it can express either only as a hand-written class that saves its loop
+position in fields. Calling a generator method creates a generator without
+running its body.
+[Valid 1](test/programs/LO-5/ValidPrograms/test_1_range_sum.lo),
+[5](test/programs/LO-5/ValidPrograms/test_5_running_total.lo),
+[16](test/programs/LO-5/ValidPrograms/test_16_dining_philosophers.lo), and
+[17](test/programs/LO-5/ValidPrograms/test_17_fringe.lo) (§7) are complete
+examples.
 
 A resume runs synchronously until the generator yields or finishes. Each
 call creates its own generator state and aliases share that state.
@@ -70,7 +45,7 @@ us: the GC finds roots by walking one shadow-stack chain from `current_frame`
 (ABI §3.3), so a stackful coroutine's suspended frames would be invisible to
 it without per-coroutine chains and assembly context switches in the runtime.
 A stackless generator is an ordinary heap object whose locals the GC traces
-via `pointer_offsets`, so the runtime is unchanged, and the design stays
+via `pointer_offsets`, so the collector is unchanged, and the design stays
 portable to Wasm, which cannot switch stacks. *Groups 3/5:* a
 generator is a closure over one method's whole frame, without first-class
 functions; async/await uses our exact transformation but adds a scheduler and
@@ -336,9 +311,7 @@ $$\frac{C\in\{\mathsf{null}.m(\bar v),\ \operatorname{next}(\mathsf{null}),\
 
 **Where the transformation runs.** On LOIR, between DAST lowering and both
 backends. LOIR is a CFG, so suspending ends a block, resuming jumps to the
-next, and liveness on `Loir_cfg` finds what crosses a suspension. On DAST
-we would have to flatten every loop containing a `yield` by hand and could
-only save every local.
+next, and liveness on `Loir_cfg` finds what crosses a suspension.
 
 **The interpreter.** `interpret -lo5` runs `yield` on DAST with OCaml effects,
 storing the captured continuation (§5's $K$) in the generator. It shares no
@@ -445,8 +418,7 @@ Test numbers below correspond to the filenames within each category.
 
 Implemented on the interpreter and both compiled targets: liveness-based frame
 saving, bidirectional coroutines (`send`), and reference and nested generator
-types. Generator-specific debugging was outside the original scope and remains
-outside this release.
+types.
 
 ## 9. Team member roles
 
