@@ -424,6 +424,5 @@ types.
   effects interpreter as the reference implementation.
 - Arnav Jain: LOIR-to-Wasm implementation, Beyond-Relooper Algorithm, CFG Reducibility
 - Noah Schell: LOIR-to-Wasm control-flow emission and coroutine integration.
-- Ravi Tej Guntuku: Wasm values/rooting and cross-target integration tests.
-- Emily Liang: liveness on the LOIR CFG to minimize saved frame fields,
-  with all-fields frame layout as the baseline.
+- Ravi Tej Guntuku: LOIR-to-LOIR lowering, performance benchmarking, testing (e.g., dining philosophers problem)
+- Emily Liang: liveness on the LOIR CFG to minimize data saved at suspension points, performance benchmarking
