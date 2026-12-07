@@ -50,7 +50,7 @@ let command =
      and levels =
        flag "--level"
          (optional (Command.Arg_type.comma_separated level))
-         ~doc:"LIST LO-2,LO-3,LO-4 (default all)"
+         ~doc:"LIST LO-2,LO-3,LO-4,LO-5 (default all)"
      and jobs =
        flag "--jobs"
          (optional_with_default Constants.default_jobs int)
