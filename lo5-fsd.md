@@ -363,18 +363,19 @@ fresh block with the rest of the body. `x = yield e;` also sets `receive`
 to a fresh var `r`, and the resume block starts with `x = r` (a `Copy`, or
 a barriered field store). The body ends in `Ret None`. `g.next()` and
 `g.send(a)` become a `Nullcheck` and a `Call_indirect` through the
-`resume` slot of a synthesized root class `lo.gen`; `send` first aborts with
+address stored in the frame's `$resume` field. `send` first aborts with
 105 if the state is Fresh. `g.done()` loads and compares the state.
 
 *Frame classes.* Each generator method `C.m` gets a class `lo.gen.C.m`
-extending `lo.gen` (`.` never appears in an LO identifier, so these never
-clash with user names). `lo.gen` has int
-fields `state` (0 = Fresh, so a zeroed allocation starts Fresh) and `pc`,
-and one vtable slot, `resume(input)`; plain generators pass a dummy input
-so every resume has one signature, as WASM's `call_indirect` requires.
-`lo.gen.C.m` holds the captured receiver and arguments needed at entry, and saves
-locals needed at a suspension's resume block. The classes join the program's class list, so
-descriptors, vtables and pointer-offset tables are emitted as usual.
+with no parent or vtable entries (`.` never appears in an LO identifier,
+so these names never clash with user names). Each frame starts with the
+same fields: `$state` (0 = Fresh), `$pc` (0 = initial entry), and
+`$resume` (the resume function address). Plain generators pass a dummy
+input so every resume function has the same signature for Wasm
+`call_indirect`. The remaining fields hold the captured receiver and
+arguments needed at entry and locals needed after a suspension. The
+classes join the program's class list so the compiler emits descriptors
+and pointer-offset tables as usual.
 
 *Factory.* The original method keeps its symbol and vtable slot, so
 dispatch and overriding (Valid 6 in §7) are unchanged. It allocates `lo.gen.C.m`,
@@ -410,8 +411,10 @@ collector-independent. LOIR offsets are logical indices, so the moving
 collector never sees an interior pointer, and Safepoint spills and
 reloads the frame pointer across calls like any root.
 
-**LOIR-to-Wasm control flow.** The Wasm emitter consumes post-pass LOIR. Vars and temps become WASM locals, pointer-typed ones
-rooted in the shadow stack at calls as now. Structured control comes from
+**LOIR-to-Wasm control flow.** The Wasm emitter consumes post-pass LOIR.
+Only pointer values live at a GC safepoint get shadow-stack root slots.
+Other vars and temps use Wasm locals. A function with no root slots
+omits the shadow-stack frame. Structured control comes from
 Ramsey's translation ("Beyond Relooper", ICFP 2022), driven by the
 dominator tree (Cooper, Harvey and Kennedy) and `Loir_cfg`'s reverse
 postorder: a loop header becomes a `loop`, a block with several forward
@@ -420,12 +423,13 @@ and each LOIR branch becomes a `br` to its target's label; `Ret` and
 `Abort` leave through the epilogue or the helper's trap. No dispatch
 variable or duplicated code is needed for a reducible CFG, and every
 ordinary LO function is reducible (only `if`, `while` and `break`). A
-resume function is not: its branch on `pc` enters each loop containing a
-`yield` mid-body, bypassing the header. A LOIR→LOIR step repairs this
-first, as LLVM's `WebAssemblyFixIrreducibleControlFlow` does: each
-multi-entry loop, outermost first, gets a new header through which all
-its entries and back edges pass, branching on an i32 label var that each
-predecessor sets. Only loops containing a `yield` pay for this dispatch.
+resume dispatch can make the CFG irreducible when it jumps into a loop
+body past its header. A LOIR→LOIR pass repairs such multi-entry loops
+before structured translation, as LLVM's
+`WebAssemblyFixIrreducibleControlFlow` does. Each affected loop, outermost
+first, gets a new header through which all its entries and back edges pass.
+That header branches on an i32 label var set by each predecessor.
+Reducible loops need no repair.
 Field offsets follow the WASM ABI. On
 WASM, the 103–105 helpers write their message, then trap.
 
