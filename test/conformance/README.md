@@ -38,7 +38,7 @@ dependencies. Docker must be running. Initialize the runtime submodule before
 the first run so a missing image can be built from `docker/Dockerfile` using
 the repository root as its build context. Run from inside the Liveoak
 repository. For the prebuilt LO-5 suite, see the
-[top-level setup guide](../../SETUP.MD#build-the-docker-image). The compiler and
+[top-level README](../../README.md#build-and-test-with-docker). The compiler and
 runtime build in temporary container directories, and results persist in the
 host output directory. The host still needs OCaml dependencies to start the
 runner through `dune exec`. All selected modes run in the container together.

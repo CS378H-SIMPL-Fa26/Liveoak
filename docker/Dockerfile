@@ -1,6 +1,11 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root:
-# docker build --platform=linux/amd64 -f docker/Dockerfile -t liveoak-course .
+# docker build --platform=linux/amd64 -f docker/Dockerfile -t liveoak-course:p5 .
+# Run every LO-5 test in check, interpret, native, and wasm modes; -v saves the
+# report to test-outputs/p5/summary.txt:
+# docker run --rm -v "$PWD/test-outputs:/results" liveoak-course:p5
+# Open a shell with liveoakc, lo_test_runner, and wasmrun on PATH:
+# docker run --rm -it liveoak-course:p5 bash
 # AMD64 is required for the native backend, including on Apple Silicon.
 FROM --platform=linux/amd64 debian:bookworm-slim AS course
 
