@@ -371,24 +371,22 @@ collector-independent. LOIR offsets are logical indices, so the moving
 collector never sees an interior pointer, and Safepoint spills and
 reloads the frame pointer across calls like any root.
 
-**LOIR-to-Wasm control flow.** The Wasm emitter consumes post-pass LOIR. Only
-pointer values live at a GC safepoint get shadow-stack root slots. Other vars
-and temps use Wasm locals. A function with no root slots omits the
-shadow-stack frame. Structured control comes from Ramsey's translation
-("Beyond Relooper", ICFP 2022), driven by the dominator tree (Cooper, Harvey
-and Kennedy) and `Loir_cfg`'s reverse postorder: a loop header becomes a
-`loop`, a block with several forward predecessors becomes an enclosing
-`block`, nested in reverse postorder, and each LOIR branch becomes a `br` to
-its target's label; `Ret` and `Abort` leave through the epilogue or the
-helper's trap. No dispatch variable or duplicated code is needed for a
-reducible CFG, and every ordinary LO function is reducible (only `if`, `while`
-and `break`). A resume function is not: its branch on `$pc` enters each loop
-containing a `yield` mid-body, bypassing the header. A LOIR→LOIR pass,
-`Loir_reducible`, repairs this first, as LLVM's
-`WebAssemblyFixIrreducibleControlFlow` does: each multi-entry loop, outermost
-first, gets a new header through which all its entries and back edges pass,
-branching on an i32 label var that each predecessor sets. Only loops
-containing a `yield` pay for this dispatch.
+**LOIR-to-Wasm control flow.** The Wasm emitter takes LOIR after generator
+lowering. It first runs `Loir_reducible` because a resume function's `$pc`
+switch can jump past a loop header to the continuation after a `yield`. The
+pass repairs multi-entry loops from the outside in, following LLVM's
+`WebAssemblyFixIrreducibleControlFlow`. It routes edges to the original entries
+through one new header. Each redirected edge sets an `i32` selector that the
+header uses to branch to the original target.
+
+The emitter then structures the reducible CFG using Ramsey's *Beyond Relooper*
+(ICFP 2022). It uses the dominator tree and `Loir_cfg`'s reverse postorder to
+emit `loop` constructs for loop headers and enclosing `block`s for forward
+joins. Back edges branch to loop headers, forward jumps to joins exit their
+enclosing blocks, and straight-line successors are emitted inline.
+
+Only pointers live at a GC safepoint get shadow-stack root slots. Other values
+use Wasm locals, and functions with no roots omit the shadow-stack frame.
 
 ## 7. Conformance coverage
 
@@ -424,8 +422,7 @@ types.
   (`Suspend`, protocol operations).
 - Oleg Pittman: frontend grammar, parser/lexer and static-error tests; the
   effects interpreter as the reference implementation.
-- Arnav Jain: the LOIR→LOIR generator pass (frame classes, factories,
-  resume functions) and native integration tests.
+- Arnav Jain: LOIR-to-Wasm implementation, Beyond-Relooper Algorithm, CFG Reducibility
 - Noah Schell: LOIR-to-Wasm control-flow emission and coroutine integration.
 - Ravi Tej Guntuku: Wasm values/rooting and cross-target integration tests.
 - Emily Liang: liveness on the LOIR CFG to minimize saved frame fields,
