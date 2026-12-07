@@ -80,10 +80,13 @@ LO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 LO_BIN="$LO_ROOT/_build/default/bin/main.exe"
 
-# The runtime crate lives in the lo-runtime submodule at `runtime/rust`.
-# `lo-build` can initialize it in a Git checkout. A submission archive must
-# include the pinned runtime sources.
+# The runtime crate lives in the lo-runtime submodule at `runtime/rust`. A tree
+# without git metadata (the grader's) has the submodule empty, so `lo-build`
+# fetches LO_RUNTIME_GIT at LO_RUNTIME_REV, the commit the submodule pins.
+# Update LO_RUNTIME_REV whenever the submodule is bumped.
 LO_RUNTIME_DIR="$LO_ROOT/runtime"
+LO_RUNTIME_GIT=https://github.com/CS378H-SIMPL-Fa26/lo-runtime
+LO_RUNTIME_REV=d008eb87c5dafbc5ab7b1f641f0f757009ca488d
 
 
 # -----------------------------------------------------------------------------
@@ -147,13 +150,17 @@ lo-build() {
     # ppx_let) is preinstalled in the grading image; nothing is fetched.
     ( cd "$LO_ROOT" && dune build --profile release --cache=disabled ./bin/main.exe ) || return 1
     test -x "$LO_BIN" || return 1
-    # Use the bundled runtime or initialize the pin in a Git checkout.
+    # The runtime crate at its pinned commit: the submodule in a git checkout,
+    # otherwise a fetch of exactly that commit.
     if [ ! -f "$LO_RUNTIME_DIR/rust/Cargo.toml" ]; then
         if [ -e "$LO_ROOT/.git" ]; then
             git -C "$LO_ROOT" submodule update --init runtime || return 1
         else
-            printf '%s\n' 'lo-build: missing bundled runtime/rust/Cargo.toml' >&2
-            return 1
+            git init --quiet "$LO_RUNTIME_DIR" &&
+            git -C "$LO_RUNTIME_DIR" fetch --quiet --depth 1 \
+                "$LO_RUNTIME_GIT" "$LO_RUNTIME_REV" &&
+            git -C "$LO_RUNTIME_DIR" checkout --quiet --detach FETCH_HEAD ||
+                return 1
         fi
     fi
     # Both runtime archives. The crate has no dependencies, so cargo needs no
